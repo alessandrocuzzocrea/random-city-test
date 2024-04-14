@@ -1,5 +1,8 @@
 #include <sol.hpp>
 #include "raylib.h"
+#define RAYGUI_IMPLEMENTATION
+
+#include "raygui.h"
 
 #define GLSL_VERSION 330
 #define MAX_LIGHTS  4         // Max dynamic lights supported by shader
@@ -33,6 +36,152 @@ void UpdateLightValues(Shader shader, Light light);
 
 #define SOL_ALL_SAFETIES_ON 1
 
+static Vector2 window_position = { 10, 10 };
+static Vector2 window_size = { 200, 400 };
+static bool minimized = false;
+static bool moving = false;
+static bool resizing = false;
+static Vector2 scroll;
+
+static Vector2 window2_position = { 250, 10 };
+static Vector2 window2_size = { 200, 400 };
+static bool minimized2 = false;
+static bool moving2 = false;
+static bool resizing2 = false;
+static Vector2 scroll2;
+
+#define RAYGUI_WINDOWBOX_STATUSBAR_HEIGHT 24
+#define RAYGUI_WINDOW_CLOSEBUTTON_SIZE 18
+
+static void GuiWindowFloating(Vector2* position, Vector2* size, bool* minimized, bool* moving, bool* resizing, void (*draw_content)(Vector2, Vector2), Vector2 content_size, Vector2* scroll, const char* title) {
+
+    int close_title_size_delta_half = (RAYGUI_WINDOWBOX_STATUSBAR_HEIGHT - RAYGUI_WINDOW_CLOSEBUTTON_SIZE) / 2;
+
+    // window movement and resize input and collision check
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON) && !*moving && !*resizing) {
+        Vector2 mouse_position = GetMousePosition();
+
+        Rectangle title_collision_rect = { position->x, position->y, size->x - (RAYGUI_WINDOW_CLOSEBUTTON_SIZE + close_title_size_delta_half), RAYGUI_WINDOWBOX_STATUSBAR_HEIGHT };
+        Rectangle resize_collision_rect = { position->x + size->x - 20, position->y + size->y - 20, 20, 20 };
+
+        if (CheckCollisionPointRec(mouse_position, title_collision_rect)) {
+            *moving = true;
+        }
+        else if (!*minimized && CheckCollisionPointRec(mouse_position, resize_collision_rect)) {
+            *resizing = true;
+        }
+    }
+
+    // window movement and resize update
+    if (*moving) {
+        Vector2 mouse_delta = GetMouseDelta();
+        position->x += mouse_delta.x;
+        position->y += mouse_delta.y;
+
+        if (IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
+            *moving = false;
+
+            // clamp window position keep it inside the application area
+            if (position->x < 0) position->x = 0;
+            else if (position->x > GetScreenWidth() - size->x) position->x = GetScreenWidth() - size->x;
+            if (position->y < 0) position->y = 0;
+            else if (position->y > GetScreenHeight()) position->y = GetScreenHeight() - RAYGUI_WINDOWBOX_STATUSBAR_HEIGHT;
+        }
+
+    }
+    else if (*resizing) {
+        Vector2 mouse = GetMousePosition();
+        if (mouse.x > position->x)
+            size->x = mouse.x - position->x;
+        if (mouse.y > position->y)
+            size->y = mouse.y - position->y;
+
+        // clamp window size to an arbitrary minimum value and the window size as the maximum
+        if (size->x < 100) size->x = 100;
+        else if (size->x > GetScreenWidth()) size->x = GetScreenWidth();
+        if (size->y < 100) size->y = 100;
+        else if (size->y > GetScreenHeight()) size->y = GetScreenHeight();
+
+        if (IsMouseButtonReleased(MOUSE_LEFT_BUTTON)) {
+            *resizing = false;
+        }
+    }
+
+    // window and content drawing with scissor and scroll area
+    if (*minimized) {
+        Rectangle statusBarRect = {
+         position->x,
+         position->y,
+         size->x,
+         RAYGUI_WINDOWBOX_STATUSBAR_HEIGHT
+            };
+            GuiStatusBar(statusBarRect, title);
+
+            // Calculate positions and dimensions for the close button.
+            float closeButtonX = position->x + size->x - RAYGUI_WINDOW_CLOSEBUTTON_SIZE - close_title_size_delta_half;
+            float closeButtonY = position->y + close_title_size_delta_half;
+            Rectangle closeButtonRect = {
+                closeButtonX,
+                closeButtonY,
+                RAYGUI_WINDOW_CLOSEBUTTON_SIZE,
+                RAYGUI_WINDOW_CLOSEBUTTON_SIZE
+            };
+
+            if (GuiButton(closeButtonRect, "#120#")) {
+                *minimized = false;
+            }
+
+    }
+    else {
+        // Assuming Rectangle is a structure that takes x, y, width, and height.
+        *minimized = GuiWindowBox({ position->x, position->y, size->x, size->y }, title);
+
+        // Scissor and draw content within a scroll panel
+        if (draw_content != nullptr) {
+            Rectangle panelRect = {
+                position->x,
+                position->y + RAYGUI_WINDOWBOX_STATUSBAR_HEIGHT,
+                size->x,
+                size->y - RAYGUI_WINDOWBOX_STATUSBAR_HEIGHT
+            };
+            Rectangle contentRect = {
+                position->x,
+                position->y,
+                content_size.x,
+                content_size.y
+            };
+            Rectangle scissor = { 0 }; // Initialize to zero
+
+            GuiScrollPanel(panelRect, nullptr, contentRect, scroll, &scissor);
+
+            bool requireScissor = size->x < content_size.x || size->y < content_size.y;
+
+            if (requireScissor) {
+                BeginScissorMode(scissor.x, scissor.y, scissor.width, scissor.height);
+            }
+
+            draw_content(*position, *scroll);
+
+            if (requireScissor) {
+                EndScissorMode();
+            }
+        }
+
+        // Draw the resize button/icon
+        GuiDrawIcon(71, position->x + size->x - 20, position->y + size->y - 20, 1, WHITE);
+
+    }
+}
+
+static void DrawContent(const Vector2 position, const Vector2 scroll) {
+    GuiButton({ position.x + 20 + scroll.x, position.y + 50 + scroll.y, 100, 25 }, "Button 1");
+    GuiButton({ position.x + 20 + scroll.x, position.y + 100 + scroll.y, 100, 25 }, "Button 2");
+    GuiButton({ position.x + 20 + scroll.x, position.y + 150 + scroll.y, 100, 25 }, "Button 3");
+    GuiLabel({ position.x + 20 + scroll.x, position.y + 200 + scroll.y, 250, 25 }, "A Label");
+    GuiLabel({ position.x + 20 + scroll.x, position.y + 250 + scroll.y, 250, 25 }, "Another Label");
+    GuiLabel({ position.x + 20 + scroll.x, position.y + 300 + scroll.y, 250, 25 }, "Yet Another Label");
+}
+
 int main(int argc, char* argv[])
 {
     sol::state lua;
@@ -50,7 +199,7 @@ int main(int argc, char* argv[])
 
     // Define the camera to look into our 3d world
     Camera camera = { 0 };
-    camera.position = { 1.0f, 1.0f, 1.0f }; // Camera position
+    camera.position = { 2.0f, 2.0f, 2.0f }; // Camera position
     camera.target = { 0.0f, 0.0f, 0.0f };     // Camera looking at point
     camera.up = { 0.0f, 1.0f, 0.0f };          // Camera up vector (rotation towards target)
     camera.fovy = 45.0f;                       // Camera field-of-view Y
@@ -106,7 +255,7 @@ int main(int argc, char* argv[])
 
     bool selected = false;          // Selected object flag
 
-    DisableCursor();                // Limit cursor to relative movement inside the window
+    //DisableCursor();                // Limit cursor to relative movement inside the window
 
     SetTargetFPS(60);               // Set our game to run at 60 frames-per-second
     //--------------------------------------------------------------------------------------
@@ -116,7 +265,7 @@ int main(int argc, char* argv[])
     {
         // Update
         //----------------------------------------------------------------------------------
-        UpdateCamera(&camera, CAMERA_FIRST_PERSON);
+        UpdateCamera(&camera, CAMERA_ORBITAL);
 
         float cameraPos[3] = { camera.position.x, camera.position.y, camera.position.z };
         SetShaderValue(shader, shader.locs[SHADER_LOC_VECTOR_VIEW], cameraPos, SHADER_UNIFORM_VEC3);
@@ -155,6 +304,12 @@ int main(int argc, char* argv[])
         EndMode3D();
 
         DrawFPS(10, 10);
+
+        GuiWindowFloating(&window_position, &window_size, &minimized, &moving, &resizing,
+            &DrawContent, { 140, 320 }, &scroll, "Movable & Scalable Window");
+
+        GuiWindowFloating(&window2_position, &window2_size, &minimized2, &moving2, &resizing2,
+            &DrawContent, { 140, 320 }, &scroll2, "Another window");
 
         EndDrawing();
         //----------------------------------------------------------------------------------
