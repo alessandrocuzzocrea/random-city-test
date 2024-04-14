@@ -192,9 +192,10 @@ int main(int argc, char* argv[])
     
     // Initialization
     //--------------------------------------------------------------------------------------
-    const int screenWidth = 800*2;
-    const int screenHeight = 450*2;
+    const int screenWidth = 1280;
+    const int screenHeight = 720;
 
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT | FLAG_WINDOW_HIGHDPI);
     InitWindow(screenWidth, screenHeight, "random-test");
 
     // Define the camera to look into our 3d world
@@ -305,11 +306,31 @@ int main(int argc, char* argv[])
 
         DrawFPS(10, 10);
 
-        GuiWindowFloating(&window_position, &window_size, &minimized, &moving, &resizing,
-            &DrawContent, { 140, 320 }, &scroll, "Movable & Scalable Window");
+        /*GuiWindowFloating(&window_position, &window_size, &minimized, &moving, &resizing,
+            &DrawContent, { 140, 320 }, &scroll, "Movable & Scalable Window");*/
 
-        GuiWindowFloating(&window2_position, &window2_size, &minimized2, &moving2, &resizing2,
-            &DrawContent, { 140, 320 }, &scroll2, "Another window");
+        /*GuiWindowFloating(&window2_position, &window2_size, &minimized2, &moving2, &resizing2,
+            &DrawContent, { 140, 320 }, &scroll2, "Another window");*/
+
+        Rectangle closeButtonRect = {
+                0,
+                30,
+                100,
+                20
+        };
+
+        if (GuiButton(closeButtonRect, "LOL!")) {
+            break;
+        };
+
+        Rectangle rect2 = {
+                0,
+                60,
+                100,
+                20
+        };
+
+        GuiLabel(rect2, "THIS IS A TEST!");
 
         EndDrawing();
         //----------------------------------------------------------------------------------
@@ -319,6 +340,7 @@ int main(int argc, char* argv[])
     //--------------------------------------------------------------------------------------
     UnloadTexture(texture);     // Unload texture
     UnloadModel(model);         // Unload model
+    UnloadShader(shader);
 
     CloseWindow();              // Close window and OpenGL context
     //--------------------------------------------------------------------------------------
