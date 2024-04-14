@@ -238,7 +238,7 @@ Mesh GenerateGridMesh(int size, float tileSize) {
 }
 
 static void CalculateNormals(Mesh* mesh, int gridSize) {
-    // First, reset all normals to zero
+    // Reset all normals to zero
     for (int i = 0; i < mesh->vertexCount * 3; i++) {
         mesh->normals[i] = 0.0f;
     }
@@ -254,38 +254,39 @@ static void CalculateNormals(Mesh* mesh, int gridSize) {
             if (x > 0 && z > 0) {
                 Vector3 left = { mesh->vertices[(index - 1) * 3], mesh->vertices[(index - 1) * 3 + 1], mesh->vertices[(index - 1) * 3 + 2] };
                 Vector3 up = { mesh->vertices[(index - gridSize) * 3], mesh->vertices[(index - gridSize) * 3 + 1], mesh->vertices[(index - gridSize) * 3 + 2] };
-                Vector3 normal = Vector3CrossProduct(Vector3Subtract(left, center), Vector3Subtract(up, center));
+                Vector3 normal = Vector3CrossProduct(Vector3Subtract(up, center), Vector3Subtract(left, center));
                 sum = Vector3Add(sum, normal);
             }
 
             if (x < gridSize - 1 && z > 0) {
                 Vector3 right = { mesh->vertices[(index + 1) * 3], mesh->vertices[(index + 1) * 3 + 1], mesh->vertices[(index + 1) * 3 + 2] };
                 Vector3 up = { mesh->vertices[(index - gridSize) * 3], mesh->vertices[(index - gridSize) * 3 + 1], mesh->vertices[(index - gridSize) * 3 + 2] };
-                Vector3 normal = Vector3CrossProduct(Vector3Subtract(up, center), Vector3Subtract(right, center));
+                Vector3 normal = Vector3CrossProduct(Vector3Subtract(right, center), Vector3Subtract(up, center));
                 sum = Vector3Add(sum, normal);
             }
 
             if (x < gridSize - 1 && z < gridSize - 1) {
                 Vector3 right = { mesh->vertices[(index + 1) * 3], mesh->vertices[(index + 1) * 3 + 1], mesh->vertices[(index + 1) * 3 + 2] };
                 Vector3 down = { mesh->vertices[(index + gridSize) * 3], mesh->vertices[(index + gridSize) * 3 + 1], mesh->vertices[(index + gridSize) * 3 + 2] };
-                Vector3 normal = Vector3CrossProduct(Vector3Subtract(right, center), Vector3Subtract(down, center));
+                Vector3 normal = Vector3CrossProduct(Vector3Subtract(down, center), Vector3Subtract(right, center));
                 sum = Vector3Add(sum, normal);
-            }
+                }
 
-            if (x > 0 && z < gridSize - 1) {
-                Vector3 left = { mesh->vertices[(index - 1) * 3], mesh->vertices[(index - 1) * 3 + 1], mesh->vertices[(index - 1) * 3 + 2] };
-                Vector3 down = { mesh->vertices[(index + gridSize) * 3], mesh->vertices[(index + gridSize) * 3 + 1], mesh->vertices[(index + gridSize) * 3 + 2] };
-                Vector3 normal = Vector3CrossProduct(Vector3Subtract(down, center), Vector3Subtract(left, center));
-                sum = Vector3Add(sum, normal);
-            }
+                    if (x > 0 && z < gridSize - 1) {
+                        Vector3 left = { mesh->vertices[(index - 1) * 3], mesh->vertices[(index - 1) * 3 + 1], mesh->vertices[(index - 1) * 3 + 2] };
+                        Vector3 down = { mesh->vertices[(index + gridSize) * 3], mesh->vertices[(index + gridSize) * 3 + 1], mesh->vertices[(index + gridSize) * 3 + 2] };
+                        Vector3 normal = Vector3CrossProduct(Vector3Subtract(left, center), Vector3Subtract(down, center));
+                        sum = Vector3Add(sum, normal);
+                    }
 
-            sum = Vector3Normalize(sum);
-            mesh->normals[index * 3] = sum.x;
-            mesh->normals[index * 3 + 1] = sum.y;
-            mesh->normals[index * 3 + 2] = sum.z;
+                sum = Vector3Normalize(sum);
+                mesh->normals[index * 3] = sum.x;
+                mesh->normals[index * 3 + 1] = sum.y;
+                mesh->normals[index * 3 + 2] = sum.z;
+            }
         }
     }
-}
+
 
 static void ModifyTerrainHeight(Mesh* mesh, int x, int z, float heightChange, int gridSize) {
     if (x < 0 || x >= gridSize - 1 || z < 0 || z >= gridSize - 1) {
@@ -444,9 +445,9 @@ int main(int argc, char* argv[])
     Mesh terrainMesh = GenerateGridMesh(GRID_SIZE, TILE_SIZE);
     //GenMeshTangents(&terrainMesh);
     Model terrainModel = LoadModelFromMesh(terrainMesh);
-    ModifyTerrainHeight(&terrainMesh, 2, 3, 1.0f, GRID_SIZE);
-    ModifyTerrainHeight(&terrainMesh, 5, 5, 1.0f, GRID_SIZE);
-    //terrainModel.materials[0].shader = shader;
+    ModifyTerrainHeight(&terrainMesh, 0, 0, 1.0f, GRID_SIZE);
+    ModifyTerrainHeight(&terrainMesh, 0, 2, 1.0f, GRID_SIZE);
+    terrainModel.materials[0].shader = shader;
 
 
     DisableCursor();                // Limit cursor to relative movement inside the window
@@ -484,7 +485,7 @@ int main(int argc, char* argv[])
 
         DrawModel(terrainModel, position, 1.0f, RAYWHITE);
 
-        DrawModel(model, position, 1.0f, RAYWHITE);        // Draw 3d model with texture
+        //DrawModel(model, position, 1.0f, RAYWHITE);        // Draw 3d model with texture
 
         // Draw spheres to show where the lights are
         for (int i = 0; i < MAX_LIGHTS; i++)
@@ -541,6 +542,7 @@ int main(int argc, char* argv[])
     //--------------------------------------------------------------------------------------
     UnloadTexture(texture);     // Unload texture
     UnloadModel(model);         // Unload model
+    UnloadModel(terrainModel);         // Unload model
     UnloadShader(shader);
 
     CloseWindow();              // Close window and OpenGL context
