@@ -265,6 +265,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="raygui.h" />
     <ClInclude Include="src\screens.h" />
   </ItemGroup>
   <ItemGroup>
