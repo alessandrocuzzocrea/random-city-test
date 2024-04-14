@@ -7,6 +7,9 @@
 #define GLSL_VERSION 330
 #define MAX_LIGHTS  4         // Max dynamic lights supported by shader
 
+#define GRID_SIZE 100
+#define TILE_SIZE 1
+
 // Light data
 typedef struct {
     int type;
@@ -182,6 +185,124 @@ static void DrawContent(const Vector2 position, const Vector2 scroll) {
     GuiLabel({ position.x + 20 + scroll.x, position.y + 300 + scroll.y, 250, 25 }, "Yet Another Label");
 }
 
+static Mesh GenerateGridMesh(int size, float tileSize) {
+    Mesh mesh = { 0 };
+    mesh.vertexCount = size * size;
+    mesh.triangleCount = (size - 1) * (size - 1) * 2;
+
+    // Dynamic allocation of vertices and indices
+    mesh.vertices = (float*)malloc(mesh.vertexCount * 3 * sizeof(float)); // 3 float per vertex (x, y, z)
+    mesh.texcoords = (float*)malloc(mesh.vertexCount * 2 * sizeof(float)); // 2 float per vertex (u, v)
+    mesh.indices = (unsigned short*)malloc(mesh.triangleCount * 3 * sizeof(unsigned short)); // 3 indices per triangle
+    mesh.normals = (float*)MemAlloc(mesh.vertexCount * 3 * sizeof(float));
+
+    for (int z = 0; z < size; z++) {
+        for (int x = 0; x < size; x++) {
+            mesh.vertices[(z * size + x) * 3] = x * tileSize;
+            mesh.vertices[(z * size + x) * 3 + 1] = 0.0f; // Initial height is zero
+            mesh.vertices[(z * size + x) * 3 + 2] = z * tileSize;
+
+            mesh.texcoords[(z * size + x) * 2] = (float)x / (size - 1);
+            mesh.texcoords[(z * size + x) * 2 + 1] = (float)z / (size - 1);
+        }
+    }
+
+    int tri = 0;
+    for (int z = 0; z < size - 1; z++) {
+        for (int x = 0; x < size - 1; x++) {
+            mesh.indices[tri * 3] = z * size + x;
+            mesh.indices[tri * 3 + 1] = (z + 1) * size + x;
+            mesh.indices[tri * 3 + 2] = z * size + (x + 1);
+            tri++;
+
+            mesh.indices[tri * 3] = z * size + (x + 1);
+            mesh.indices[tri * 3 + 1] = (z + 1) * size + x;
+            mesh.indices[tri * 3 + 2] = (z + 1) * size + (x + 1);
+            tri++;
+        }
+    }
+
+    // Upload mesh to GPU (static mesh)
+    UploadMesh(&mesh, false);
+
+    return mesh;
+}
+
+static void ModifyTerrainHeight(Mesh* mesh, int x, int z, float heightChange, int gridSize) {
+    if (x < 0 || x >= gridSize - 1 || z < 0 || z >= gridSize - 1) {
+        return; // Out of bounds check for the grid size
+    }
+
+    // Each tile is a square from (x, z) to (x+1, z+1)
+    // We need to adjust the heights of the vertices at:
+    // (x, z), (x+1, z), (x, z+1), and (x+1, z+1)
+
+    int vertexIndex1 = z * gridSize + x; // Top left vertex of the square
+    int vertexIndex2 = z * gridSize + (x + 1); // Top right vertex
+    int vertexIndex3 = (z + 1) * gridSize + x; // Bottom left vertex
+    int vertexIndex4 = (z + 1) * gridSize + (x + 1); // Bottom right vertex
+
+    // Accessing and modifying y-coordinate, which is index 1 of each vertex's (x, y, z)
+    mesh->vertices[vertexIndex1 * 3 + 1] += heightChange;
+    mesh->vertices[vertexIndex2 * 3 + 1] += heightChange;
+    mesh->vertices[vertexIndex3 * 3 + 1] += heightChange;
+    mesh->vertices[vertexIndex4 * 3 + 1] += heightChange;
+
+    // Update the mesh on the GPU if it is dynamic
+    UpdateMeshBuffer(*mesh, 0, mesh->vertices, mesh->vertexCount * 3 * sizeof(float), 0);
+}
+
+static int lightsCount = 0;    // Current amount of created lights
+
+static Light CreateLight(int type, Vector3 position, Vector3 target, Color color, Shader shader)
+{
+    Light light = { 0 };
+
+    if (lightsCount < MAX_LIGHTS)
+    {
+        light.enabled = true;
+        light.type = type;
+        light.position = position;
+        light.target = target;
+        light.color = color;
+
+        // NOTE: Lighting shader naming must be the provided ones
+        light.enabledLoc = GetShaderLocation(shader, TextFormat("lights[%i].enabled", lightsCount));
+        light.typeLoc = GetShaderLocation(shader, TextFormat("lights[%i].type", lightsCount));
+        light.positionLoc = GetShaderLocation(shader, TextFormat("lights[%i].position", lightsCount));
+        light.targetLoc = GetShaderLocation(shader, TextFormat("lights[%i].target", lightsCount));
+        light.colorLoc = GetShaderLocation(shader, TextFormat("lights[%i].color", lightsCount));
+
+        UpdateLightValues(shader, light);
+
+        lightsCount++;
+    }
+
+    return light;
+}
+
+// Send light properties to shader
+// NOTE: Light shader locations should be available 
+static void UpdateLightValues(Shader shader, Light light)
+{
+    // Send to shader light enabled state and type
+    SetShaderValue(shader, light.enabledLoc, &light.enabled, SHADER_UNIFORM_INT);
+    SetShaderValue(shader, light.typeLoc, &light.type, SHADER_UNIFORM_INT);
+
+    // Send to shader light position values
+    float position[3] = { light.position.x, light.position.y, light.position.z };
+    SetShaderValue(shader, light.positionLoc, position, SHADER_UNIFORM_VEC3);
+
+    // Send to shader light target position values
+    float target[3] = { light.target.x, light.target.y, light.target.z };
+    SetShaderValue(shader, light.targetLoc, target, SHADER_UNIFORM_VEC3);
+
+    // Send to shader light color values
+    float color[4] = { (float)light.color.r / (float)255, (float)light.color.g / (float)255,
+                       (float)light.color.b / (float)255, (float)light.color.a / (float)255 };
+    SetShaderValue(shader, light.colorLoc, color, SHADER_UNIFORM_VEC4);
+}
+
 int main(int argc, char* argv[])
 {
     sol::state lua;
@@ -232,7 +353,7 @@ int main(int argc, char* argv[])
     // Create lights
     Light lights[MAX_LIGHTS] = {};  // Initialize all elements to zero
 
-    Vector3 pos0 = { -2, 1, -2 };
+    Vector3 pos0 = { 2, 1, 0 };
     Vector3 pos1 = { 2, 1, 2 };
     Vector3 pos2 = { -2, 1, 2 };
     Vector3 pos3 = { 2, 1, -2 };
@@ -246,8 +367,8 @@ int main(int argc, char* argv[])
     Color lightColor0 = Color{ 255, 255, 255 };
     Color lightColor1 = Color{ 100, 100, 100 };
 
-    lights[0] = CreateLight(LIGHT_POINT, pos0, zeroVec, lightColor0, shader);
-    lights[1] = CreateLight(LIGHT_POINT, pos1, zeroVec, lightColor1, shader);
+    lights[0] = CreateLight(LIGHT_DIRECTIONAL, pos0, zeroVec, lightColor0, shader);
+    //lights[1] = CreateLight(LIGHT_POINT, pos1, zeroVec, lightColor1, shader);
 
     BoundingBox bounds = GetMeshBoundingBox(model.meshes[0]);   // Set model bounds
 
@@ -256,7 +377,15 @@ int main(int argc, char* argv[])
 
     bool selected = false;          // Selected object flag
 
-    //DisableCursor();                // Limit cursor to relative movement inside the window
+    Mesh terrainMesh = GenerateGridMesh(GRID_SIZE, TILE_SIZE);
+    //GenMeshTangents(&terrainMesh);
+    Model terrainModel = LoadModelFromMesh(terrainMesh);
+    //ModifyTerrainHeight(&terrainMesh, 2, 3, 1.0f, GRID_SIZE);
+    //ModifyTerrainHeight(&terrainMesh, 2, 1, 1.0f, GRID_SIZE);
+    //terrainModel.materials[0].shader = shader;
+
+
+    DisableCursor();                // Limit cursor to relative movement inside the window
 
     SetTargetFPS(60);               // Set our game to run at 60 frames-per-second
     //--------------------------------------------------------------------------------------
@@ -266,7 +395,7 @@ int main(int argc, char* argv[])
     {
         // Update
         //----------------------------------------------------------------------------------
-        UpdateCamera(&camera, CAMERA_ORBITAL);
+        UpdateCamera(&camera, CAMERA_FIRST_PERSON);
 
         float cameraPos[3] = { camera.position.x, camera.position.y, camera.position.z };
         SetShaderValue(shader, shader.locs[SHADER_LOC_VECTOR_VIEW], cameraPos, SHADER_UNIFORM_VEC3);
@@ -288,6 +417,8 @@ int main(int argc, char* argv[])
         ClearBackground(BLACK);
 
         BeginMode3D(camera);
+
+        DrawModel(terrainModel, position, 1.0f, RAYWHITE);
 
         DrawModel(model, position, 1.0f, RAYWHITE);        // Draw 3d model with texture
 
@@ -348,53 +479,3 @@ int main(int argc, char* argv[])
     return 0;
 }
 
-static int lightsCount = 0;    // Current amount of created lights
-
-Light CreateLight(int type, Vector3 position, Vector3 target, Color color, Shader shader)
-{
-    Light light = { 0 };
-
-    if (lightsCount < MAX_LIGHTS)
-    {
-        light.enabled = true;
-        light.type = type;
-        light.position = position;
-        light.target = target;
-        light.color = color;
-
-        // NOTE: Lighting shader naming must be the provided ones
-        light.enabledLoc = GetShaderLocation(shader, TextFormat("lights[%i].enabled", lightsCount));
-        light.typeLoc = GetShaderLocation(shader, TextFormat("lights[%i].type", lightsCount));
-        light.positionLoc = GetShaderLocation(shader, TextFormat("lights[%i].position", lightsCount));
-        light.targetLoc = GetShaderLocation(shader, TextFormat("lights[%i].target", lightsCount));
-        light.colorLoc = GetShaderLocation(shader, TextFormat("lights[%i].color", lightsCount));
-
-        UpdateLightValues(shader, light);
-
-        lightsCount++;
-    }
-
-    return light;
-}
-
-// Send light properties to shader
-// NOTE: Light shader locations should be available 
-void UpdateLightValues(Shader shader, Light light)
-{
-    // Send to shader light enabled state and type
-    SetShaderValue(shader, light.enabledLoc, &light.enabled, SHADER_UNIFORM_INT);
-    SetShaderValue(shader, light.typeLoc, &light.type, SHADER_UNIFORM_INT);
-
-    // Send to shader light position values
-    float position[3] = { light.position.x, light.position.y, light.position.z };
-    SetShaderValue(shader, light.positionLoc, position, SHADER_UNIFORM_VEC3);
-
-    // Send to shader light target position values
-    float target[3] = { light.target.x, light.target.y, light.target.z };
-    SetShaderValue(shader, light.targetLoc, target, SHADER_UNIFORM_VEC3);
-
-    // Send to shader light color values
-    float color[4] = { (float)light.color.r / (float)255, (float)light.color.g / (float)255,
-                       (float)light.color.b / (float)255, (float)light.color.a / (float)255 };
-    SetShaderValue(shader, light.colorLoc, color, SHADER_UNIFORM_VEC4);
-}
