@@ -1,3 +1,4 @@
+#include <sol.hpp>
 #include "raylib.h"
 
 #define GLSL_VERSION 330
@@ -30,8 +31,16 @@ typedef enum {
 Light CreateLight(int type, Vector3 position, Vector3 target, Color color, Shader shader);
 void UpdateLightValues(Shader shader, Light light);
 
-int main(void)
+#define SOL_ALL_SAFETIES_ON 1
+
+int main(int argc, char* argv[])
 {
+    sol::state lua;
+    lua.open_libraries(sol::lib::base);
+
+    lua.script("print('we LUA')");
+    lua.script("print(1+1)");
+    
     // Initialization
     //--------------------------------------------------------------------------------------
     const int screenWidth = 800*2;
