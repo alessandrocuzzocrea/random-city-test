@@ -10,7 +10,7 @@
 #define GLSL_VERSION 330
 #define MAX_LIGHTS  4         // Max dynamic lights supported by shader
 
-#define GRID_SIZE 100
+#define GRID_SIZE 10
 #define TILE_SIZE 1
 
 // Light data
@@ -445,8 +445,9 @@ int main(int argc, char* argv[])
     Mesh terrainMesh = GenerateGridMesh(GRID_SIZE, TILE_SIZE);
     //GenMeshTangents(&terrainMesh);
     Model terrainModel = LoadModelFromMesh(terrainMesh);
-    ModifyTerrainHeight(&terrainMesh, 0, 0, 1.0f, GRID_SIZE);
-    ModifyTerrainHeight(&terrainMesh, 0, 2, 1.0f, GRID_SIZE);
+    ModifyTerrainHeight(&terrainMesh, 2, 2, 1.0f, GRID_SIZE);
+    ModifyTerrainHeight(&terrainMesh, 3, 3, 1.0f, GRID_SIZE);
+    ModifyTerrainHeight(&terrainMesh, 4, 4, 1.0f, GRID_SIZE);
     terrainModel.materials[0].shader = shader;
 
 
