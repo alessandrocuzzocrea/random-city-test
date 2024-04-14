@@ -1,5 +1,8 @@
 #include <sol.hpp>
+
 #include "raylib.h"
+#include "raymath.h"
+
 #define RAYGUI_IMPLEMENTATION
 
 #include "raygui.h"
@@ -185,25 +188,31 @@ static void DrawContent(const Vector2 position, const Vector2 scroll) {
     GuiLabel({ position.x + 20 + scroll.x, position.y + 300 + scroll.y, 250, 25 }, "Yet Another Label");
 }
 
-static Mesh GenerateGridMesh(int size, float tileSize) {
+Mesh GenerateGridMesh(int size, float tileSize) {
     Mesh mesh = { 0 };
     mesh.vertexCount = size * size;
     mesh.triangleCount = (size - 1) * (size - 1) * 2;
 
-    // Dynamic allocation of vertices and indices
-    mesh.vertices = (float*)malloc(mesh.vertexCount * 3 * sizeof(float)); // 3 float per vertex (x, y, z)
-    mesh.texcoords = (float*)malloc(mesh.vertexCount * 2 * sizeof(float)); // 2 float per vertex (u, v)
+    // Dynamic allocation of vertices, texture coordinates, indices, and normals
+    mesh.vertices = (float*)malloc(mesh.vertexCount * 3 * sizeof(float)); // 3 floats per vertex (x, y, z)
+    mesh.texcoords = (float*)malloc(mesh.vertexCount * 2 * sizeof(float)); // 2 floats per vertex (u, v)
     mesh.indices = (unsigned short*)malloc(mesh.triangleCount * 3 * sizeof(unsigned short)); // 3 indices per triangle
-    mesh.normals = (float*)MemAlloc(mesh.vertexCount * 3 * sizeof(float));
+    mesh.normals = (float*)malloc(mesh.vertexCount * 3 * sizeof(float)); // 3 floats per normal (x, y, z)
 
     for (int z = 0; z < size; z++) {
         for (int x = 0; x < size; x++) {
-            mesh.vertices[(z * size + x) * 3] = x * tileSize;
-            mesh.vertices[(z * size + x) * 3 + 1] = 0.0f; // Initial height is zero
-            mesh.vertices[(z * size + x) * 3 + 2] = z * tileSize;
+            int index = z * size + x;
+            mesh.vertices[index * 3] = x * tileSize;
+            mesh.vertices[index * 3 + 1] = 0.0f; // Initial height is zero
+            mesh.vertices[index * 3 + 2] = z * tileSize;
 
-            mesh.texcoords[(z * size + x) * 2] = (float)x / (size - 1);
-            mesh.texcoords[(z * size + x) * 2 + 1] = (float)z / (size - 1);
+            mesh.texcoords[index * 2] = (float)x / (size - 1);
+            mesh.texcoords[index * 2 + 1] = (float)z / (size - 1);
+
+            // Initialize normals pointing up
+            mesh.normals[index * 3] = 0.0f;
+            mesh.normals[index * 3 + 1] = 1.0f;
+            mesh.normals[index * 3 + 2] = 0.0f;
         }
     }
 
@@ -228,6 +237,56 @@ static Mesh GenerateGridMesh(int size, float tileSize) {
     return mesh;
 }
 
+static void CalculateNormals(Mesh* mesh, int gridSize) {
+    // First, reset all normals to zero
+    for (int i = 0; i < mesh->vertexCount * 3; i++) {
+        mesh->normals[i] = 0.0f;
+    }
+
+    // Calculate normals for each vertex
+    for (int z = 0; z < gridSize; z++) {
+        for (int x = 0; x < gridSize; x++) {
+            int index = z * gridSize + x;
+
+            Vector3 sum = { 0.0f, 0.0f, 0.0f };
+            Vector3 center = { mesh->vertices[index * 3], mesh->vertices[index * 3 + 1], mesh->vertices[index * 3 + 2] };
+
+            if (x > 0 && z > 0) {
+                Vector3 left = { mesh->vertices[(index - 1) * 3], mesh->vertices[(index - 1) * 3 + 1], mesh->vertices[(index - 1) * 3 + 2] };
+                Vector3 up = { mesh->vertices[(index - gridSize) * 3], mesh->vertices[(index - gridSize) * 3 + 1], mesh->vertices[(index - gridSize) * 3 + 2] };
+                Vector3 normal = Vector3CrossProduct(Vector3Subtract(left, center), Vector3Subtract(up, center));
+                sum = Vector3Add(sum, normal);
+            }
+
+            if (x < gridSize - 1 && z > 0) {
+                Vector3 right = { mesh->vertices[(index + 1) * 3], mesh->vertices[(index + 1) * 3 + 1], mesh->vertices[(index + 1) * 3 + 2] };
+                Vector3 up = { mesh->vertices[(index - gridSize) * 3], mesh->vertices[(index - gridSize) * 3 + 1], mesh->vertices[(index - gridSize) * 3 + 2] };
+                Vector3 normal = Vector3CrossProduct(Vector3Subtract(up, center), Vector3Subtract(right, center));
+                sum = Vector3Add(sum, normal);
+            }
+
+            if (x < gridSize - 1 && z < gridSize - 1) {
+                Vector3 right = { mesh->vertices[(index + 1) * 3], mesh->vertices[(index + 1) * 3 + 1], mesh->vertices[(index + 1) * 3 + 2] };
+                Vector3 down = { mesh->vertices[(index + gridSize) * 3], mesh->vertices[(index + gridSize) * 3 + 1], mesh->vertices[(index + gridSize) * 3 + 2] };
+                Vector3 normal = Vector3CrossProduct(Vector3Subtract(right, center), Vector3Subtract(down, center));
+                sum = Vector3Add(sum, normal);
+            }
+
+            if (x > 0 && z < gridSize - 1) {
+                Vector3 left = { mesh->vertices[(index - 1) * 3], mesh->vertices[(index - 1) * 3 + 1], mesh->vertices[(index - 1) * 3 + 2] };
+                Vector3 down = { mesh->vertices[(index + gridSize) * 3], mesh->vertices[(index + gridSize) * 3 + 1], mesh->vertices[(index + gridSize) * 3 + 2] };
+                Vector3 normal = Vector3CrossProduct(Vector3Subtract(down, center), Vector3Subtract(left, center));
+                sum = Vector3Add(sum, normal);
+            }
+
+            sum = Vector3Normalize(sum);
+            mesh->normals[index * 3] = sum.x;
+            mesh->normals[index * 3 + 1] = sum.y;
+            mesh->normals[index * 3 + 2] = sum.z;
+        }
+    }
+}
+
 static void ModifyTerrainHeight(Mesh* mesh, int x, int z, float heightChange, int gridSize) {
     if (x < 0 || x >= gridSize - 1 || z < 0 || z >= gridSize - 1) {
         return; // Out of bounds check for the grid size
@@ -248,9 +307,14 @@ static void ModifyTerrainHeight(Mesh* mesh, int x, int z, float heightChange, in
     mesh->vertices[vertexIndex3 * 3 + 1] += heightChange;
     mesh->vertices[vertexIndex4 * 3 + 1] += heightChange;
 
+    // Recalculate normals for the whole mesh
+    CalculateNormals(mesh, gridSize);
+
     // Update the mesh on the GPU if it is dynamic
     UpdateMeshBuffer(*mesh, 0, mesh->vertices, mesh->vertexCount * 3 * sizeof(float), 0);
+    UpdateMeshBuffer(*mesh, 2, mesh->normals, mesh->vertexCount * 3 * sizeof(float), 0);
 }
+
 
 static int lightsCount = 0;    // Current amount of created lights
 
@@ -380,8 +444,8 @@ int main(int argc, char* argv[])
     Mesh terrainMesh = GenerateGridMesh(GRID_SIZE, TILE_SIZE);
     //GenMeshTangents(&terrainMesh);
     Model terrainModel = LoadModelFromMesh(terrainMesh);
-    //ModifyTerrainHeight(&terrainMesh, 2, 3, 1.0f, GRID_SIZE);
-    //ModifyTerrainHeight(&terrainMesh, 2, 1, 1.0f, GRID_SIZE);
+    ModifyTerrainHeight(&terrainMesh, 2, 3, 1.0f, GRID_SIZE);
+    ModifyTerrainHeight(&terrainMesh, 5, 5, 1.0f, GRID_SIZE);
     //terrainModel.materials[0].shader = shader;
 
 
@@ -432,6 +496,12 @@ int main(int argc, char* argv[])
         //DrawGrid(20, 10.0f);         // Draw a grid
 
         //if (selected) DrawBoundingBox(bounds, GREEN);   // Draw selection box
+        for (int i = 0; i < terrainMesh.vertexCount; i++) {
+            Vector3 start = { terrainMesh.vertices[i * 3], terrainMesh.vertices[i * 3 + 1], terrainMesh.vertices[i * 3 + 2] };
+            Vector3 end = { start.x + terrainMesh.normals[i * 3] * 0.1f, start.y + terrainMesh.normals[i * 3 + 1] * 0.1f, start.z + terrainMesh.normals[i * 3 + 2] * 0.1f };
+            DrawLine3D(start, end, RED);
+        }
+
 
         EndMode3D();
 
