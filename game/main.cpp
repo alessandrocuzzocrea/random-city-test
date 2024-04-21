@@ -64,6 +64,60 @@ static std::vector<int> ramps;
 #define RAYGUI_WINDOWBOX_STATUSBAR_HEIGHT 24
 #define RAYGUI_WINDOW_CLOSEBUTTON_SIZE 18
 
+enum RampType { NoRamp, EdgeRamp, CornerRamp, ThreeWayRamp, FourWayRamp };
+enum RampDirection { None, North, South, East, West, Northeast, Northwest, Southeast, Southwest };
+
+struct RampInfo {
+    RampType type;
+    RampDirection direction;
+};
+
+RampInfo determineRamp(int size, const std::vector<int>& heights, int x, int y) {
+    std::vector<std::pair<int, int>> directions = {
+        {-1, 0}, {1, 0}, {0, 1}, {0, -1}, // N, S, E, W
+        {-1, -1}, {-1, 1}, {1, -1}, {1, 1} // NW, NE, SW, SE
+    };
+
+    int currentHeight = heights[y * size + x];
+    int maxDiff = 0;
+    RampDirection bestDirection = None;
+
+    // Examine all directions for the steepest ramp
+    for (auto& dir : directions) {
+        int nx = x + dir.first;
+        int ny = y + dir.second;
+        if (nx >= 0 && nx < size && ny >= 0 && ny < size) {
+            int neighborHeight = heights[ny * size + nx];
+            int diff = abs(neighborHeight - currentHeight);
+            if (diff > maxDiff) {
+                maxDiff = diff;
+                bestDirection = static_cast<RampDirection>(&dir - &directions[0] + 1);
+            }
+        }
+    }
+
+    RampType type = NoRamp;
+    if (maxDiff > 0) {
+        if (bestDirection <= West) {
+            type = EdgeRamp;
+        }
+        else {
+            type = CornerRamp;
+        }
+    }
+
+    return { type, bestDirection };
+}
+
+void setupTerrainRamps(int size, const std::vector<int>& heights, std::vector<RampInfo>& ramps) {
+    ramps.resize(heights.size());
+    for (int y = 0; y < size; y++) {
+        for (int x = 0; x < size; x++) {
+            ramps[y * size + x] = determineRamp(size, heights, x, y);
+        }
+    }
+}
+
 static void GuiWindowFloating(Vector2* position, Vector2* size, bool* minimized, bool* moving, bool* resizing, void (*draw_content)(Vector2, Vector2), Vector2 content_size, Vector2* scroll, const char* title) {
 
     int close_title_size_delta_half = (RAYGUI_WINDOWBOX_STATUSBAR_HEIGHT - RAYGUI_WINDOW_CLOSEBUTTON_SIZE) / 2;
@@ -519,7 +573,9 @@ int main(int argc, char* argv[])
     //GenMeshTangents(&terrainMesh);
     Model terrainModel = LoadModelFromMesh(terrainMesh);
     ModifyTerrainHeight2(1, 1, 1.0f, GRID_SIZE);
-    RecalcRamps(GRID_SIZE);
+    //RecalcRamps(GRID_SIZE);
+    std::vector<RampInfo> rampsInfos;
+    setupTerrainRamps(GRID_SIZE, heightmap, rampsInfos);
 
     //terrainModel.materials[0].shader = shader;
 
