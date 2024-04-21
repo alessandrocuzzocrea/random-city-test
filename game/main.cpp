@@ -220,28 +220,37 @@ void RecalcRamps(int size)
         {
             continue;
         }
-        
+
         int CurrX = index % size;
         int CurrY = index / size;
 
-        //neighbours1
-        int NeighbourX = CurrX + 1;
-        int NeighbourY = CurrY;
+        // Check all four direct neighbors (right, left, down, up)
+        std::vector<std::pair<int, int>> neighbors = {
+            {CurrX + 1, CurrY}, // right
+            {CurrX - 1, CurrY}, // left
+            {CurrX, CurrY + 1}, // down
+            {CurrX, CurrY - 1}  // up
+        };
 
-        if (NeighbourX >= MinX && NeighbourX <= MaxX && NeighbourY >= MinY && NeighbourY <= MaxY)
-        {
-            ramps[NeighbourY * size + NeighbourX] = 1;
+        // Process each neighbor
+        for (auto& neighbor : neighbors) {
+            int NeighbourX = neighbor.first;
+            int NeighbourY = neighbor.second;
+
+            // Check if the neighbor is within the bounds of the heightmap
+            if (NeighbourX >= MinX && NeighbourX <= MaxX && NeighbourY >= MinY && NeighbourY <= MaxY) {
+                // Check if there is a height difference that requires a ramp
+                int neighborIndex = NeighbourY * size + NeighbourX;
+                int neighborElement = heightmap[neighborIndex];
+
+                if (neighborElement != element) {
+                    ramps[neighborIndex] = 1;
+                }
+            }
         }
-        
-
-
-      /*  int y = index / width;
-        int x = index % width;
-
-        DrawModel(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, RAYWHITE);
-        DrawModelWires(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, MAGENTA);*/
     }
 }
+
 
 Mesh GenerateGridMesh(int size, float tileSize) {
     Mesh mesh = { 0 };
@@ -510,7 +519,9 @@ int main(int argc, char* argv[])
     //GenMeshTangents(&terrainMesh);
     Model terrainModel = LoadModelFromMesh(terrainMesh);
     ModifyTerrainHeight2(1, 1, 1.0f, GRID_SIZE);
-    terrainModel.materials[0].shader = shader;
+    RecalcRamps(GRID_SIZE);
+
+    //terrainModel.materials[0].shader = shader;
 
     DisableCursor();                // Limit cursor to relative movement inside the window
 
@@ -554,8 +565,18 @@ int main(int argc, char* argv[])
             int y = index / width;
             int x = index % width;
 
-            DrawModel(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, RAYWHITE);
-            DrawModelWires(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, MAGENTA);
+            if (ramps[index] != 0)
+            {
+                DrawModel(Ramp1Model, { (float)x, (float)element, (float)y }, 1.0f, RAYWHITE);
+                DrawModelWires(Ramp1Model, { (float)x, (float)element, (float)y }, 1.0f, MAGENTA);
+            }
+            else
+            {
+                DrawModel(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, RAYWHITE);
+                DrawModelWires(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, MAGENTA);
+            }
+
+            
         }
 
         DrawModelEx(ArrowModel, { 0.0f,0.0f,0.0f }, { 1.0f,0.0f,0.0f }, 90.f, { 1.0f,1.0f,1.0f }, BLUE);
