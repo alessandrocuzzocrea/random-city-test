@@ -12,7 +12,7 @@
 #define GLSL_VERSION 330
 #define MAX_LIGHTS  4         // Max dynamic lights supported by shader
 
-#define GRID_SIZE 3
+#define GRID_SIZE 4
 #define TILE_SIZE 1
 
 // Light data
@@ -58,7 +58,8 @@ static bool moving2 = false;
 static bool resizing2 = false;
 static Vector2 scroll2;
 
-static std::vector<int> terrain;
+static std::vector<int> heightmap;
+static std::vector<int> ramps;
 
 #define RAYGUI_WINDOWBOX_STATUSBAR_HEIGHT 24
 #define RAYGUI_WINDOW_CLOSEBUTTON_SIZE 18
@@ -194,12 +195,52 @@ static void DrawContent(const Vector2 position, const Vector2 scroll) {
 
 void GenerateGridMesh2(int size) 
 {
-    terrain.reserve(size * size);
+    heightmap.reserve(size * size);
+    ramps.reserve(size * size);
 
     for (int i = 0; i < size * size; ++i) {
-        terrain.push_back(0);
+        heightmap.push_back(0);
+        ramps.push_back(0);
     }
 
+}
+
+void RecalcRamps(int size)
+{
+    int MinX = 0;
+    int MaxX = size - 1;
+    int MinY = 0;
+    int MaxY = size - 1;
+
+    for (auto it = heightmap.begin(); it != heightmap.end(); ++it) {
+        int index = std::distance(heightmap.begin(), it);
+        int element = heightmap[index];
+
+        if (element == 0)
+        {
+            continue;
+        }
+        
+        int CurrX = index % size;
+        int CurrY = index / size;
+
+        //neighbours1
+        int NeighbourX = CurrX + 1;
+        int NeighbourY = CurrY;
+
+        if (NeighbourX >= MinX && NeighbourX <= MaxX && NeighbourY >= MinY && NeighbourY <= MaxY)
+        {
+            ramps[NeighbourY * size + NeighbourX] = 1;
+        }
+        
+
+
+      /*  int y = index / width;
+        int x = index % width;
+
+        DrawModel(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, RAYWHITE);
+        DrawModelWires(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, MAGENTA);*/
+    }
 }
 
 Mesh GenerateGridMesh(int size, float tileSize) {
@@ -303,7 +344,7 @@ static void CalculateNormals(Mesh* mesh, int gridSize) {
 
 static void ModifyTerrainHeight2(int x, int y, int newHeight, int width) {
     int index = y * width + x;
-    terrain[index] = newHeight;
+    heightmap[index] = newHeight;
 }
 
 static void ModifyTerrainHeight(Mesh* mesh, int x, int z, float heightChange, int gridSize) {
@@ -416,6 +457,7 @@ int main(int argc, char* argv[])
 
     Model ArrowModel = LoadModel("resources/arrow.obj");
     Model CubeModel = LoadModel("resources/cube.obj");
+    Model Ramp1Model = LoadModel("resources/ramp1.obj");
 
     Vector3 position = { 0.0f, 0.0f, 0.0f };                    // Set model position
 
@@ -503,11 +545,11 @@ int main(int argc, char* argv[])
 
         BeginMode3D(camera);
 
-        int width = 3;
+        int width = GRID_SIZE;
 
-        for (auto it = terrain.begin(); it != terrain.end(); ++it) {
-            int index = std::distance(terrain.begin(), it);
-            int element = terrain[index];
+        for (auto it = heightmap.begin(); it != heightmap.end(); ++it) {
+            int index = std::distance(heightmap.begin(), it);
+            int element = heightmap[index];
 
             int y = index / width;
             int x = index % width;
