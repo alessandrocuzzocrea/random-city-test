@@ -414,6 +414,9 @@ int main(int argc, char* argv[])
     Texture2D texture = LoadTexture("resources/suzanne.png");           // Load model texture
     model.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = texture;    // Set map diffuse texture
 
+    Model ArrowModel = LoadModel("resources/arrow.obj");
+    Model CubeModel = LoadModel("resources/cube.obj");
+
     Vector3 position = { 0.0f, 0.0f, 0.0f };                    // Set model position
 
     // Load basic lighting shader
@@ -509,9 +512,19 @@ int main(int argc, char* argv[])
             int y = index / width;
             int x = index % width;
 
-            DrawCube({ (float)x, (float)element, (float)y }, 1.0f, 1.0f, 1.0f, RAYWHITE);
-            DrawCubeWires({ (float)x, (float)element, (float)y }, 1.0f, 1.0f, 1.0f, MAGENTA);
+            DrawModel(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, RAYWHITE);
+            DrawModelWires(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, MAGENTA);
         }
+
+        DrawModelEx(ArrowModel, { 0.0f,0.0f,0.0f }, { 1.0f,0.0f,0.0f }, 90.f, { 1.0f,1.0f,1.0f }, BLUE);
+        DrawModelEx(ArrowModel, { 0.0f,0.0f,0.0f }, { 0.0f,0.0f,0.0f }, 0.f, { 1.0f,1.0f,1.0f }, GREEN);
+        DrawModelEx(ArrowModel, { 0.0f,0.0f,0.0f }, { 0.0f,0.0f,-1.0f }, 90.f, { 1.0f,1.0f,1.0f }, RED);
+        //DrawModelEx(ArrowModel, Vector3 position, Vector3 rotationAxis, float rotationAngle, Vector3 scale, Color tint)
+        DrawModelWires(CubeModel, { 1.0f, 0.0f, 0.0f }, 1.0f, RED);
+        DrawModelWires(CubeModel, { 0.0f, 1.0f, 0.0f }, 1.0f, GREEN);
+        DrawModelWires(CubeModel, { 0.0f, 0.0f, 1.0f }, 1.0f, BLUE);
+        DrawSphere({ 0.0f, 0.0f, 0.0f }, 0.25f, YELLOW);
+
 
         //DrawModel(terrainModel, position, 1.0f, RAYWHITE);
         //DrawModelWires(terrainModel, position, 1.0f, MAGENTA);
@@ -525,7 +538,7 @@ int main(int argc, char* argv[])
             else DrawSphereWires(lights[i].position, 0.2f, 8, 8, ColorAlpha(lights[i].color, 0.3f));
         }
 
-        //DrawGrid(20, 10.0f);         // Draw a grid
+        DrawGrid(20, 1.f);         // Draw a grid
 
         //if (selected) DrawBoundingBox(bounds, GREEN);   // Draw selection box
         for (int i = 0; i < terrainMesh.vertexCount; i++) {
