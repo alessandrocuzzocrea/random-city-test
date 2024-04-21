@@ -1,3 +1,5 @@
+#include <vector>
+
 #include <sol.hpp>
 
 #include "raylib.h"
@@ -10,7 +12,7 @@
 #define GLSL_VERSION 330
 #define MAX_LIGHTS  4         // Max dynamic lights supported by shader
 
-#define GRID_SIZE 4
+#define GRID_SIZE 3
 #define TILE_SIZE 1
 
 // Light data
@@ -55,6 +57,8 @@ static bool minimized2 = false;
 static bool moving2 = false;
 static bool resizing2 = false;
 static Vector2 scroll2;
+
+static std::vector<int> terrain;
 
 #define RAYGUI_WINDOWBOX_STATUSBAR_HEIGHT 24
 #define RAYGUI_WINDOW_CLOSEBUTTON_SIZE 18
@@ -188,6 +192,16 @@ static void DrawContent(const Vector2 position, const Vector2 scroll) {
     GuiLabel({ position.x + 20 + scroll.x, position.y + 300 + scroll.y, 250, 25 }, "Yet Another Label");
 }
 
+void GenerateGridMesh2(int size) 
+{
+    terrain.reserve(size * size);
+
+    for (int i = 0; i < size * size; ++i) {
+        terrain.push_back(0);
+    }
+
+}
+
 Mesh GenerateGridMesh(int size, float tileSize) {
     Mesh mesh = { 0 };
     mesh.vertexCount = size * size;
@@ -287,6 +301,10 @@ static void CalculateNormals(Mesh* mesh, int gridSize) {
         }
     }
 
+static void ModifyTerrainHeight2(int x, int y, int newHeight, int width) {
+    int index = y * width + x;
+    terrain[index] = newHeight;
+}
 
 static void ModifyTerrainHeight(Mesh* mesh, int x, int z, float heightChange, int gridSize) {
     if (x < 0 || x >= gridSize - 1 || z < 0 || z >= gridSize - 1) {
@@ -443,9 +461,10 @@ int main(int argc, char* argv[])
     bool selected = false;          // Selected object flag
 
     Mesh terrainMesh = GenerateGridMesh(GRID_SIZE, TILE_SIZE);
+    GenerateGridMesh2(GRID_SIZE);
     //GenMeshTangents(&terrainMesh);
     Model terrainModel = LoadModelFromMesh(terrainMesh);
-    ModifyTerrainHeight(&terrainMesh, 1, 1, 1.0f, GRID_SIZE);
+    ModifyTerrainHeight2(1, 1, 1.0f, GRID_SIZE);
     terrainModel.materials[0].shader = shader;
 
     DisableCursor();                // Limit cursor to relative movement inside the window
@@ -481,8 +500,21 @@ int main(int argc, char* argv[])
 
         BeginMode3D(camera);
 
-        DrawModel(terrainModel, position, 1.0f, RAYWHITE);
-        DrawModelWires(terrainModel, position, 1.0f, MAGENTA);
+        int width = 3;
+
+        for (auto it = terrain.begin(); it != terrain.end(); ++it) {
+            int index = std::distance(terrain.begin(), it);
+            int element = terrain[index];
+
+            int y = index / width;
+            int x = index % width;
+
+            DrawCube({ (float)x, (float)element, (float)y }, 1.0f, 1.0f, 1.0f, RAYWHITE);
+            DrawCubeWires({ (float)x, (float)element, (float)y }, 1.0f, 1.0f, 1.0f, MAGENTA);
+        }
+
+        //DrawModel(terrainModel, position, 1.0f, RAYWHITE);
+        //DrawModelWires(terrainModel, position, 1.0f, MAGENTA);
 
         //DrawModel(model, position, 1.0f, RAYWHITE);        // Draw 3d model with texture
 
@@ -499,7 +531,7 @@ int main(int argc, char* argv[])
         for (int i = 0; i < terrainMesh.vertexCount; i++) {
             Vector3 start = { terrainMesh.vertices[i * 3], terrainMesh.vertices[i * 3 + 1], terrainMesh.vertices[i * 3 + 2] };
             Vector3 end = { start.x + terrainMesh.normals[i * 3] * 0.1f, start.y + terrainMesh.normals[i * 3 + 1] * 0.1f, start.z + terrainMesh.normals[i * 3 + 2] * 0.1f };
-            DrawLine3D(start, end, RED);
+            //DrawLine3D(start, end, RED);
         }
 
 
