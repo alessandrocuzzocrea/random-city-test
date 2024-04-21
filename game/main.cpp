@@ -249,113 +249,159 @@ static void DrawContent(const Vector2 position, const Vector2 scroll) {
     GuiLabel({ position.x + 20 + scroll.x, position.y + 300 + scroll.y, 250, 25 }, "Yet Another Label");
 }
 
-void GenerateGridMesh2(int size) 
-{
-    heightmap.reserve(size * size);
-    ramps.reserve(size * size);
+//void GenerateGridMesh2(int size) 
+//{
+//    heightmap.reserve(size * size);
+//    ramps.reserve(size * size);
+//
+//    for (int i = 0; i < size * size; ++i) {
+//        heightmap.push_back(0);
+//        ramps.push_back(0);
+//    }
+//
+//}
 
-    for (int i = 0; i < size * size; ++i) {
-        heightmap.push_back(0);
-        ramps.push_back(0);
-    }
+//void RecalcRamps(int size)
+//{
+//    int MinX = 0;
+//    int MaxX = size - 1;
+//    int MinY = 0;
+//    int MaxY = size - 1;
+//
+//    for (auto it = heightmap.begin(); it != heightmap.end(); ++it) {
+//        int index = std::distance(heightmap.begin(), it);
+//        int element = heightmap[index];
+//
+//        if (element == 0)
+//        {
+//            continue;
+//        }
+//
+//        int CurrX = index % size;
+//        int CurrY = index / size;
+//
+//        // Check all four direct neighbors (right, left, down, up)
+//        std::vector<std::pair<int, int>> neighbors = {
+//            {CurrX + 1, CurrY}, // right
+//            {CurrX - 1, CurrY}, // left
+//            {CurrX, CurrY + 1}, // down
+//            {CurrX, CurrY - 1}  // up
+//        };
+//
+//        // Process each neighbor
+//        for (auto& neighbor : neighbors) {
+//            int NeighbourX = neighbor.first;
+//            int NeighbourY = neighbor.second;
+//
+//            // Check if the neighbor is within the bounds of the heightmap
+//            if (NeighbourX >= MinX && NeighbourX <= MaxX && NeighbourY >= MinY && NeighbourY <= MaxY) {
+//                // Check if there is a height difference that requires a ramp
+//                int neighborIndex = NeighbourY * size + NeighbourX;
+//                int neighborElement = heightmap[neighborIndex];
+//
+//                if (neighborElement != element) {
+//                    ramps[neighborIndex] = 1;
+//                }
+//            }
+//        }
+//    }
+//}
 
-}
-
-void RecalcRamps(int size)
-{
-    int MinX = 0;
-    int MaxX = size - 1;
-    int MinY = 0;
-    int MaxY = size - 1;
-
-    for (auto it = heightmap.begin(); it != heightmap.end(); ++it) {
-        int index = std::distance(heightmap.begin(), it);
-        int element = heightmap[index];
-
-        if (element == 0)
-        {
-            continue;
-        }
-
-        int CurrX = index % size;
-        int CurrY = index / size;
-
-        // Check all four direct neighbors (right, left, down, up)
-        std::vector<std::pair<int, int>> neighbors = {
-            {CurrX + 1, CurrY}, // right
-            {CurrX - 1, CurrY}, // left
-            {CurrX, CurrY + 1}, // down
-            {CurrX, CurrY - 1}  // up
-        };
-
-        // Process each neighbor
-        for (auto& neighbor : neighbors) {
-            int NeighbourX = neighbor.first;
-            int NeighbourY = neighbor.second;
-
-            // Check if the neighbor is within the bounds of the heightmap
-            if (NeighbourX >= MinX && NeighbourX <= MaxX && NeighbourY >= MinY && NeighbourY <= MaxY) {
-                // Check if there is a height difference that requires a ramp
-                int neighborIndex = NeighbourY * size + NeighbourX;
-                int neighborElement = heightmap[neighborIndex];
-
-                if (neighborElement != element) {
-                    ramps[neighborIndex] = 1;
-                }
-            }
-        }
-    }
-}
+//void RecalcRampsStep1(int size)
+//{
+//    int MinX = 0;
+//    int MaxX = size - 1;
+//    int MinY = 0;
+//    int MaxY = size - 1;
+//
+//    for (auto it = heightmap.begin(); it != heightmap.end(); ++it) {
+//        int index = std::distance(heightmap.begin(), it);
+//        int element = heightmap[index];
+//
+//        if (element == 0)
+//        {
+//            continue;
+//        }
+//
+//        int CurrX = index % size;
+//        int CurrY = index / size;
+//
+//        // Check all four direct neighbors (right, left, down, up)
+//        std::vector<std::pair<int, int>> neighbors = {
+//            {CurrX + 1, CurrY}, // right
+//            {CurrX - 1, CurrY}, // left
+//            {CurrX, CurrY + 1}, // down
+//            {CurrX, CurrY - 1}  // up
+//        };
+//
+//        // Process each neighbor
+//        for (auto& neighbor : neighbors) {
+//            int NeighbourX = neighbor.first;
+//            int NeighbourY = neighbor.second;
+//
+//            // Check if the neighbor is within the bounds of the heightmap
+//            if (NeighbourX >= MinX && NeighbourX <= MaxX && NeighbourY >= MinY && NeighbourY <= MaxY) {
+//                // Check if there is a height difference that requires a ramp
+//                int neighborIndex = NeighbourY * size + NeighbourX;
+//                int neighborElement = heightmap[neighborIndex];
+//
+//                if (neighborElement != element) {
+//                    ramps[neighborIndex] = 1;
+//                }
+//            }
+//        }
+//    }
+//}
 
 
-Mesh GenerateGridMesh(int size, float tileSize) {
-    Mesh mesh = { 0 };
-    mesh.vertexCount = size * size;
-    mesh.triangleCount = (size - 1) * (size - 1) * 2;
-
-    // Dynamic allocation of vertices, texture coordinates, indices, and normals
-    mesh.vertices = (float*)malloc(mesh.vertexCount * 3 * sizeof(float)); // 3 floats per vertex (x, y, z)
-    mesh.texcoords = (float*)malloc(mesh.vertexCount * 2 * sizeof(float)); // 2 floats per vertex (u, v)
-    mesh.indices = (unsigned short*)malloc(mesh.triangleCount * 3 * sizeof(unsigned short)); // 3 indices per triangle
-    mesh.normals = (float*)malloc(mesh.vertexCount * 3 * sizeof(float)); // 3 floats per normal (x, y, z)
-
-    for (int z = 0; z < size; z++) {
-        for (int x = 0; x < size; x++) {
-            int index = z * size + x;
-            mesh.vertices[index * 3] = x * tileSize;
-            mesh.vertices[index * 3 + 1] = 0.0f; // Initial height is zero
-            mesh.vertices[index * 3 + 2] = z * tileSize;
-
-            mesh.texcoords[index * 2] = (float)x / (size - 1);
-            mesh.texcoords[index * 2 + 1] = (float)z / (size - 1);
-
-            // Initialize normals pointing up
-            mesh.normals[index * 3] = 0.0f;
-            mesh.normals[index * 3 + 1] = 1.0f;
-            mesh.normals[index * 3 + 2] = 0.0f;
-        }
-    }
-
-    int tri = 0;
-    for (int z = 0; z < size - 1; z++) {
-        for (int x = 0; x < size - 1; x++) {
-            mesh.indices[tri * 3] = z * size + x;
-            mesh.indices[tri * 3 + 1] = (z + 1) * size + x;
-            mesh.indices[tri * 3 + 2] = z * size + (x + 1);
-            tri++;
-
-            mesh.indices[tri * 3] = z * size + (x + 1);
-            mesh.indices[tri * 3 + 1] = (z + 1) * size + x;
-            mesh.indices[tri * 3 + 2] = (z + 1) * size + (x + 1);
-            tri++;
-        }
-    }
-
-    // Upload mesh to GPU (static mesh)
-    UploadMesh(&mesh, false);
-
-    return mesh;
-}
+//Mesh GenerateGridMesh(int size, float tileSize) {
+//    Mesh mesh = { 0 };
+//    mesh.vertexCount = size * size;
+//    mesh.triangleCount = (size - 1) * (size - 1) * 2;
+//
+//    // Dynamic allocation of vertices, texture coordinates, indices, and normals
+//    mesh.vertices = (float*)malloc(mesh.vertexCount * 3 * sizeof(float)); // 3 floats per vertex (x, y, z)
+//    mesh.texcoords = (float*)malloc(mesh.vertexCount * 2 * sizeof(float)); // 2 floats per vertex (u, v)
+//    mesh.indices = (unsigned short*)malloc(mesh.triangleCount * 3 * sizeof(unsigned short)); // 3 indices per triangle
+//    mesh.normals = (float*)malloc(mesh.vertexCount * 3 * sizeof(float)); // 3 floats per normal (x, y, z)
+//
+//    for (int z = 0; z < size; z++) {
+//        for (int x = 0; x < size; x++) {
+//            int index = z * size + x;
+//            mesh.vertices[index * 3] = x * tileSize;
+//            mesh.vertices[index * 3 + 1] = 0.0f; // Initial height is zero
+//            mesh.vertices[index * 3 + 2] = z * tileSize;
+//
+//            mesh.texcoords[index * 2] = (float)x / (size - 1);
+//            mesh.texcoords[index * 2 + 1] = (float)z / (size - 1);
+//
+//            // Initialize normals pointing up
+//            mesh.normals[index * 3] = 0.0f;
+//            mesh.normals[index * 3 + 1] = 1.0f;
+//            mesh.normals[index * 3 + 2] = 0.0f;
+//        }
+//    }
+//
+//    int tri = 0;
+//    for (int z = 0; z < size - 1; z++) {
+//        for (int x = 0; x < size - 1; x++) {
+//            mesh.indices[tri * 3] = z * size + x;
+//            mesh.indices[tri * 3 + 1] = (z + 1) * size + x;
+//            mesh.indices[tri * 3 + 2] = z * size + (x + 1);
+//            tri++;
+//
+//            mesh.indices[tri * 3] = z * size + (x + 1);
+//            mesh.indices[tri * 3 + 1] = (z + 1) * size + x;
+//            mesh.indices[tri * 3 + 2] = (z + 1) * size + (x + 1);
+//            tri++;
+//        }
+//    }
+//
+//    // Upload mesh to GPU (static mesh)
+//    UploadMesh(&mesh, false);
+//
+//    return mesh;
+//}
 
 static void CalculateNormals(Mesh* mesh, int gridSize) {
     // Reset all normals to zero
@@ -492,6 +538,33 @@ static void UpdateLightValues(Shader shader, Light light)
     SetShaderValue(shader, light.colorLoc, color, SHADER_UNIFORM_VEC4);
 }
 
+static Mesh GenerateGridMesh(int size, float tileSize) {
+    Mesh mesh = GenMeshPlane(tileSize * (size - 1), tileSize * (size - 1), size - 1, size - 1);
+    return mesh;
+}
+
+void RaiseSquare(Mesh* mesh, int x, int z, float heightChange, int gridSize) {
+    // Ensure the square index is within bounds
+    if (x < 0 || x >= gridSize - 1 || z < 0 || z >= gridSize - 1) {
+        return; // Square index out of bounds
+    }
+
+    // Calculate vertex indices for the four corners of the square
+    int topLeftIndex = (z * gridSize + x) * 3 + 1; // +1 to access the y component
+    int topRightIndex = (z * gridSize + (x + 1)) * 3 + 1;
+    int bottomLeftIndex = ((z + 1) * gridSize + x) * 3 + 1;
+    int bottomRightIndex = ((z + 1) * gridSize + (x + 1)) * 3 + 1;
+
+    // Adjust the heights
+    mesh->vertices[topLeftIndex] += heightChange;
+    mesh->vertices[topRightIndex] += heightChange;
+    mesh->vertices[bottomLeftIndex] += heightChange;
+    mesh->vertices[bottomRightIndex] += heightChange;
+
+    // Update the mesh to reflect changes
+    UploadMesh(mesh, true); // Assuming you are managing the mesh manually
+}
+
 int main(int argc, char* argv[])
 {
     sol::state lua;
@@ -571,15 +644,24 @@ int main(int argc, char* argv[])
     bool selected = false;          // Selected object flag
 
     //Mesh terrainMesh = GenerateGridMesh(GRID_SIZE, TILE_SIZE);
-    GenerateGridMesh2(GRID_SIZE);
+    //GenerateGridMesh2(GRID_SIZE);
     //GenMeshTangents(&terrainMesh);
     //Model terrainModel = LoadModelFromMesh(terrainMesh);
 
 
-    ModifyTerrainHeight2(3, 2, 1.0f, GRID_SIZE);
+    //ModifyTerrainHeight2(3, 2, 1.0f, GRID_SIZE);
     //ModifyTerrainHeight2(3, 3, 1.0f, GRID_SIZE);
     //ModifyTerrainHeight2(4, 4, 1.0f, GRID_SIZE);
-    RecalcRamps(GRID_SIZE);
+    //RecalcRamps(GRID_SIZE);
+
+    int gridSize = 10;
+
+    Mesh terrainMesh = GenMeshPlane(10.0f, 10.0f, gridSize - 1, gridSize - 1);
+    Model terrainModel = LoadModelFromMesh(terrainMesh);
+
+    RaiseSquare(&terrainMesh, 3, 3, 10.0f, gridSize);
+
+
     
     
     
@@ -621,34 +703,38 @@ int main(int argc, char* argv[])
 
         BeginMode3D(camera);
 
-        int width = GRID_SIZE;
+        //int width = GRID_SIZE;
 
-        for (auto it = heightmap.begin(); it != heightmap.end(); ++it) {
-            int index = std::distance(heightmap.begin(), it);
-            int element = heightmap[index];
+//        for (auto it = heightmap.begin(); it != heightmap.end(); ++it) {
+//            int index = std::distance(heightmap.begin(), it);
+//            int element = heightmap[index];
+//
+//            int y = index / width;
+//            int x = index % width;
+//
+//            if (ramps[index] != 0)
+//            {
+//                DrawModel(Ramp1Model, { (float)x, (float)element, (float)y }, 1.0f, RAYWHITE);
+//#ifdef DRAW_WIREFRAME
+//                DrawModelWires(Ramp1Model, { (float)x, (float)element, (float)y }, 1.0f, MAGENTA);
+//#endif // DRAW_WIREFRAME
+//
+//            }
+//            else
+//            {
+//                DrawModel(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, RAYWHITE);
+//#ifdef DRAW_WIREFRAME
+//                DrawModelWires(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, MAGENTA);
+//#endif // DRAW_WIREFRAME
+//
+//            }
+//
+//            
+//        }
 
-            int y = index / width;
-            int x = index % width;
+        DrawModel(terrainModel, { 0.0f, 0.0f, 0.0f }, 1.0f, WHITE);
+        DrawModelWires(terrainModel, { 0.0f, 0.0f, 0.0f }, 1.0f, MAGENTA);
 
-            if (ramps[index] != 0)
-            {
-                DrawModel(Ramp1Model, { (float)x, (float)element, (float)y }, 1.0f, RAYWHITE);
-#ifdef DRAW_WIREFRAME
-                DrawModelWires(Ramp1Model, { (float)x, (float)element, (float)y }, 1.0f, MAGENTA);
-#endif // DRAW_WIREFRAME
-
-            }
-            else
-            {
-                DrawModel(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, RAYWHITE);
-#ifdef DRAW_WIREFRAME
-                DrawModelWires(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, MAGENTA);
-#endif // DRAW_WIREFRAME
-
-            }
-
-            
-        }
 
         DrawModelEx(ArrowModel, { 0.0f,0.0f,0.0f }, { 1.0f,0.0f,0.0f }, 90.f, { 1.0f,1.0f,1.0f }, BLUE);
         DrawModelEx(ArrowModel, { 0.0f,0.0f,0.0f }, { 0.0f,0.0f,0.0f }, 0.f, { 1.0f,1.0f,1.0f }, GREEN);
@@ -722,7 +808,7 @@ int main(int argc, char* argv[])
     //--------------------------------------------------------------------------------------
     UnloadTexture(texture);     // Unload texture
     UnloadModel(model);         // Unload model
-    //UnloadModel(terrainModel);         // Unload model
+    UnloadModel(terrainModel);         // Unload model
     UnloadShader(shader);
 
     CloseWindow();              // Close window and OpenGL context
