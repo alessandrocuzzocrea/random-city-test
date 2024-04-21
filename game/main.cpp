@@ -12,8 +12,10 @@
 #define GLSL_VERSION 330
 #define MAX_LIGHTS  4         // Max dynamic lights supported by shader
 
-#define GRID_SIZE 4
+#define GRID_SIZE 10
 #define TILE_SIZE 1
+
+#define DRAW_WIREFRAME 1
 
 // Light data
 typedef struct {
@@ -568,14 +570,21 @@ int main(int argc, char* argv[])
 
     bool selected = false;          // Selected object flag
 
-    Mesh terrainMesh = GenerateGridMesh(GRID_SIZE, TILE_SIZE);
+    //Mesh terrainMesh = GenerateGridMesh(GRID_SIZE, TILE_SIZE);
     GenerateGridMesh2(GRID_SIZE);
     //GenMeshTangents(&terrainMesh);
-    Model terrainModel = LoadModelFromMesh(terrainMesh);
-    ModifyTerrainHeight2(1, 1, 1.0f, GRID_SIZE);
-    //RecalcRamps(GRID_SIZE);
-    std::vector<RampInfo> rampsInfos;
-    setupTerrainRamps(GRID_SIZE, heightmap, rampsInfos);
+    //Model terrainModel = LoadModelFromMesh(terrainMesh);
+
+
+    ModifyTerrainHeight2(3, 2, 1.0f, GRID_SIZE);
+    //ModifyTerrainHeight2(3, 3, 1.0f, GRID_SIZE);
+    //ModifyTerrainHeight2(4, 4, 1.0f, GRID_SIZE);
+    RecalcRamps(GRID_SIZE);
+    
+    
+    
+    //std::vector<RampInfo> rampsInfos;
+    //setupTerrainRamps(GRID_SIZE, heightmap, rampsInfos);
 
     //terrainModel.materials[0].shader = shader;
 
@@ -624,12 +633,18 @@ int main(int argc, char* argv[])
             if (ramps[index] != 0)
             {
                 DrawModel(Ramp1Model, { (float)x, (float)element, (float)y }, 1.0f, RAYWHITE);
+#ifdef DRAW_WIREFRAME
                 DrawModelWires(Ramp1Model, { (float)x, (float)element, (float)y }, 1.0f, MAGENTA);
+#endif // DRAW_WIREFRAME
+
             }
             else
             {
                 DrawModel(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, RAYWHITE);
+#ifdef DRAW_WIREFRAME
                 DrawModelWires(CubeModel, { (float)x, (float)element, (float)y }, 1.0f, MAGENTA);
+#endif // DRAW_WIREFRAME
+
             }
 
             
@@ -639,10 +654,12 @@ int main(int argc, char* argv[])
         DrawModelEx(ArrowModel, { 0.0f,0.0f,0.0f }, { 0.0f,0.0f,0.0f }, 0.f, { 1.0f,1.0f,1.0f }, GREEN);
         DrawModelEx(ArrowModel, { 0.0f,0.0f,0.0f }, { 0.0f,0.0f,-1.0f }, 90.f, { 1.0f,1.0f,1.0f }, RED);
         //DrawModelEx(ArrowModel, Vector3 position, Vector3 rotationAxis, float rotationAngle, Vector3 scale, Color tint)
+#ifdef DRAW_WIREFRAME
         DrawModelWires(CubeModel, { 1.0f, 0.0f, 0.0f }, 1.0f, RED);
         DrawModelWires(CubeModel, { 0.0f, 1.0f, 0.0f }, 1.0f, GREEN);
         DrawModelWires(CubeModel, { 0.0f, 0.0f, 1.0f }, 1.0f, BLUE);
         DrawSphere({ 0.0f, 0.0f, 0.0f }, 0.25f, YELLOW);
+#endif // DRAW_WIREFRAME
 
 
         //DrawModel(terrainModel, position, 1.0f, RAYWHITE);
@@ -657,14 +674,14 @@ int main(int argc, char* argv[])
             else DrawSphereWires(lights[i].position, 0.2f, 8, 8, ColorAlpha(lights[i].color, 0.3f));
         }
 
-        DrawGrid(20, 1.f);         // Draw a grid
+        //DrawGrid(10000, 1.f);         // Draw a grid
 
         //if (selected) DrawBoundingBox(bounds, GREEN);   // Draw selection box
-        for (int i = 0; i < terrainMesh.vertexCount; i++) {
-            Vector3 start = { terrainMesh.vertices[i * 3], terrainMesh.vertices[i * 3 + 1], terrainMesh.vertices[i * 3 + 2] };
-            Vector3 end = { start.x + terrainMesh.normals[i * 3] * 0.1f, start.y + terrainMesh.normals[i * 3 + 1] * 0.1f, start.z + terrainMesh.normals[i * 3 + 2] * 0.1f };
-            //DrawLine3D(start, end, RED);
-        }
+        //for (int i = 0; i < terrainMesh.vertexCount; i++) {
+        //    Vector3 start = { terrainMesh.vertices[i * 3], terrainMesh.vertices[i * 3 + 1], terrainMesh.vertices[i * 3 + 2] };
+        //    Vector3 end = { start.x + terrainMesh.normals[i * 3] * 0.1f, start.y + terrainMesh.normals[i * 3 + 1] * 0.1f, start.z + terrainMesh.normals[i * 3 + 2] * 0.1f };
+        //    //DrawLine3D(start, end, RED);
+        //}
 
 
         EndMode3D();
@@ -705,7 +722,7 @@ int main(int argc, char* argv[])
     //--------------------------------------------------------------------------------------
     UnloadTexture(texture);     // Unload texture
     UnloadModel(model);         // Unload model
-    UnloadModel(terrainModel);         // Unload model
+    //UnloadModel(terrainModel);         // Unload model
     UnloadShader(shader);
 
     CloseWindow();              // Close window and OpenGL context
