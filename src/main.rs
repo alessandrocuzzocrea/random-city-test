@@ -11,11 +11,12 @@ use bevy::app::{AppExit, ScheduleRunnerPlugin};
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::RenderTarget;
 use bevy::mesh::Indices;
+use bevy::math::Ray3d;
 use bevy::prelude::*;
 use bevy::render::render_resource::{PrimitiveTopology, TextureFormat, TextureUsages};
 use bevy::render::view::screenshot::{save_to_disk, Screenshot};
 use bevy::render::RenderPlugin;
-use bevy::window::ExitCondition;
+use bevy::window::{ExitCondition, PrimaryWindow};
 use bevy::winit::WinitPlugin;
 use clap::Parser;
 
@@ -124,6 +125,23 @@ impl Terrain {
     fn height(&self, x: usize, y: usize) -> i8 {
         self.heights[y * GRID + x]
     }
+
+    fn set_height(&mut self, x: usize, y: usize, height: i8) {
+        self.heights[y * GRID + x] = height;
+    }
+}
+
+/// The `(GRID + 1) x (GRID + 1)` corner heights of the current map, in the layout
+/// both the mesh and the grid overlay read from.
+fn corner_heights(terrain: &Terrain) -> Vec<f32> {
+    let n = GRID + 1;
+    let mut corners = vec![0.0f32; n * n];
+    for cy in 0..n {
+        for cx in 0..n {
+            corners[cy * n + cx] = corner_height(terrain, cx, cy);
+        }
+    }
+    corners
 }
 
 /// World X/Z of a grid *corner* (not a cell centre).
@@ -173,15 +191,7 @@ fn ground_color(level: i8) -> Color {
 /// one. 1024 cells become 4096 vertices and 2048 triangles.
 fn build_terrain_mesh(terrain: &Terrain) -> Mesh {
     let n = GRID + 1;
-
-    // 33 x 33 corner heights first. Each is shared by up to four cells, which is
-    // exactly what keeps the surface watertight.
-    let mut corner_h = vec![0.0f32; n * n];
-    for cy in 0..n {
-        for cx in 0..n {
-            corner_h[cy * n + cx] = corner_height(terrain, cx, cy);
-        }
-    }
+    let corners = corner_heights(terrain);
 
     let mut positions: Vec<[f32; 3]> = Vec::with_capacity(GRID * GRID * 4);
     let mut normals: Vec<[f32; 3]> = Vec::with_capacity(GRID * GRID * 4);
@@ -193,10 +203,10 @@ fn build_terrain_mesh(terrain: &Terrain) -> Mesh {
         for x in 0..GRID {
             let (wx0, wz0) = corner_world(x, y);
             let (wx1, wz1) = corner_world(x + 1, y + 1);
-            let a = Vec3::new(wx0, corner_h[y * n + x], wz0);
-            let b = Vec3::new(wx1, corner_h[y * n + x + 1], wz0);
-            let c = Vec3::new(wx0, corner_h[(y + 1) * n + x], wz1);
-            let d = Vec3::new(wx1, corner_h[(y + 1) * n + x + 1], wz1);
+            let a = Vec3::new(wx0, corners[y * n + x], wz0);
+            let b = Vec3::new(wx1, corners[y * n + x + 1], wz0);
+            let c = Vec3::new(wx0, corners[(y + 1) * n + x], wz1);
+            let d = Vec3::new(wx1, corners[(y + 1) * n + x + 1], wz1);
 
             // Counter-clockwise seen from above, so back-face culling keeps it.
             let quad = [c, d, b, a];
@@ -221,15 +231,250 @@ fn build_terrain_mesh(terrain: &Terrain) -> Mesh {
         }
     }
 
-    Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::RENDER_WORLD,
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    // `default()` keeps the vertex data on the CPU as well as the GPU, which is what
+    // lets `rebuild_terrain_mesh` rewrite it when you click. `RENDER_WORLD` alone
+    // would be lighter but makes the mesh immutable from the main world.
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
     .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
     .with_inserted_indices(Indices::U32(indices))
+}
+
+// ---------------------------------------------------------------- camera -----
+
+/// Orbit state: the camera always looks at the middle of the map from `radius` away.
+/// The two angles are what WASD changes.
+#[derive(Resource)]
+struct CameraOrbit {
+    yaw: f32,
+    pitch: f32,
+    radius: f32,
+}
+
+impl Default for CameraOrbit {
+    fn default() -> Self {
+        // The framing the map was laid out for. Pull the radius in to fill more of
+        // the screen, or push it out to see the whole map even when tilted.
+        Self {
+            yaw: -0.7,
+            pitch: -0.5,
+            radius: 52.0,
+        }
+    }
+}
+
+/// Radians per second.
+const ORBIT_SPEED: f32 = 1.2;
+
+/// Camera transform for an orbit state, in one place so the spawn in `setup` and the
+/// system that moves it can never disagree.
+fn orbit_transform(orbit: &CameraOrbit) -> Transform {
+    let offset = Quat::from_euler(EulerRot::YXZ, orbit.yaw, orbit.pitch, 0.0)
+        * Vec3::new(0.0, 0.0, orbit.radius);
+    Transform::from_translation(offset).looking_at(Vec3::ZERO, Vec3::Y)
+}
+
+/// A/D swing the camera around the map, W/S tilt it up and down.
+fn orbit_camera(
+    keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time>,
+    mut orbit: ResMut<CameraOrbit>,
+    mut camera: Single<&mut Transform, With<Camera3d>>,
+) {
+    let dt = time.delta_secs();
+
+    if keys.pressed(KeyCode::KeyA) {
+        orbit.yaw -= ORBIT_SPEED * dt;
+    }
+    if keys.pressed(KeyCode::KeyD) {
+        orbit.yaw += ORBIT_SPEED * dt;
+    }
+    // Pitch stays negative: the camera sits above the target looking down at it. The
+    // clamp keeps it clear of straight-down and straight-sideways, where `looking_at`
+    // has no good answer and the ground fills the screen.
+    if keys.pressed(KeyCode::KeyW) {
+        orbit.pitch -= ORBIT_SPEED * dt;
+    }
+    if keys.pressed(KeyCode::KeyS) {
+        orbit.pitch += ORBIT_SPEED * dt;
+    }
+    orbit.pitch = orbit.pitch.clamp(-1.2, -0.2);
+
+    **camera = orbit_transform(&orbit);
+}
+
+// ------------------------------------------------------------------ grid -----
+
+/// Ink colour for the tile grid.
+const GRID_COLOR: Color = Color::srgba(0.12, 0.13, 0.10, 0.75);
+
+/// Draws the tile grid over the ground. Each line runs corner to corner, so it climbs
+/// ramps with the mesh instead of floating over them.
+///
+/// Immediate mode: nothing is stored and the lines are rebuilt from the height map
+/// every frame, so the grid and the terrain can never drift apart.
+fn draw_tile_grid(terrain: Res<Terrain>, mut gizmos: Gizmos) {
+    // A hair above the surface, or the lines and the triangles z-fight.
+    const LIFT: f32 = 0.02;
+    let n = GRID + 1;
+    let corners = corner_heights(&terrain);
+
+    for cy in 0..n {
+        for cx in 0..GRID {
+            let (x0, z0) = corner_world(cx, cy);
+            let (x1, z1) = corner_world(cx + 1, cy);
+            gizmos.line(
+                Vec3::new(x0, corners[cy * n + cx] + LIFT, z0),
+                Vec3::new(x1, corners[cy * n + cx + 1] + LIFT, z1),
+                GRID_COLOR,
+            );
+        }
+    }
+    for cx in 0..n {
+        for cy in 0..GRID {
+            let (x0, z0) = corner_world(cx, cy);
+            let (x1, z1) = corner_world(cx, cy + 1);
+            gizmos.line(
+                Vec3::new(x0, corners[cy * n + cx] + LIFT, z0),
+                Vec3::new(x1, corners[(cy + 1) * n + cx] + LIFT, z1),
+                GRID_COLOR,
+            );
+        }
+    }
+}
+
+// ------------------------------------------------------------ terraforming ----
+
+/// The levels the world has for now. Widening these is the "more than three levels"
+/// job: the mesh does not care, but `ground_color` would need a colour per level.
+const MIN_LEVEL: i32 = -1;
+const MAX_LEVEL: i32 = 1;
+
+/// Ground height at a world position, read straight off the corner heights.
+///
+/// The mesh splits every cell into two triangles along the `(x0, z1)` - `(x1, z0)`
+/// diagonal, and this has to split it the same way, or clicking would disagree with
+/// what you see.
+fn surface_height(corners: &[f32], x: f32, z: f32) -> f32 {
+    let n = GRID + 1;
+    let half = GRID as f32 / 2.0;
+
+    let gx = x / CELL + half;
+    let gz = z / CELL + half;
+    if gx < 0.0 || gz < 0.0 || gx >= GRID as f32 || gz >= GRID as f32 {
+        // Off the map there is no surface to hit. Returning the edge height here
+        // instead would make rays that pass beside the map "hit" its rim.
+        return f32::NEG_INFINITY;
+    }
+    let (ix, iz) = (gx as usize, gz as usize);
+    let (fx, fz) = (gx - ix as f32, gz - iz as f32);
+
+    let h00 = corners[iz * n + ix];
+    let h10 = corners[iz * n + ix + 1];
+    let h01 = corners[(iz + 1) * n + ix];
+    let h11 = corners[(iz + 1) * n + ix + 1];
+
+    if fx + fz <= 1.0 {
+        // Near triangle: interpolate outwards from the (0, 0) corner.
+        h00 + fx * (h10 - h00) + fz * (h01 - h00)
+    } else {
+        // Far triangle: interpolate outwards from the (1, 1) corner.
+        h11 + (1.0 - fx) * (h01 - h11) + (1.0 - fz) * (h10 - h11)
+    }
+}
+
+/// Which cell a world position falls in, or `None` if it is off the map.
+fn cell_at(x: f32, z: f32) -> Option<(usize, usize)> {
+    let half = GRID as f32 / 2.0;
+    let (gx, gz) = (x / CELL + half, z / CELL + half);
+    if gx < 0.0 || gz < 0.0 || gx >= GRID as f32 || gz >= GRID as f32 {
+        return None;
+    }
+    Some((gx as usize, gz as usize))
+}
+
+/// Which cell a ray hits: walk it in steps until it goes under the ground, then
+/// bisect to find exactly where it crossed.
+///
+/// Because the ground is a height field, "did the ray hit it" is only a height
+/// comparison — no triangle intersection needed.
+fn ray_to_cell(ray: &Ray3d, terrain: &Terrain) -> Option<(usize, usize)> {
+    const STEP: f32 = 0.25;
+    const MAX_DISTANCE: f32 = 300.0;
+    let corners = corner_heights(terrain);
+
+    let mut previous_t = 0.0;
+    let mut t = STEP;
+    while t < MAX_DISTANCE {
+        let point = ray.get_point(t);
+        if point.y <= surface_height(&corners, point.x, point.z) {
+            let (mut low, mut high) = (previous_t, t);
+            for _ in 0..16 {
+                let mid = 0.5 * (low + high);
+                let mid_point = ray.get_point(mid);
+                if mid_point.y > surface_height(&corners, mid_point.x, mid_point.z) {
+                    low = mid;
+                } else {
+                    high = mid;
+                }
+            }
+            let hit = ray.get_point(0.5 * (low + high));
+            return cell_at(hit.x, hit.z);
+        }
+        previous_t = t;
+        t += STEP;
+    }
+    None
+}
+
+/// Left click raises the tile under the cursor, right click lowers it.
+fn terraform_on_click(
+    buttons: Res<ButtonInput<MouseButton>>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    camera: Single<(&Camera, &GlobalTransform)>,
+    mut terrain: ResMut<Terrain>,
+) {
+    let delta = if buttons.just_pressed(MouseButton::Left) {
+        1
+    } else if buttons.just_pressed(MouseButton::Right) {
+        -1
+    } else {
+        return;
+    };
+
+    let Some(cursor) = window.cursor_position() else {
+        return;
+    };
+    let (camera, camera_transform) = *camera;
+    let Ok(ray) = camera.viewport_to_world(camera_transform, cursor) else {
+        return;
+    };
+
+    if let Some((x, y)) = ray_to_cell(&ray, &terrain) {
+        let height = (terrain.height(x, y) as i32 + delta).clamp(MIN_LEVEL, MAX_LEVEL);
+        terrain.set_height(x, y, height as i8);
+    }
+}
+
+/// Handle of the terrain mesh, so it can be rewritten in place when the map changes.
+#[derive(Resource)]
+struct TerrainMesh(Handle<Mesh>);
+
+/// Rebuilds the mesh whenever the height map changed, which is what makes clicks show
+/// up. Runs in the same frame as `terraform_on_click`, so you never see a stale tile.
+fn rebuild_terrain_mesh(
+    terrain: Res<Terrain>,
+    mesh: Res<TerrainMesh>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    if !terrain.is_changed() {
+        return;
+    }
+    if let Some(mut mesh) = meshes.get_mut(&mesh.0) {
+        *mesh = build_terrain_mesh(&terrain);
+    }
 }
 
 fn main() -> AppExit {
@@ -270,10 +515,23 @@ fn main() -> AppExit {
 
     app.insert_resource(cli)
         .insert_resource(Terrain::generate())
+        .init_resource::<CameraOrbit>()
         .init_resource::<Capture>()
         .add_systems(Startup, setup)
         // Ordered: bump the counter / request the shot, then look for the result.
         .add_systems(Update, (capture_when_ready, finish).chain())
+        // Clicking edits the map, the mesh rebuilds from it, then the camera moves and
+        // the grid is redrawn — so a click shows up in the same frame.
+        .add_systems(
+            Update,
+            (
+                terraform_on_click,
+                rebuild_terrain_mesh,
+                orbit_camera,
+                draw_tile_grid,
+            )
+                .chain(),
+        )
         .run()
 }
 
@@ -281,16 +539,17 @@ fn setup(
     mut commands: Commands,
     cli: Res<Cli>,
     terrain: Res<Terrain>,
+    orbit: Res<CameraOrbit>,
+    mut gizmo_config: ResMut<GizmoConfigStore>,
     mut capture: ResMut<Capture>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let mut camera = commands.spawn((
-        Camera3d::default(),
-        // High, off one corner: shows the height steps and the whole 32 x 32 map.
-        Transform::from_xyz(-28.0, 22.0, 28.0).looking_at(Vec3::new(-3.0, 0.0, 3.0), Vec3::Y),
-    ));
+    // Thin lines: 33 x 33 grid lines at 2px would be a wall of ink.
+    gizmo_config.config_mut::<DefaultGizmoConfigGroup>().0.line.width = 1.0;
+
+    let mut camera = commands.spawn((Camera3d::default(), orbit_transform(&orbit)));
 
     if cli.headless {
         // No window to draw into, so render into an image we own.
@@ -314,8 +573,10 @@ fn setup(
 
     // White base colour so the per-cell vertex colours come through untouched, and
     // matte because bare ground is not shiny.
+    let terrain_mesh = meshes.add(build_terrain_mesh(&terrain));
+    commands.insert_resource(TerrainMesh(terrain_mesh.clone()));
     commands.spawn((
-        Mesh3d(meshes.add(build_terrain_mesh(&terrain))),
+        Mesh3d(terrain_mesh),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::WHITE,
             perceptual_roughness: 1.0,

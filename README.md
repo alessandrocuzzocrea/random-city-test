@@ -23,8 +23,17 @@ boot the game, simulate a few frames, save a PNG and exit with a pass/fail code.
 cargo run
 ```
 
-A window opens on a terraced 32 x 32 landscape: three height levels joined by 45° ramps, sunlit,
-with the whole map in frame. There are no controls yet — close the window to quit.
+A window opens on a terraced 32 x 32 landscape: three height levels joined by 45° ramps, with a
+tile grid drawn over it.
+
+| input | effect |
+|---|---|
+| **A** / **D** | swing the camera around the map |
+| **W** / **S** | tilt the camera up and down |
+| **left click** | raise the tile under the cursor |
+| **right click** | lower the tile under the cursor |
+
+Close the window to quit.
 
 **First build takes ~2.5 minutes** (551 crates with Bevy's default features). Every build after
 that is seconds, because dependencies are cached.
@@ -96,6 +105,23 @@ hashed value noise (`hash01` + `value_noise`, no dependencies) squeezed into thr
 histogram lands around a quarter low, half mid, a quarter high; those two constants (`0.68`,
 `3.2`) and the octave divisors are the style dial. Nothing else in the file cares what generates
 the heights — swap in a real noise crate whenever you want more control.
+
+### The grid, and editing the map
+
+`draw_tile_grid` draws the grid in immediate mode with `Gizmos`: the lines are rebuilt from the
+height map every frame, so the grid cannot drift out of sync with the terrain, and each line runs
+corner to corner so it climbs ramps *with* the mesh instead of floating over them. It sits 0.02
+units above the surface — enough to stop the lines and the triangles z-fighting.
+
+Clicks become cells with a ray. `terraform_on_click` takes the cursor position, asks the camera for
+a ray (`viewport_to_world`), and `ray_to_cell` walks that ray until it drops below the ground, then
+bisects to find where it crossed. Because the ground is a height field, "did the ray hit it" is
+only a height comparison — no triangle intersection. `surface_height` splits each cell along the
+same diagonal the mesh does, so what you click and what you see cannot disagree.
+
+`rebuild_terrain_mesh` watches `Res<Terrain>` with `is_changed()` and rewrites the mesh in place,
+which is why the terrain mesh keeps its main-world copy (`RenderAssetUsages::default()`) rather
+than being `RENDER_WORLD`-only.
 
 To look at it without a window:
 
@@ -201,7 +227,8 @@ turns it on. (It has no effect on macOS/iOS/Wasm — there you'd need a bigger `
 ## Project layout
 
 ```
-src/main.rs      the whole app: CLI, plugin setup, terrain generation + mesh, capture systems
+src/main.rs      the whole app: CLI, terrain + mesh, grid overlay, camera orbit, tile editing,
+                 screenshot capture
 Cargo.toml       bevy + clap, dev profile tweaks
 target/          build output (gitignored)
 resources/       legacy art from the earlier raylib prototype — not used yet (see below)
@@ -244,21 +271,19 @@ Things that changed recently enough that older tutorials get them wrong:
 
 ## Where this is going
 
-A procedurally generated city, built one piece at a time. Terrain and ramps are in; what's next,
-roughly in order:
+A procedurally generated city, built one piece at a time. Terrain, ramps, the grid overlay and
+click-to-terraform are in; what's next, roughly in order:
 
-1. **Rebuild the mesh when the data changes** — a system with `Res<Terrain>` and
-   `if terrain.is_changed()`, swapping the mesh through `meshes.get_mut(handle)`. Everything else
-   hangs off that hook.
-2. **Click a cell to raise or lower it** — `viewport_to_world` from the cursor, then a ray march
-   over the grid. That's the first real interaction, and it makes the ramps feel alive: neighbours
-   change shape as you terraform.
-3. **A tile grid overlay** — the reference look has a wireframe over the ground, and you will want
-   tile boundaries visible as soon as there is anything to place on them.
-4. **More than three levels** — the mesh does not care (it is a height field), and more levels is
-   what turns this from a diorama into terrain. That is also the point to replace the hashed value
-   noise with a real noise function.
-5. Buildings and roads, then the city generation itself.
+1. **Zoom and pan** — the orbit has a fixed radius today, so the closest you can get is whatever
+   `W`/`S` allow. A mouse wheel on `radius` is a couple of lines; panning is an offset on the
+   orbit target instead of `Vec3::ZERO`.
+2. **More than three levels** — the mesh does not care (it is a height field); `ground_color` just
+   needs a colour per level and `MIN_LEVEL`/`MAX_LEVEL` need widening. That is what turns this from
+   a diorama into terrain, and the point to replace the hashed value noise with a real noise
+   function.
+3. **Tiles that mean something** — buildings, roads, zones on top of the height map. The grid and
+   the raycast are already the two pieces those need.
+4. Then the city generation itself.
 
 The earlier raylib prototype in `resources/` (blocked-out cubes, ramps, heightmap-driven terrain)
 is the visual reference for where the look should end up.
