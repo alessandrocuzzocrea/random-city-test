@@ -638,3 +638,59 @@ fn finish(cli: Res<Cli>, capture: Res<Capture>, mut exit: MessageWriter<AppExit>
         None => {}
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::math::Dir3;
+
+    /// Smoke test for the world pipeline: the map generates, the mesh comes out with
+    /// the shape the renderer expects, and every tile can be hit by a click ray.
+    ///
+    /// Deliberately CPU-only — no window, no GPU, no assets — so it runs anywhere
+    /// `cargo test` runs, including a build server. The parts that need a real
+    /// renderer stay out of it on purpose; `--headless --output` is how you check
+    /// those by hand (or from a CI runner that has a GPU).
+    #[test]
+    fn world_builds_and_every_tile_is_clickable() {
+        let terrain = Terrain::generate();
+
+        // The generator only produces levels the renderer has colours for.
+        let levels = MIN_LEVEL as i8..=MAX_LEVEL as i8;
+        assert!(
+            terrain.heights.iter().copied().all(|h| levels.contains(&h)),
+            "generated a height outside {levels:?}"
+        );
+
+        // The mesh is one flat-shaded quad per cell: 4 vertices, 2 triangles.
+        let mesh = build_terrain_mesh(&terrain);
+        assert_eq!(mesh.count_vertices(), GRID * GRID * 4, "vertices per cell");
+        assert_eq!(
+            mesh.indices().expect("terrain mesh has indices").len(),
+            GRID * GRID * 6,
+            "indices per cell"
+        );
+
+        // A ray straight down onto a cell centre hits that cell — the same path a
+        // click takes, so this covers the cell <-> world mapping and the raycast.
+        let half = GRID as f32 / 2.0;
+        for y in 0..GRID {
+            for x in 0..GRID {
+                let (wx, wz) = (
+                    (x as f32 + 0.5 - half) * CELL,
+                    (y as f32 + 0.5 - half) * CELL,
+                );
+                let ray = Ray3d::new(Vec3::new(wx, 100.0, wz), Dir3::NEG_Y);
+                assert_eq!(
+                    ray_to_cell(&ray, &terrain),
+                    Some((x, y)),
+                    "click ray missed cell ({x}, {y})"
+                );
+            }
+        }
+
+        // A ray that goes past the map misses, rather than hitting its rim.
+        let beside_the_map = Ray3d::new(Vec3::new(100.0, 100.0, 100.0), Dir3::NEG_Y);
+        assert_eq!(ray_to_cell(&beside_the_map, &terrain), None);
+    }
+}
