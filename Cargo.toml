@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+bevy = "0.19.1"
 
 [profile.dev]
 opt-level = 1 # what is this?
