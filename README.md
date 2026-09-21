@@ -23,8 +23,8 @@ boot the game, simulate a few frames, save a PNG and exit with a pass/fail code.
 cargo run
 ```
 
-A window opens showing a stepped 32 x 32 terrain: three height levels, lit by a sun, with the
-whole map visible. There are no controls yet — close the window to quit.
+A window opens on a terraced 32 x 32 landscape: three height levels joined by 45° ramps, sunlit,
+with the whole map in frame. There are no controls yet — close the window to quit.
 
 **First build takes ~2.5 minutes** (551 crates with Bevy's default features). Every build after
 that is seconds, because dependencies are cached.
@@ -47,47 +47,61 @@ Developing in `--release` instead is worse: slow rebuilds, no debug asserts.
 
 ## The terrain
 
-A 32 x 32 grid of cells, each holding a height of `-1`, `0` or `+1`. It renders as **one mesh** —
-a box per cell. 1,024 cells → 20,480 vertices, one draw call, and the whole thing is baked into
-world coordinates so the entity sits at the origin with an identity transform.
+A 32 x 32 grid of cells, each holding a height of `-1`, `0` or `+1`. It renders as **one mesh**: a
+flat-shaded quad per cell — 4,096 vertices, 2,048 triangles, one draw call.
 
 ```rust
 const GRID: usize = 32;   // cells per side
 const CELL: f32 = 1.0;    // world size of one cell
-const LEVEL: f32 = 0.5;   // world height of one height step
+const LEVEL: f32 = 1.0;   // world height of one height step
 
 struct Terrain { heights: Vec<i8> }   // heights[y * GRID + x]
 ```
 
-Three things to know before you touch it:
+### Ramps come from one rule
+
+The mesh is a height field: *corners* get a height, and each cell is a quad between four of them.
+A corner's height is the **lowest of the (up to four) cells touching it**:
+
+- the middle of a plateau keeps its level (all four cells agree),
+- a boundary cell slopes down to its lower neighbour — that *is* the ramp,
+- a cell lower than everything around it keeps a flat floor.
+
+Which means no ramp tile types, no per-neighbour case analysis, no vertical walls, and no gaps or
+T-junctions: the surface is continuous by construction. Swap that `min` for an average and the
+ramps spread over two cells and the terraces round off into rolling hills; `min` keeps exactly one
+ramp per level change.
+
+### Things to know before you touch it
 
 - **Heights are levels, not units.** `-1/0/+1` are discrete steps; `LEVEL` is how tall a step
-  looks. Gameplay code thinks in levels, rendering thinks in units — retune `LEVEL` and only the
-  visuals change, never the data.
-- **`cell_center` is the mapping to keep honest.** Grid `x` → world `x`, grid `y` → world `z`,
-  `+ 0.5` to hit a cell's centre rather than its corner, `- half` to centre the map on the origin.
-  Everything else assumes this is right.
-- **Each face lists its corners counter-clockwise *seen from outside*.** That is what back-face
-  culling expects. Get it backwards and the face silently disappears instead of erroring. The
-  rule for adding a face: `(v1 - v0) x (v2 - v0)` must point outward.
+  looks. `LEVEL = 1.0` with `CELL = 1.0` makes every ramp exactly **45°** — the same slope as the
+  ramp wedge in the old prototype. Gameplay code thinks in levels, rendering thinks in units.
+- **`corner_world` is the mapping to keep honest.** Grid `x` → world `x`, grid `y` → world `z`,
+  `- half` to centre the map on the origin — and it hands back **corners**, not cell centres: a
+  cell sits between corners `(x, y)` and `(x + 1, y + 1)`.
+- **Each quad lists its corners counter-clockwise seen from above**, which is what back-face
+  culling expects. Get it backwards and the cell silently disappears rather than erroring. The
+  rule for any face: `(v1 - v0) x (v2 - v0)` must point towards the viewer.
+- **One normal per cell, not per triangle.** A tilted quad then shades as a single ramp face
+  instead of two triangles with a crease down the diagonal.
+- **Colour lives in the mesh, not the material.** `ground_color` writes a vertex colour per level
+  (dirt → grass → dry sand), which is why the material is plain white. Bevy picks up
+  `ATTRIBUTE_COLOR` automatically when the mesh has it.
 
-Two deliberate choices for now:
+### The landscape itself
 
-- **One box per cell, no neighbour checks.** No T-junctions, no special cases, obviously correct.
-  At 1,024 cells it costs nothing. Emitting only the walls that face a lower neighbour is the
-  next optimisation, and it starts to matter as soon as the map grows past this size.
-- **The floor is derived from the data** (`lowest top - LEVEL`), not a fixed constant. A fixed
-  base breaks on deep cells: with base `-1` and a cell at `-2`, the box's bottom ends up *above*
-  its top, which flips the winding and makes the entire column invisible.
+`Terrain::generate` is the only function that decides what the map looks like: two octaves of
+hashed value noise (`hash01` + `value_noise`, no dependencies) squeezed into three levels. The
+histogram lands around a quarter low, half mid, a quarter high; those two constants (`0.68`,
+`3.2`) and the octave divisors are the style dial. Nothing else in the file cares what generates
+the heights — swap in a real noise crate whenever you want more control.
 
 To look at it without a window:
 
 ```bash
 cargo run -- --headless --wait-frames 10 --output terrain.png
 ```
-
-`Terrain::generate` is the only function that decides what the landscape looks like — swap the
-placeholder plateaus for real noise there whenever you want.
 
 ---
 
@@ -230,17 +244,21 @@ Things that changed recently enough that older tutorials get them wrong:
 
 ## Where this is going
 
-A procedurally generated city, built one piece at a time. Terrain is done; what's next, roughly
-in order:
+A procedurally generated city, built one piece at a time. Terrain and ramps are in; what's next,
+roughly in order:
 
 1. **Rebuild the mesh when the data changes** — a system with `Res<Terrain>` and
    `if terrain.is_changed()`, swapping the mesh through `meshes.get_mut(handle)`. Everything else
    hangs off that hook.
 2. **Click a cell to raise or lower it** — `viewport_to_world` from the cursor, then a ray march
-   over the axis-aligned grid. That's the first real interaction.
-3. **Face culling** — skip the walls that touch a neighbour of equal or greater height, so bigger
-   maps stay cheap.
-4. Tiles and ramps, then the generation itself.
+   over the grid. That's the first real interaction, and it makes the ramps feel alive: neighbours
+   change shape as you terraform.
+3. **A tile grid overlay** — the reference look has a wireframe over the ground, and you will want
+   tile boundaries visible as soon as there is anything to place on them.
+4. **More than three levels** — the mesh does not care (it is a height field), and more levels is
+   what turns this from a diorama into terrain. That is also the point to replace the hashed value
+   noise with a real noise function.
+5. Buildings and roads, then the city generation itself.
 
 The earlier raylib prototype in `resources/` (blocked-out cubes, ramps, heightmap-driven terrain)
 is the visual reference for where the look should end up.
