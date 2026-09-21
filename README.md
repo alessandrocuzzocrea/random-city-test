@@ -2,10 +2,10 @@
 
 A small [Bevy](https://bevy.org) (Rust) playground.
 
-Right now it's a minimal 3D scene — camera, point light, a cube and a ground plane — plus a
-command line interface that can run the whole thing **headless** and dump a **screenshot**.
-That combination is what makes it testable: a smoke test on a build server can boot the game,
-simulate a few frames, save a PNG and exit with a pass/fail code.
+Right now it renders a 32 x 32 heightmap terrain (each cell `-1`, `0` or `+1`) as a single mesh,
+and wraps it in a command line interface that can run the whole thing **headless** and dump a
+**screenshot**. That combination is what makes it testable: a smoke test on a build server can
+boot the game, simulate a few frames, save a PNG and exit with a pass/fail code.
 
 ---
 
@@ -23,7 +23,8 @@ simulate a few frames, save a PNG and exit with a pass/fail code.
 cargo run
 ```
 
-A window opens with a blue cube on a green plane. `Esc`? Not wired up yet — close the window.
+A window opens showing a stepped 32 x 32 terrain: three height levels, lit by a sun, with the
+whole map visible. There are no controls yet — close the window to quit.
 
 **First build takes ~2.5 minutes** (551 crates with Bevy's default features). Every build after
 that is seconds, because dependencies are cached.
@@ -41,6 +42,52 @@ A default debug build of Bevy is painfully slow at *runtime* — minutes to load
 digit framerate. Optimizing only the dependencies fixes that, and since dependencies almost never
 change they're compiled once and cached. You get quick recompiles *and* a playable framerate.
 Developing in `--release` instead is worse: slow rebuilds, no debug asserts.
+
+---
+
+## The terrain
+
+A 32 x 32 grid of cells, each holding a height of `-1`, `0` or `+1`. It renders as **one mesh** —
+a box per cell. 1,024 cells → 20,480 vertices, one draw call, and the whole thing is baked into
+world coordinates so the entity sits at the origin with an identity transform.
+
+```rust
+const GRID: usize = 32;   // cells per side
+const CELL: f32 = 1.0;    // world size of one cell
+const LEVEL: f32 = 0.5;   // world height of one height step
+
+struct Terrain { heights: Vec<i8> }   // heights[y * GRID + x]
+```
+
+Three things to know before you touch it:
+
+- **Heights are levels, not units.** `-1/0/+1` are discrete steps; `LEVEL` is how tall a step
+  looks. Gameplay code thinks in levels, rendering thinks in units — retune `LEVEL` and only the
+  visuals change, never the data.
+- **`cell_center` is the mapping to keep honest.** Grid `x` → world `x`, grid `y` → world `z`,
+  `+ 0.5` to hit a cell's centre rather than its corner, `- half` to centre the map on the origin.
+  Everything else assumes this is right.
+- **Each face lists its corners counter-clockwise *seen from outside*.** That is what back-face
+  culling expects. Get it backwards and the face silently disappears instead of erroring. The
+  rule for adding a face: `(v1 - v0) x (v2 - v0)` must point outward.
+
+Two deliberate choices for now:
+
+- **One box per cell, no neighbour checks.** No T-junctions, no special cases, obviously correct.
+  At 1,024 cells it costs nothing. Emitting only the walls that face a lower neighbour is the
+  next optimisation, and it starts to matter as soon as the map grows past this size.
+- **The floor is derived from the data** (`lowest top - LEVEL`), not a fixed constant. A fixed
+  base breaks on deep cells: with base `-1` and a cell at `-2`, the box's bottom ends up *above*
+  its top, which flips the winding and makes the entire column invisible.
+
+To look at it without a window:
+
+```bash
+cargo run -- --headless --wait-frames 10 --output terrain.png
+```
+
+`Terrain::generate` is the only function that decides what the landscape looks like — swap the
+placeholder plateaus for real noise there whenever you want.
 
 ---
 
@@ -140,7 +187,7 @@ turns it on. (It has no effect on macOS/iOS/Wasm — there you'd need a bigger `
 ## Project layout
 
 ```
-src/main.rs      the whole app: CLI, plugin setup, scene, capture systems
+src/main.rs      the whole app: CLI, plugin setup, terrain generation + mesh, capture systems
 Cargo.toml       bevy + clap, dev profile tweaks
 target/          build output (gitignored)
 resources/       legacy art from the earlier raylib prototype — not used yet (see below)
@@ -172,6 +219,10 @@ Things that changed recently enough that older tutorials get them wrong:
   `MessageId` (not `()`), which matters when the call is the body of a `match` arm.
 - **BSN.** The new scene syntax (`bsn_list!`, `#Cube`) shows up in the official 0.19 examples.
   Tuple spawning still works and is easier to read while learning.
+- **Custom meshes** are built with
+  `Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)` and then
+  `.with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, …)` (plus `…_NORMAL`, `…_UV_0`) and
+  `.with_inserted_indices(Indices::U32(…))`. `RENDER_WORLD` keeps vertex data off the CPU copy.
 - `fn main() -> AppExit` — `App::run()` returns the exit status. Return it, or every failure
   exits `0`.
 
@@ -179,6 +230,17 @@ Things that changed recently enough that older tutorials get them wrong:
 
 ## Where this is going
 
-A procedurally generated city. The earlier prototype in `resources/` (blocked-out cubes, ramps,
-heightmap-driven terrain) is the reference for the look; this Rust/Bevy rewrite will rebuild it
-piece by piece — terrain, tiles, ramps, then the generation itself.
+A procedurally generated city, built one piece at a time. Terrain is done; what's next, roughly
+in order:
+
+1. **Rebuild the mesh when the data changes** — a system with `Res<Terrain>` and
+   `if terrain.is_changed()`, swapping the mesh through `meshes.get_mut(handle)`. Everything else
+   hangs off that hook.
+2. **Click a cell to raise or lower it** — `viewport_to_world` from the cursor, then a ray march
+   over the axis-aligned grid. That's the first real interaction.
+3. **Face culling** — skip the walls that touch a neighbour of equal or greater height, so bigger
+   maps stay cheap.
+4. Tiles and ramps, then the generation itself.
+
+The earlier raylib prototype in `resources/` (blocked-out cubes, ramps, heightmap-driven terrain)
+is the visual reference for where the look should end up.
