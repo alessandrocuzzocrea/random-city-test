@@ -224,6 +224,42 @@ turns it on. (It has no effect on macOS/iOS/Wasm — there you'd need a bigger `
 
 ---
 
+## Testing
+
+```bash
+cargo test
+```
+
+One smoke test — `tests::world_builds_and_every_tile_is_clickable` — covers the world pipeline
+end to end on the CPU:
+
+- the generator only emits levels the renderer has colours for,
+- the mesh comes out as one quad per cell (4 vertices, 2 triangles each),
+- a ray straight down onto **all 1024** cell centres hits that cell (the click path),
+- a ray that goes past the map misses instead of hitting its rim.
+
+It runs in about 10ms and needs no window, no GPU and no assets, so it works anywhere `cargo test`
+does. Both halves have been checked by planting a bug: transposing the cell mapping and letting the
+generator emit a level with no colour each make it fail.
+
+It is deliberately *not* a rendering test. Framing, the grid overlay and lighting only exist on
+screen, so they get checked by looking:
+
+```bash
+cargo run -- --headless --wait-frames 10 --output terrain.png
+```
+
+Keep those out of `cargo test`: GitHub's runners have no GPU, so a screenshot test there would fail
+for reasons that have nothing to do with your code. A GPU-less runner can't even reach that code
+path — `--headless` still needs a Vulkan or DX12 adapter.
+
+`.github/workflows/ci.yml` runs `cargo build --all-targets` and `cargo test` on `windows-latest`
+(the image already has the MSVC toolchain Bevy needs) for every push to `main` and every pull
+request. Bevy's dependency tree is large, so it caches `~/.cargo` and `target/`; the first run is
+slow, later ones are not.
+
+---
+
 ## Project layout
 
 ```
