@@ -62,8 +62,10 @@ const GRID: usize = 32;
 /// World size of one cell.
 const CELL: f32 = 1.0;
 /// World height of one height step. Keep this out of the data: heights are
-/// discrete levels, this is only how tall a level looks.
-const LEVEL: f32 = 0.5;
+/// discrete levels, this is only how tall a level looks. `1.0` with `CELL = 1.0`
+/// makes every ramp exactly 45 degrees — the same slope as the ramp wedge in the
+/// old prototype. Raise it for more dramatic hills, lower it for gentler ones.
+const LEVEL: f32 = 1.0;
 
 /// The map. `-1`, `0`, `+1` per cell for now, stored flat: `heights[y * GRID + x]`.
 #[derive(Resource)]
@@ -71,15 +73,49 @@ struct Terrain {
     heights: Vec<i8>,
 }
 
+/// Deterministic pseudo-random value in `0..1` for an integer lattice point.
+///
+/// A hash, not a random source: the same cell always gets the same number, so the
+/// terrain is identical on every run without storing a seed anywhere.
+fn hash01(x: i32, y: i32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(374_761_393) ^ (y as u32).wrapping_mul(668_265_263);
+    h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
+    ((h ^ (h >> 16)) & 0x00ff_ffff) as f32 / 0x00ff_ffff as f32
+}
+
+/// Bilinear value noise: hashed lattice corners, faded with a smoothstep so the
+/// hills come out rounded instead of blocky.
+///
+/// This is the cheapest thing that looks like landscape. It is not Perlin and it has
+/// no octave machinery — when you want real control over terrain shape, swap this
+/// for a noise crate and keep the rest of the file as is.
+fn value_noise(x: f32, y: f32) -> f32 {
+    let (xi, yi) = (x.floor(), y.floor());
+    let (fx, fy) = (x - xi, y - yi);
+    // Smoothstep: 0 at the lattice point, 1 at the next one, flat at both ends.
+    let (sx, sy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
+    let (x0, y0) = (xi as i32, yi as i32);
+
+    let top = hash01(x0, y0) + (hash01(x0 + 1, y0) - hash01(x0, y0)) * sx;
+    let bottom = hash01(x0, y0 + 1) + (hash01(x0 + 1, y0 + 1) - hash01(x0, y0 + 1)) * sx;
+    top + (bottom - top) * sy
+}
+
 impl Terrain {
     fn generate() -> Self {
         let mut heights = vec![0i8; GRID * GRID];
         for y in 0..GRID {
             for x in 0..GRID {
-                // Placeholder landscape: plateaus about 5 cells wide.
-                // Swap this for real noise once the rendering works.
-                let plateau = ((x / 5) as i8 + (y / 5) as i8) % 3 - 1;
-                heights[y * GRID + x] = plateau;
+                // Two octaves: one broad shape, one finer detail. The divisors scale
+                // cell coordinates down, so a feature spans several cells.
+                let broad = value_noise(x as f32 / 9.0, y as f32 / 9.0);
+                let detail = value_noise(x as f32 / 3.5, y as f32 / 3.5);
+                let n = broad + detail * 0.45;
+                // Squeeze 0..1.45 into three levels. These two numbers are the
+                // "style dial": they were picked by measuring the histogram, and
+                // land on roughly a quarter low, half mid, a quarter high.
+                let level = ((n - 0.68) * 3.2).round() as i8;
+                heights[y * GRID + x] = level.clamp(-1, 1);
             }
         }
         Self { heights }
@@ -90,49 +126,98 @@ impl Terrain {
     }
 }
 
-/// Centre of a cell in world space. Grid `y` maps to world `z`, grid `x` to world
-/// `x`, and the whole map is centred on the origin so the camera can just look at zero.
-fn cell_center(x: usize, y: usize) -> (f32, f32) {
+/// World X/Z of a grid *corner* (not a cell centre).
+///
+/// Cells sit between corners, so corner `(0, 0)` is the map's near-left edge and
+/// corner `(GRID, GRID)` the far-right one.
+fn corner_world(cx: usize, cy: usize) -> (f32, f32) {
     let half = GRID as f32 / 2.0;
-    ((x as f32 + 0.5 - half) * CELL, (y as f32 + 0.5 - half) * CELL)
+    ((cx as f32 - half) * CELL, (cy as f32 - half) * CELL)
 }
 
-/// Turns the height map into one mesh: a box per cell, baked into world coordinates
-/// (so the entity sits at the origin with an identity transform).
+/// Height of a grid corner: the *lowest* of the (up to four) cells touching it.
 ///
-/// One box per cell is the dumb version and that is on purpose: no neighbour checks,
-/// no T-junctions, and it still looks right from any angle. Culling the faces that
-/// touch a neighbour is a later optimisation.
-fn build_terrain_mesh(terrain: &Terrain) -> Mesh {
-    let mut positions: Vec<[f32; 3]> = Vec::new();
-    let mut normals: Vec<[f32; 3]> = Vec::new();
-    let mut uvs: Vec<[f32; 2]> = Vec::new();
-    let mut indices: Vec<u32> = Vec::new();
+/// This one rule is what turns steps into ramps — no ramp tile types, no
+/// per-neighbour case analysis. Cells inside a plateau keep their level, boundary
+/// cells slope down to the lower neighbour, and a cell lower than everything around
+/// it keeps a flat floor. Swap `min` for an average and the ramps spread over two
+/// cells and the terraces round off; `min` keeps exactly one ramp per level change.
+fn corner_height(terrain: &Terrain, cx: usize, cy: usize) -> f32 {
+    let mut lowest: Option<i8> = None;
+    for (dx, dy) in [(-1, -1), (0, -1), (-1, 0), (0, 0)] {
+        let x = cx as isize + dx;
+        let y = cy as isize + dy;
+        if (0..GRID as isize).contains(&x) && (0..GRID as isize).contains(&y) {
+            let h = terrain.height(x as usize, y as usize);
+            lowest = Some(lowest.map_or(h, |low: i8| low.min(h)));
+        }
+    }
+    lowest.unwrap_or(0) as f32 * LEVEL
+}
 
-    // Build every column down to just under the lowest top in the map. Deriving
-    // this from the data (instead of a fixed base) means a deep cell can never
-    // end up with its bottom above its top, and neighbours never leave a gap.
-    let floor_y = terrain
-        .heights
-        .iter()
-        .map(|h| *h as f32 * LEVEL)
-        .fold(f32::INFINITY, f32::min)
-        - LEVEL;
+/// Ground colour by height level: dirt down low, grass in the middle, dry sand up
+/// top. Deliberately cheap — a real terrain would blend by slope instead.
+fn ground_color(level: i8) -> Color {
+    match level {
+        ..=-1 => Color::srgb(0.42, 0.44, 0.30),
+        0 => Color::srgb(0.30, 0.45, 0.24),
+        _ => Color::srgb(0.58, 0.58, 0.32),
+    }
+}
+
+/// Turns the height map into one continuous surface: a flat-shaded quad per cell,
+/// sharing its corners with the neighbours.
+///
+/// Because the corners are shared, the surface has no walls, no gaps and no
+/// T-junctions, and a level change comes out as a ramp without anyone asking for
+/// one. 1024 cells become 4096 vertices and 2048 triangles.
+fn build_terrain_mesh(terrain: &Terrain) -> Mesh {
+    let n = GRID + 1;
+
+    // 33 x 33 corner heights first. Each is shared by up to four cells, which is
+    // exactly what keeps the surface watertight.
+    let mut corner_h = vec![0.0f32; n * n];
+    for cy in 0..n {
+        for cx in 0..n {
+            corner_h[cy * n + cx] = corner_height(terrain, cx, cy);
+        }
+    }
+
+    let mut positions: Vec<[f32; 3]> = Vec::with_capacity(GRID * GRID * 4);
+    let mut normals: Vec<[f32; 3]> = Vec::with_capacity(GRID * GRID * 4);
+    let mut uvs: Vec<[f32; 2]> = Vec::with_capacity(GRID * GRID * 4);
+    let mut colors: Vec<[f32; 4]> = Vec::with_capacity(GRID * GRID * 4);
+    let mut indices: Vec<u32> = Vec::with_capacity(GRID * GRID * 6);
 
     for y in 0..GRID {
         for x in 0..GRID {
-            let (cx, cz) = cell_center(x, y);
-            let top = terrain.height(x, y) as f32 * LEVEL;
-            push_box(
-                &mut positions,
-                &mut normals,
-                &mut uvs,
-                &mut indices,
-                floor_y,
-                cx,
-                cz,
-                top,
-            );
+            let (wx0, wz0) = corner_world(x, y);
+            let (wx1, wz1) = corner_world(x + 1, y + 1);
+            let a = Vec3::new(wx0, corner_h[y * n + x], wz0);
+            let b = Vec3::new(wx1, corner_h[y * n + x + 1], wz0);
+            let c = Vec3::new(wx0, corner_h[(y + 1) * n + x], wz1);
+            let d = Vec3::new(wx1, corner_h[(y + 1) * n + x + 1], wz1);
+
+            // Counter-clockwise seen from above, so back-face culling keeps it.
+            let quad = [c, d, b, a];
+            // One normal for both triangles: a tilted quad then shades as a single
+            // ramp face instead of two triangles with a crease down the diagonal.
+            let normal = ((d - c).cross(b - c) + (b - c).cross(a - c))
+                .normalize()
+                .to_array();
+
+            let color = ground_color(terrain.height(x, y)).to_srgba().to_f32_array();
+            let base = positions.len() as u32;
+            for (vertex, uv) in quad
+                .iter()
+                .zip([[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]])
+            {
+                positions.push(vertex.to_array());
+                normals.push(normal);
+                uvs.push(uv);
+                colors.push(color);
+            }
+            indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
         }
     }
 
@@ -143,64 +228,8 @@ fn build_terrain_mesh(terrain: &Terrain) -> Mesh {
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
     .with_inserted_indices(Indices::U32(indices))
-}
-
-/// One axis-aligned box: footprint `CELL x CELL` centred on `(cx, cz)`, from
-/// `floor_y` up to `top`. Five faces — nobody ever sees the bottom one.
-///
-/// Corner order matters: each face is listed counter-clockwise seen from *outside*,
-/// which is what Bevy's back-face culling expects.
-#[allow(clippy::too_many_arguments)]
-fn push_box(
-    positions: &mut Vec<[f32; 3]>,
-    normals: &mut Vec<[f32; 3]>,
-    uvs: &mut Vec<[f32; 2]>,
-    indices: &mut Vec<u32>,
-    floor_y: f32,
-    cx: f32,
-    cz: f32,
-    top: f32,
-) {
-    let r = CELL / 2.0;
-    let (x0, x1) = (cx - r, cx + r);
-    let (z0, z1) = (cz - r, cz + r);
-    let (y0, y1) = (floor_y, top);
-
-    let faces: [([f32; 3], [[f32; 3]; 4]); 5] = [
-        (
-            [0.0, 1.0, 0.0],
-            [[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]],
-        ),
-        (
-            [0.0, 0.0, -1.0],
-            [[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]],
-        ),
-        (
-            [0.0, 0.0, 1.0],
-            [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
-        ),
-        (
-            [-1.0, 0.0, 0.0],
-            [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]],
-        ),
-        (
-            [1.0, 0.0, 0.0],
-            [[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]],
-        ),
-    ];
-
-    for (normal, corners) in faces {
-        let base = positions.len() as u32;
-        for corner in corners {
-            positions.push(corner);
-            normals.push(normal);
-        }
-        // One quad = two triangles. A plain unit square per face is fine while
-        // there is no texture.
-        uvs.extend_from_slice(&[[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]);
-        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
-    }
 }
 
 fn main() -> AppExit {
@@ -283,9 +312,15 @@ fn setup(
         Transform::from_xyz(30.0, 45.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
+    // White base colour so the per-cell vertex colours come through untouched, and
+    // matte because bare ground is not shiny.
     commands.spawn((
         Mesh3d(meshes.add(build_terrain_mesh(&terrain))),
-        MeshMaterial3d(materials.add(Color::srgb(0.45, 0.52, 0.34))),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color: Color::WHITE,
+            perceptual_roughness: 1.0,
+            ..default()
+        })),
     ));
 
     // Lift the shadowed sides a bit so the terrain reads clearly.
