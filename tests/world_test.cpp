@@ -1,6 +1,5 @@
-// CPU-only checks for the world pipeline: generation, mesh shape, and the click
-// ray. No window, no GPU, no shaders, so this runs anywhere — same role as the
-// `cargo test` smoke test it was ported from.
+// CPU-only checks for the world pipeline: generation, mesh shape, the click ray and
+// the camera maths. No window, no GPU, no shaders, so this runs anywhere CMake does.
 
 #include <cmath>
 #include <cstdio>
