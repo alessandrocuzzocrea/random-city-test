@@ -48,10 +48,19 @@ private:
 /// The `(GRID + 1) x (GRID + 1)` corner heights, layout `corners[cy * (GRID + 1) + cx]`.
 std::vector<float> corner_heights(const Terrain& terrain);
 
-/// Height of a grid corner: the *lowest* of the (up to four) cells touching it.
+/// Height of a grid corner: the midpoint between the *lowest* and the *highest* of
+/// the (up to four) cells touching it.
 ///
 /// This one rule is what turns steps into ramps — no ramp tile types, no
 /// per-neighbour case analysis.
+///
+/// Midpoint, not lowest: a corner is shared by up to four cells, so one number has
+/// to represent all of them, and picking a side breaks the symmetry. Taking the
+/// lowest kept every pit at full depth but flattened every isolated peak to ground
+/// level, so a cell raised on its own could be painted as high ground while being
+/// drawn flush with its neighbours. The midpoint treats rising and sinking the same
+/// way and gives half a level to each, which is why a level change now ramps over
+/// two cells instead of one.
 float corner_height(const Terrain& terrain, int cx, int cy);
 
 struct XZ {
