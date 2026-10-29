@@ -48,8 +48,42 @@ Terrain Terrain::generate() {
     return terrain;
 }
 
-float cell_top(const Terrain& terrain, int x, int y) {
-    return static_cast<float>(terrain.at(x, y)) * LEVEL;
+float corner_height(const Terrain& terrain, int cx, int cy) {
+    int lowest = 0;
+    int highest = 0;
+    bool found = false;
+    for (int dy = -1; dy <= 0; ++dy) {
+        for (int dx = -1; dx <= 0; ++dx) {
+            const int x = cx + dx;
+            const int y = cy + dy;
+            if (x < 0 || x >= GRID || y < 0 || y >= GRID) {
+                continue;
+            }
+            const int height = terrain.at(x, y);
+            // Both extremes, so the corner can sit between them instead of always
+            // hugging the low one.
+            if (!found) {
+                lowest = height;
+                highest = height;
+                found = true;
+            } else {
+                lowest = std::min(lowest, height);
+                highest = std::max(highest, height);
+            }
+        }
+    }
+    return static_cast<float>(lowest + highest) * (0.5f * LEVEL);
+}
+
+std::vector<float> corner_heights(const Terrain& terrain) {
+    const int n = GRID + 1;
+    std::vector<float> corners(static_cast<size_t>(n) * n, 0.0f);
+    for (int cy = 0; cy < n; ++cy) {
+        for (int cx = 0; cx < n; ++cx) {
+            corners[static_cast<size_t>(cy) * n + cx] = corner_height(terrain, cx, cy);
+        }
+    }
+    return corners;
 }
 
 XZ corner_world(int cx, int cy) {

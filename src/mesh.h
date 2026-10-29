@@ -25,17 +25,12 @@ struct MeshData {
     std::vector<uint32_t> indices;
 };
 
-/// Turns the height map into terraces: one flat-shaded quad per cell at that cell's
-/// own level, plus one vertical wall quad wherever a neighbour sits lower.
+/// Turns the height map into one continuous surface: a flat-shaded quad per cell,
+/// sharing its corners with the neighbours.
 ///
-/// Nothing is shared between cells, so a cell always renders at exactly the level it
-/// stores — no ramps, no half-levels, no colour that disagrees with the shape. The
-/// cost is that steps have real vertical faces, and the wall count follows the
-/// terrain: roughly 1024 top quads plus one wall per step edge.
-///
-/// Only the taller of two cells emits the wall, which is why no two walls ever land
-/// on the same plane. The map edge stays open — a skirt around the border is a
-/// separate job.
+/// Because the corners are shared, the surface has no walls, no gaps and no
+/// T-junctions, and a level change comes out as a ramp without anyone asking for
+/// one. 1024 cells become 4096 vertices and 2048 triangles.
 MeshData build_terrain_mesh(const Terrain& terrain);
 
 /// A grid line vertex: position and colour. The grid is drawn as a line list, so it
@@ -49,8 +44,7 @@ struct GridVertex {
 constexpr float GRID_LIFT = 0.02f;
 
 /// The tile grid over the ground, as a line list: two vertices per line, corner to
-/// corner, drawn on the flat tops so each cell is outlined at its own height. A step
-/// gets two segments on the same edge — one on the rim, one on the floor below it.
+/// corner, so each line climbs ramps with the mesh instead of floating over them.
 ///
 /// The Bevy version rebuilt this every frame because `Gizmos` is immediate mode.
 /// Nothing changes unless the terrain does, so this is built on demand instead.
