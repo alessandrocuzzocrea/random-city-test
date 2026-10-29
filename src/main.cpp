@@ -10,6 +10,8 @@
 #include <SDL3/SDL.h>
 #include <bgfx/bgfx.h>
 
+#include <glm/vec2.hpp>
+
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -17,6 +19,7 @@
 
 #include "camera.h"
 #include "cli.h"
+#include "edit.h"
 #include "mesh.h"
 #include "render.h"
 #include "terrain.h"
@@ -184,6 +187,35 @@ int main(int argc, char** argv) {
                     running = false;
                 }
                 break;
+            case SDL_EVENT_MOUSE_BUTTON_DOWN: {
+                const int delta = event.button.button == SDL_BUTTON_LEFT    ? 1
+                                  : event.button.button == SDL_BUTTON_RIGHT ? -1
+                                                                            : 0;
+                if (delta == 0 || surface.window == nullptr) {
+                    break;
+                }
+                // SDL reports the cursor in window points; the render target is in
+                // pixels. On a Retina screen those differ by 2x, and skipping the
+                // scale puts every click in the wrong cell near the edge.
+                float mouseX = 0.0f;
+                float mouseY = 0.0f;
+                SDL_GetMouseState(&mouseX, &mouseY);
+                int windowWidth = 0;
+                int windowHeight = 0;
+                SDL_GetWindowSize(surface.window, &windowWidth, &windowHeight);
+                const glm::vec2 pixel(mouseX * static_cast<float>(drawWidth) / windowWidth,
+                                      mouseY * static_cast<float>(drawHeight) / windowHeight);
+
+                const city::Ray ray = city::screen_ray(
+                    orbit, pixel,
+                    glm::vec2(static_cast<float>(drawWidth), static_cast<float>(drawHeight)));
+                if (city::terraform_at_ray(terrain, ray, delta).has_value()) {
+                    // Same frame as the click, so a click never shows a stale tile.
+                    renderer.set_terrain(city::build_terrain_mesh(terrain));
+                    renderer.set_grid(city::build_grid_lines(terrain));
+                }
+                break;
+            }
             case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
                 if (surface.window != nullptr && !offscreen) {
                     int width = 0;

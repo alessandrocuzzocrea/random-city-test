@@ -1,5 +1,6 @@
 #include "edit.h"
 
+#include <algorithm>
 #include <limits>
 
 namespace city {
@@ -41,6 +42,17 @@ float surface_height(const std::vector<float>& corners, float x, float z) {
     }
     // Far triangle: interpolate outwards from the (1, 1) corner.
     return h11 + (1.0f - fx) * (h01 - h11) + (1.0f - fz) * (h10 - h11);
+}
+
+std::optional<Cell> terraform_at_ray(Terrain& terrain, const Ray& ray, int delta) {
+    const std::optional<Cell> cell = ray_to_cell(ray, terrain);
+    if (!cell.has_value()) {
+        return std::nullopt;
+    }
+    const int height = std::clamp(static_cast<int>(terrain.at(cell->x, cell->y)) + delta, MIN_LEVEL,
+                                  MAX_LEVEL);
+    terrain.set(cell->x, cell->y, static_cast<int8_t>(height));
+    return cell;
 }
 
 std::optional<Cell> ray_to_cell(const Ray& ray, const Terrain& terrain) {

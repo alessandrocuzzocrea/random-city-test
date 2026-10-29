@@ -102,6 +102,35 @@ int main() {
     }
     check(every_cell_clickable, "a downward ray hits every cell centre");
 
+    // Clicking: a ray onto a cell raises it one level, stops at MAX_LEVEL, and a
+    // ray that misses changes nothing.
+    city::Terrain editable = terrain;
+    const city::Cell target{5, 7};
+    const float tx = (5.5f - half) * city::CELL;
+    const float tz = (7.5f - half) * city::CELL;
+    const int startHeight = editable.at(target.x, target.y);
+
+    const std::optional<city::Cell> raised =
+        city::terraform_at_ray(editable, down_at(tx, tz), 1);
+    check(raised.has_value() && *raised == target, "a click reports the cell it changed");
+    check(editable.at(target.x, target.y) ==
+              std::clamp(startHeight + 1, city::MIN_LEVEL, city::MAX_LEVEL),
+          "a click raises the cell under the cursor");
+
+    for (int i = 0; i < 10; ++i) {
+        city::terraform_at_ray(editable, down_at(tx, tz), 1);
+    }
+    check(editable.at(target.x, target.y) == city::MAX_LEVEL, "clicks clamp at MAX_LEVEL");
+    for (int i = 0; i < 10; ++i) {
+        city::terraform_at_ray(editable, down_at(tx, tz), -1);
+    }
+    check(editable.at(target.x, target.y) == city::MIN_LEVEL, "clicks clamp at MIN_LEVEL");
+
+    const city::Terrain before = editable;
+    check(!city::terraform_at_ray(editable, down_at(100.0f, 100.0f), 1).has_value(),
+          "a click beside the map reports no cell");
+    check(editable.heights() == before.heights(), "a click beside the map changes nothing");
+
     // A ray that goes past the map misses, rather than hitting its rim.
     check(!city::ray_to_cell(down_at(100.0f, 100.0f), terrain).has_value(),
           "a ray beside the map misses");
