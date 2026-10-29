@@ -32,8 +32,8 @@ cmake --build build
 ./build/random_city
 ```
 
-A window opens on a terraced 32 x 32 landscape: three height levels joined by 45° ramps,
-with a tile grid drawn over it.
+A window opens on a terraced 32 x 32 landscape: three height levels joined by ramps, with
+a tile grid drawn over it.
 
 | input | effect |
 |---|---|
@@ -92,21 +92,29 @@ class Terrain { std::vector<int8_t> heights_; };  // heights_[y * GRID + x]
 ### Ramps come from one rule
 
 The mesh is a height field: *corners* get a height, and each cell is a quad between four
-of them. A corner's height is the **lowest of the (up to four) cells touching it**:
+of them. A corner's height is the **midpoint between the lowest and the highest of the
+(up to four) cells touching it**:
 
 - the middle of a plateau keeps its level (all four cells agree),
-- a boundary cell slopes down to its lower neighbour — that *is* the ramp,
-- a cell lower than everything around it keeps a flat floor.
+- a boundary cell slopes toward its neighbour — that *is* the ramp,
+- a cell lower than everything around it keeps a flat floor at half depth.
 
 Which means no ramp tile types, no per-neighbour case analysis, no vertical walls, and
-no gaps or T-junctions: the surface is continuous by construction. Swap that `min` for
-an average and the ramps spread over two cells and the terraces round off into rolling
-hills; `min` keeps exactly one ramp per level change.
+no gaps or T-junctions: the surface is continuous by construction. One number has to
+represent up to four cells, so the rule that picks it has to be symmetric — otherwise
+rising ground and sinking ground render differently than each other. Taking the
+`min` kept every pit at full depth but flattened every isolated peak flush with its
+neighbours, so a cell you raised on its own showed no height at all while still being
+painted as high ground. The midpoint gives each side half a level, which is why a level
+change now ramps over two cells instead of one: `45%` of cells come out flat instead of
+`72%` — softer, but honest. Full-height cliffs are not reachable with shared corners at
+all; that needs a flat top per cell plus wall quads at the boundaries.
 
 ### Things to know before you touch it
 
 - **Heights are levels, not units.** `-1/0/+1` are discrete steps; `LEVEL` is how tall a
-  step looks. `LEVEL = 1.0` with `CELL = 1.0` makes every ramp exactly **45°**.
+  step looks. `LEVEL = 1.0` with `CELL = 1.0` makes a full-level ramp **45°**; a corner
+  that sits half a level above its neighbour's ramps at **26.6°**.
   Gameplay code thinks in levels, rendering thinks in units.
 - **`corner_world` is the mapping to keep honest.** Grid `x` → world `x`, grid `y` →
   world `z`, `- half` to centre the map on the origin — and it hands back **corners**,
@@ -260,6 +268,9 @@ One test binary, `world_test`, covers the world pipeline end to end on the CPU �
 window, no GPU, no shaders, so it runs anywhere CMake does:
 
 - the generator only emits levels the renderer has colours for,
+- inverting the terrain mirrors every corner height (the rule that picks a corner must
+  not favour rising over sinking ground), and every cell renders on the side of the
+  ground its level claims — a raised cell you cannot see is a bug,
 - the mesh comes out as one quad per cell (4 vertices, 2 triangles each), and every
   normal points up (catches a flipped cross product, which would otherwise just make the
   terrain disappear),
