@@ -10,8 +10,9 @@ constexpr int GRID = 32;
 /// World size of one cell.
 constexpr float CELL = 1.0f;
 /// World height of one height step. Keep this out of the data: heights are
-/// discrete levels, this is only how tall a level looks. `1.0` with `CELL = 1.0`
-/// makes every ramp exactly 45 degrees.
+/// discrete levels, this is only how tall a level looks. It is also the height of
+/// the wall between two cells one level apart, so `1.0` with `CELL = 1.0` makes
+/// every terrace edge exactly as tall as a cell is wide.
 constexpr float LEVEL = 1.0f;
 
 /// The levels the world has for now. Widening these is the "more than three
@@ -45,23 +46,12 @@ private:
     std::vector<int8_t> heights_ = std::vector<int8_t>(GRID * GRID, 0);
 };
 
-/// The `(GRID + 1) x (GRID + 1)` corner heights, layout `corners[cy * (GRID + 1) + cx]`.
-std::vector<float> corner_heights(const Terrain& terrain);
-
-/// Height of a grid corner: the midpoint between the *lowest* and the *highest* of
-/// the (up to four) cells touching it.
+/// World Y of the flat top of a cell, in world units.
 ///
-/// This one rule is what turns steps into ramps — no ramp tile types, no
-/// per-neighbour case analysis.
-///
-/// Midpoint, not lowest: a corner is shared by up to four cells, so one number has
-/// to represent all of them, and picking a side breaks the symmetry. Taking the
-/// lowest kept every pit at full depth but flattened every isolated peak to ground
-/// level, so a cell raised on its own could be painted as high ground while being
-/// drawn flush with its neighbours. The midpoint treats rising and sinking the same
-/// way and gives half a level to each, which is why a level change now ramps over
-/// two cells instead of one.
-float corner_height(const Terrain& terrain, int cx, int cy);
+/// Every cell is a flat slab at its own level — no shared corner heights, so no
+/// interpolation and no ramps. A level change is a vertical wall, emitted by the
+/// higher of the two cells.
+float cell_top(const Terrain& terrain, int x, int y);
 
 struct XZ {
     float x;
