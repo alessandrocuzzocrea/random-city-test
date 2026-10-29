@@ -6,8 +6,8 @@
 namespace city {
 
 /// Command line options, one-for-one with the Rust `clap` struct: same flag names,
-/// same defaults, same meanings. `--capture-timeout` is still accepted so old
-/// command lines keep working, but nothing in the C++ build needs it (see below).
+/// same defaults, same meanings — minus `--capture-timeout`, which only existed
+/// because the Rust capture was asynchronous.
 struct Options {
     /// Run without a window. Still needs a GPU: it renders into an offscreen image.
     bool headless = false;
@@ -17,11 +17,6 @@ struct Options {
 
     /// Where to write the screenshot. The run ends once the file is saved.
     std::optional<std::string> output;
-
-    /// Accepted for CLI compatibility. The Rust version needed it because the
-    /// screenshot was captured asynchronously; here the readback is a blocking call,
-    /// so there is nothing to wait for.
-    int captureTimeout = 600;
 
     /// Offscreen render size while running headless.
     int width = 1280;

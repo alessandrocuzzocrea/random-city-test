@@ -10,12 +10,12 @@
 #include <SDL3/SDL.h>
 #include <bgfx/bgfx.h>
 
-#include <glm/vec2.hpp>
-
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+
+#include <glm/vec2.hpp>
 
 #include "camera.h"
 #include "cli.h"
@@ -130,6 +130,14 @@ bool init_bgfx(const Surface& surface) {
     return true;
 }
 
+/// Drawable size of the window in pixels.
+glm::vec2 window_size(const Surface& surface) {
+    int width = 0;
+    int height = 0;
+    SDL_GetWindowSizeInPixels(surface.window, &width, &height);
+    return {static_cast<float>(width), static_cast<float>(height)};
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -152,14 +160,23 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // A screenshot needs a target that can be copied back to the CPU, so a run with
-    // `--output` renders offscreen even when a window is on screen.
-    const bool offscreen = cli.output.has_value();
-    uint32_t drawWidth = offscreen ? static_cast<uint32_t>(cli.width) : surface.init.swapChain.width;
-    uint32_t drawHeight = offscreen ? static_cast<uint32_t>(cli.height) : surface.init.swapChain.height;
+    // A headless run draws into an offscreen target — that is the whole point of it —
+    // and a windowed run needs one only to save a screenshot.
+    const bool capture = cli.headless || cli.output.has_value();
+    const glm::vec2 drawable = window_size(surface);
+
+    city::RendererConfig config;
+    if (!cli.headless) {
+        config.windowWidth = static_cast<uint32_t>(drawable.x);
+        config.windowHeight = static_cast<uint32_t>(drawable.y);
+    }
+    if (capture) {
+        config.captureWidth = static_cast<uint32_t>(cli.width);
+        config.captureHeight = static_cast<uint32_t>(cli.height);
+    }
 
     city::Renderer renderer;
-    if (!renderer.init(drawWidth, drawHeight, offscreen)) {
+    if (!renderer.init(config)) {
         bgfx::shutdown();
         return 1;
     }
@@ -169,11 +186,10 @@ int main(int argc, char** argv) {
     renderer.set_grid(city::build_grid_lines(terrain));
 
     city::CameraOrbit orbit;
-    uint64_t lastTick = SDL_GetTicksNS();
-
     bool running = true;
     int frames = 0;
-    const uint64_t start = SDL_GetTicksNS();
+    uint64_t lastTick = SDL_GetTicksNS();
+    const uint64_t start = lastTick;
 
     while (running) {
         SDL_Event event;
@@ -191,7 +207,7 @@ int main(int argc, char** argv) {
                 const int delta = event.button.button == SDL_BUTTON_LEFT    ? 1
                                   : event.button.button == SDL_BUTTON_RIGHT ? -1
                                                                             : 0;
-                if (delta == 0 || surface.window == nullptr) {
+                if (delta == 0 || cli.headless) {
                     break;
                 }
                 // SDL reports the cursor in window points; the render target is in
@@ -203,12 +219,10 @@ int main(int argc, char** argv) {
                 int windowWidth = 0;
                 int windowHeight = 0;
                 SDL_GetWindowSize(surface.window, &windowWidth, &windowHeight);
-                const glm::vec2 pixel(mouseX * static_cast<float>(drawWidth) / windowWidth,
-                                      mouseY * static_cast<float>(drawHeight) / windowHeight);
+                const glm::vec2 pixel(mouseX * drawable.x / static_cast<float>(windowWidth),
+                                      mouseY * drawable.y / static_cast<float>(windowHeight));
 
-                const city::Ray ray = city::screen_ray(
-                    orbit, pixel,
-                    glm::vec2(static_cast<float>(drawWidth), static_cast<float>(drawHeight)));
+                const city::Ray ray = city::screen_ray(orbit, pixel, window_size(surface));
                 if (city::terraform_at_ray(terrain, ray, delta).has_value()) {
                     // Same frame as the click, so a click never shows a stale tile.
                     renderer.set_terrain(city::build_terrain_mesh(terrain));
@@ -216,19 +230,16 @@ int main(int argc, char** argv) {
                 }
                 break;
             }
-            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-                if (surface.window != nullptr && !offscreen) {
-                    int width = 0;
-                    int height = 0;
-                    SDL_GetWindowSizeInPixels(surface.window, &width, &height);
-                    surface.init.swapChain.width = static_cast<uint32_t>(width);
-                    surface.init.swapChain.height = static_cast<uint32_t>(height);
-                    // `reset` resizes the back-buffer; moving the window is SDL's job.
-                    bgfx::reset(surface.init.reset, &surface.init.swapChain);
-                    drawWidth = surface.init.swapChain.width;
-                    drawHeight = surface.init.swapChain.height;
-                }
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: {
+                const glm::vec2 size = window_size(surface);
+                surface.init.swapChain.width = static_cast<uint32_t>(size.x);
+                surface.init.swapChain.height = static_cast<uint32_t>(size.y);
+                // `reset` resizes the back-buffer; moving the window is SDL's job.
+                bgfx::reset(surface.init.reset, &surface.init.swapChain);
+                renderer.set_window_size(static_cast<uint32_t>(size.x),
+                                         static_cast<uint32_t>(size.y));
                 break;
+            }
             default:
                 break;
             }
@@ -240,13 +251,13 @@ int main(int argc, char** argv) {
         const float dt = static_cast<float>(now - lastTick) / 1e9f;
         lastTick = now;
         const bool* keys = SDL_GetKeyboardState(nullptr);
-        const float yawAxis = (keys[SDL_SCANCODE_D] ? 1.0f : 0.0f) - (keys[SDL_SCANCODE_A] ? 1.0f : 0.0f);
-        const float pitchAxis = (keys[SDL_SCANCODE_S] ? 1.0f : 0.0f) - (keys[SDL_SCANCODE_W] ? 1.0f : 0.0f);
+        const float yawAxis =
+            (keys[SDL_SCANCODE_D] ? 1.0f : 0.0f) - (keys[SDL_SCANCODE_A] ? 1.0f : 0.0f);
+        const float pitchAxis =
+            (keys[SDL_SCANCODE_S] ? 1.0f : 0.0f) - (keys[SDL_SCANCODE_W] ? 1.0f : 0.0f);
         city::advance_orbit(orbit, yawAxis, pitchAxis, dt);
 
-        renderer.draw(city::orbit_view(orbit),
-                      city::orbit_projection(static_cast<float>(drawWidth) /
-                                             static_cast<float>(drawHeight)));
+        renderer.draw(orbit);
         bgfx::frame();
 
         ++frames;
@@ -261,7 +272,7 @@ int main(int argc, char** argv) {
     int exitCode = 0;
     if (cli.output.has_value()) {
         // The readback is blocking, so by the time this returns the file is on disk —
-        // no observer, no polling, no capture timeout.
+        // no observer, no polling for the file.
         if (!renderer.write_screenshot(cli.output->c_str())) {
             exitCode = 1;
         } else {
