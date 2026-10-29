@@ -32,8 +32,8 @@ cmake --build build
 ./build/random_city
 ```
 
-A window opens on a terraced 32 x 32 landscape: three height levels joined by ramps, with
-a tile grid drawn over it.
+A window opens on a terraced 32 x 32 landscape: three height levels joined by vertical
+walls, with a tile grid drawn over it.
 
 | input | effect |
 |---|---|
@@ -89,42 +89,48 @@ constexpr float LEVEL = 1.0f; // world height of one height step
 class Terrain { std::vector<int8_t> heights_; };  // heights_[y * GRID + x]
 ```
 
-### Ramps come from one rule
+### Terraces, not ramps
 
-The mesh is a height field: *corners* get a height, and each cell is a quad between four
-of them. A corner's height is the **midpoint between the lowest and the highest of the
-(up to four) cells touching it**:
+The mesh is not a height field with shared corners any more. Each cell is a **flat slab
+at its own level**, and every step between two cells is a **vertical wall quad**:
 
-- the middle of a plateau keeps its level (all four cells agree),
-- a boundary cell slopes toward its neighbour — that *is* the ramp,
-- a cell lower than everything around it keeps a flat floor at half depth.
+- a cell's four top corners are all at `level * LEVEL` — nothing interpolated, nothing
+  rounded, so the geometry always agrees with the height map,
+- the **taller** of the two cells builds the wall and the shorter one does not, so each
+  step is built exactly once and no two walls land on the same plane,
+- the wall's winding is chosen so it faces the shorter ground, which is what `CULL_CCW`
+  wants; get it backwards and the wall is silently culled and reads as a hole.
 
-Which means no ramp tile types, no per-neighbour case analysis, no vertical walls, and
-no gaps or T-junctions: the surface is continuous by construction. One number has to
-represent up to four cells, so the rule that picks it has to be symmetric — otherwise
-rising ground and sinking ground render differently than each other. Taking the
-`min` kept every pit at full depth but flattened every isolated peak flush with its
-neighbours, so a cell you raised on its own showed no height at all while still being
-painted as high ground. The midpoint gives each side half a level, which is why a level
-change now ramps over two cells instead of one: `45%` of cells come out flat instead of
-`72%` — softer, but honest. Full-height cliffs are not reachable with shared corners at
-all; that needs a flat top per cell plus wall quads at the boundaries.
+This is the scheme that makes cliffs. The earlier version shared corner heights between
+neighbouring cells and took the lowest of the up-to-four cells touching each corner,
+which turned every step into a one-cell ramp. That was cheap — no case analysis, no gaps,
+no T-junctions — but it could never produce a vertical face, and because one number had
+to stand for up to four cells it could not be neutral either: peaks were flattened while
+pits kept their depth. Giving each cell its own top removes the compromise entirely.
+
+The wall loop is the case analysis that was being avoided, and it is four cases long:
+north, east, south and west, each with the shared edge it starts from. The cost is that
+the vertex count is no longer fixed — raising a cell adds up to four walls — which is why
+the terrain buffers are dynamic and created with `BGFX_BUFFER_ALLOW_RESIZE`.
+
+The map edge stays open: no skirt, so from outside you can still see that the ground is
+one slab thick. That is a separate job.
 
 ### Things to know before you touch it
 
 - **Heights are levels, not units.** `-1/0/+1` are discrete steps; `LEVEL` is how tall a
-  step looks. `LEVEL = 1.0` with `CELL = 1.0` makes a full-level ramp **45°**; a corner
-  that sits half a level above its neighbour's ramps at **26.6°**.
+  step looks — and, since a step is vertical, it is also how tall every wall is.
   Gameplay code thinks in levels, rendering thinks in units.
 - **`corner_world` is the mapping to keep honest.** Grid `x` → world `x`, grid `y` →
   world `z`, `- half` to centre the map on the origin — and it hands back **corners**,
   not cell centres: a cell sits between corners `(x, y)` and `(x + 1, y + 1)`.
-- **Each quad lists its corners counter-clockwise seen from above.** Get it backwards
-  and the cell silently disappears rather than erroring — bgfx culls under
-  `BGFX_STATE_CULL_CCW` here, which is *measured*, not guessed: culling the other way
-  shows the underside of the map.
-- **One normal per cell, not per triangle.** A tilted quad then shades as a single ramp
-  face instead of two triangles with a crease down the diagonal.
+- **Each quad walks its corners as one cycle.** For a top that is the far row left to
+  right, then the near row right to left; list them in a "Z" and the quad becomes a
+  bowtie — one triangle up, one down — so half of every cell silently disappears. bgfx
+  culls under `BGFX_STATE_CULL_CCW`, which is *measured*, not guessed: culling the other
+  way shows the underside of the map.
+- **One normal per quad, not per triangle.** Both triangles then shade as the same plane
+  instead of creasing down the diagonal.
 - **Colour lives in the vertices, not the shader.** `ground_color` writes a colour per
   level (dirt → grass → dry sand), packed as normalized **ABGR** bytes because that is
   what bgfx's `a_color0` means. Four floats would also work; the packed byte is what
@@ -172,21 +178,25 @@ expect pixel-identical output against the Bevy build.
 ## The grid, and editing the map
 
 `build_grid_lines` emits a line list: one segment per cell edge, corner to corner, each
-endpoint `GRID_LIFT` (0.02) above the corner heights — so the lines climb ramps *with*
-the mesh instead of floating over them, and that lift is the only thing stopping the
-lines and triangles z-fighting. It is rebuilt only when the terrain changes; the Bevy
-version rebuilt it every frame because `Gizmos` is immediate mode.
+endpoint `GRID_LIFT` (0.02) above a flat top — and a *second* segment on the same edge
+wherever the two cells differ in height, one on the rim and one on the floor below it.
+Drawing each edge once per distinct level matters: two identical stacked segments go
+through the alpha blend twice and come out darker than their neighbours. It is rebuilt
+only when the terrain changes; the Bevy version rebuilt it every frame because `Gizmos`
+is immediate mode.
 
 Clicks become cells with a ray. `screen_ray` turns a pixel back into a world ray (the
 inverse of the view-projection at both depth ends, which is what Bevy's
 `viewport_to_world` did), and `ray_to_cell` walks that ray until it drops below the
 ground, then bisects to find where it crossed. Because the ground is a height field,
-"did the ray hit it" is only a height comparison — no triangle intersection. `surface_height`
-splits each cell along the same diagonal the mesh does, so what you click and what you
-see cannot disagree.
+"did the ray hit it" is only a height comparison — no triangle intersection.
+`surface_height` is now just the top of the cell the point falls in, because the ground
+is flat per cell, so what you click and what you see are the same number.
 
 The renderer then rewrites the terrain buffers in place (`bgfx::update` on dynamic
-buffers), in the same frame as the click, so you never see a stale tile.
+buffers), in the same frame as the click, so you never see a stale tile. The quad count
+changes with the terrain, and `BGFX_BUFFER_ALLOW_RESIZE` lets `update` grow the buffer
+instead of overflowing it.
 
 > Watch out: SDL reports the cursor in window *points*, while the render target is in
 > *pixels*. On a Retina screen those differ by 2x, and skipping the scale puts every
@@ -268,13 +278,15 @@ One test binary, `world_test`, covers the world pipeline end to end on the CPU �
 window, no GPU, no shaders, so it runs anywhere CMake does:
 
 - the generator only emits levels the renderer has colours for,
-- inverting the terrain mirrors every corner height (the rule that picks a corner must
-  not favour rising over sinking ground), and every cell renders on the side of the
-  ground its level claims — a raised cell you cannot see is a bug,
-- the mesh comes out as one quad per cell (4 vertices, 2 triangles each), and every
-  normal points up (catches a flipped cross product, which would otherwise just make the
-  terrain disappear),
-- the grid has two endpoints per cell edge, each exactly `GRID_LIFT` above its corner,
+- the mesh comes out as one top quad per cell plus one wall per step, counted
+  independently by scanning the height map (a missing or doubled wall shows up here),
+- every triangle winds the way its normal points (catches a flipped cross product, which
+  would otherwise just make the terrain silently disappear),
+- every wall faces the shorter ground it steps down to, and spans exactly from that
+  cell's top to its own — a wall built by the wrong cell faces the wrong way,
+- every cell's four top corners exist at exactly its own level, so nothing is rounded,
+- the grid has one segment per cell edge and two wherever the two cells differ in
+  height, each endpoint exactly `GRID_LIFT` above a cell it touches,
 - a ray straight down onto **all 1024** cell centres hits that cell (the click path), and
   a ray that goes past the map misses instead of hitting its rim,
 - clicking raises, lowers, and clamps at both levels; a click beside the map changes
@@ -312,7 +324,7 @@ would additionally need.
 CMakeLists.txt          dependencies, shader compilation, targets
 src/main.cpp            window, bgfx device, frame loop, input, run modes
 src/cli.{h,cpp}         argv parsing (no dependency)
-src/terrain.{h,cpp}     hashes, noise, height map, corner heights, colours
+src/terrain.{h,cpp}     hashes, noise, height map, cell tops, colours
 src/mesh.{h,cpp}        terrain quads and grid lines → vertex/index arrays
 src/edit.{h,cpp}        surface_height, cell_at, ray_to_cell, terraform
 src/camera.{h,cpp}      orbit state, view/projection, screen_ray

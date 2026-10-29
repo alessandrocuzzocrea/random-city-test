@@ -1,7 +1,6 @@
 #pragma once
 
 #include <optional>
-#include <vector>
 
 #include <glm/vec3.hpp>
 
@@ -28,14 +27,11 @@ struct Cell {
 /// Which cell a world position falls in, or `nullopt` if it is off the map.
 std::optional<Cell> cell_at(float x, float z);
 
-/// Ground height at a world position, read straight off the corner heights.
-///
-/// The mesh splits every cell into two triangles along the `(x0, z1)` - `(x1, z0)`
-/// diagonal, and this has to split it the same way, or clicking would disagree with
-/// what you see. Off the map it returns negative infinity: there is no surface to
-/// hit there, and returning an edge height would make rays that pass beside the map
-/// "hit" its rim.
-float surface_height(const std::vector<float>& corners, float x, float z);
+/// Ground height at a world position: the top of the cell it falls in, because every
+/// cell is a flat slab at its own level. Off the map it returns negative infinity —
+/// there is no surface to hit there, and returning an edge height would make rays
+/// that pass beside the map "hit" its rim.
+float surface_height(const Terrain& terrain, float x, float z);
 
 /// Raises (`delta` +1) or lowers (-1) the cell under a ray, clamped to the levels
 /// the renderer has colours for. Returns the cell that changed, or `nullopt` if the
