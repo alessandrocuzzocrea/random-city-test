@@ -163,6 +163,7 @@ int main(int argc, char** argv) {
 
     city::Terrain terrain = city::Terrain::generate();
     renderer.set_terrain(city::build_terrain_mesh(terrain));
+    renderer.set_grid(city::build_grid_lines(terrain));
 
     city::CameraOrbit orbit;
     uint64_t lastTick = SDL_GetTicksNS();

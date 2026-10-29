@@ -93,24 +93,24 @@ set(SHADER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
 
 bgfx_compile_shaders(
     TYPE VERTEX
-    SHADERS ${SHADER_DIR}/vs_terrain.sc
+    SHADERS ${SHADER_DIR}/vs_terrain.sc ${SHADER_DIR}/vs_grid.sc
     VARYING_DEF ${SHADER_DIR}/varying.def.sc
     OUTPUT_DIR ${SHADER_BIN_DIR}
-    OUT_FILES_VAR TERRAIN_VERTEX_SHADERS
+    OUT_FILES_VAR VERTEX_SHADERS
     AS_HEADERS)
 
 bgfx_compile_shaders(
     TYPE FRAGMENT
-    SHADERS ${SHADER_DIR}/fs_terrain.sc
+    SHADERS ${SHADER_DIR}/fs_terrain.sc ${SHADER_DIR}/fs_grid.sc
     VARYING_DEF ${SHADER_DIR}/varying.def.sc
     OUTPUT_DIR ${SHADER_BIN_DIR}
-    OUT_FILES_VAR TERRAIN_FRAGMENT_SHADERS
+    OUT_FILES_VAR FRAGMENT_SHADERS
     AS_HEADERS)
 
 # One header that includes whichever blobs this platform produced, so the C++ side
 # needs no #ifdefs of its own.
 set(SHADER_INCLUDES "")
-foreach(shader ${TERRAIN_VERTEX_SHADERS} ${TERRAIN_FRAGMENT_SHADERS})
+foreach(shader ${VERTEX_SHADERS} ${FRAGMENT_SHADERS})
     file(RELATIVE_PATH shader_relative ${SHADER_BIN_DIR} ${shader})
     string(APPEND SHADER_INCLUDES "#include \"${shader_relative}\"\n")
 endforeach()
@@ -118,7 +118,7 @@ file(WRITE ${SHADER_BIN_DIR}/shaders_embedded.h "${SHADER_INCLUDES}")
 
 add_library(city_shaders INTERFACE)
 target_include_directories(city_shaders INTERFACE ${SHADER_BIN_DIR})
-target_sources(city_shaders INTERFACE ${TERRAIN_VERTEX_SHADERS} ${TERRAIN_FRAGMENT_SHADERS})
+target_sources(city_shaders INTERFACE ${VERTEX_SHADERS} ${FRAGMENT_SHADERS})
 
 # ------------------------------------------------------------------- the app --
 # The world pipeline (terrain, mesh, raycast) is a plain library with no window

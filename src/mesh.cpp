@@ -20,6 +20,36 @@ uint32_t pack_abgr(float r, float g, float b, float a) {
            static_cast<uint32_t>(byte(g)) << 8 | static_cast<uint32_t>(byte(r));
 }
 
+std::vector<GridVertex> build_grid_lines(const Terrain& terrain) {
+    const int n = GRID + 1;
+    const std::vector<float> corners = corner_heights(terrain);
+    const uint32_t color = pack_abgr(0.12f, 0.13f, 0.10f, 0.75f);
+
+    std::vector<GridVertex> lines;
+    lines.reserve(static_cast<size_t>(GRID) * (GRID + 1) * 4);
+
+    auto push = [&](int cx, int cy) {
+        const XZ world = corner_world(cx, cy);
+        lines.push_back({world.x, corners[static_cast<size_t>(cy) * n + cx] + GRID_LIFT, world.z,
+                         color});
+    };
+
+    // One line per cell edge: first along X, then along Z.
+    for (int cy = 0; cy < n; ++cy) {
+        for (int cx = 0; cx < GRID; ++cx) {
+            push(cx, cy);
+            push(cx + 1, cy);
+        }
+    }
+    for (int cx = 0; cx < n; ++cx) {
+        for (int cy = 0; cy < GRID; ++cy) {
+            push(cx, cy);
+            push(cx, cy + 1);
+        }
+    }
+    return lines;
+}
+
 MeshData build_terrain_mesh(const Terrain& terrain) {
     const int n = GRID + 1;
     const std::vector<float> corners = corner_heights(terrain);
