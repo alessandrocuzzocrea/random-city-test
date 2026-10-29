@@ -133,6 +133,18 @@ int main() {
     check(std::fabs(depth_at(-city::FAR_PLANE) - 1.0f) < 1e-4f,
           "the far plane maps to depth 1");
 
+    // Held movement: one second of "D" swings a known amount, and pitch stops at
+    // the clamp instead of tipping the camera under the map.
+    city::CameraOrbit moved;
+    city::advance_orbit(moved, 1.0f, 0.0f, 1.0f);
+    check(std::fabs(moved.yaw - (city::CameraOrbit{}.yaw + city::ORBIT_SPEED)) < 1e-5f,
+          "one second of yaw input turns by ORBIT_SPEED");
+    city::advance_orbit(moved, 0.0f, 1.0f, 100.0f);
+    check(std::fabs(moved.pitch - city::PITCH_MAX) < 1e-5f, "pitch clamps at PITCH_MAX");
+    city::advance_orbit(moved, 0.0f, -1.0f, 100.0f);
+    check(std::fabs(moved.pitch - city::PITCH_MIN) < 1e-5f, "pitch clamps at PITCH_MIN");
+    check(std::fabs(moved.radius - city::CameraOrbit{}.radius) < 1e-5f, "input never moves the camera in");
+
     // And a click in the middle of the screen lands somewhere on the map.
     const city::Ray centre =
         city::screen_ray(orbit, glm::vec2(screen.x * 0.5f, screen.y * 0.5f), screen);

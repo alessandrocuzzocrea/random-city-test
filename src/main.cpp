@@ -164,7 +164,8 @@ int main(int argc, char** argv) {
     city::Terrain terrain = city::Terrain::generate();
     renderer.set_terrain(city::build_terrain_mesh(terrain));
 
-    const city::CameraOrbit orbit;
+    city::CameraOrbit orbit;
+    uint64_t lastTick = SDL_GetTicksNS();
 
     bool running = true;
     int frames = 0;
@@ -199,6 +200,16 @@ int main(int argc, char** argv) {
                 break;
             }
         }
+
+        // Held keys, not events: WASD is a "while down" input, and the platform
+        // key-repeat rate has no business deciding camera speed.
+        const uint64_t now = SDL_GetTicksNS();
+        const float dt = static_cast<float>(now - lastTick) / 1e9f;
+        lastTick = now;
+        const bool* keys = SDL_GetKeyboardState(nullptr);
+        const float yawAxis = (keys[SDL_SCANCODE_D] ? 1.0f : 0.0f) - (keys[SDL_SCANCODE_A] ? 1.0f : 0.0f);
+        const float pitchAxis = (keys[SDL_SCANCODE_S] ? 1.0f : 0.0f) - (keys[SDL_SCANCODE_W] ? 1.0f : 0.0f);
+        city::advance_orbit(orbit, yawAxis, pitchAxis, dt);
 
         renderer.draw(city::orbit_view(orbit),
                       city::orbit_projection(static_cast<float>(drawWidth) /
