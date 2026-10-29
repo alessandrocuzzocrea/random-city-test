@@ -49,10 +49,25 @@ FetchContent_Declare(glm
     GIT_SHALLOW    TRUE)
 FetchContent_MakeAvailable(glm)
 
-# ------------------------------------------------------------- the executable --
+# ------------------------------------------------------------------- the app --
+# The world pipeline (terrain, mesh, raycast) is a plain library with no window
+# and no renderer in it, so the CPU test can link it on a machine without a GPU.
+add_library(city_logic STATIC
+    src/terrain.cpp
+    src/mesh.cpp
+    src/edit.cpp)
+target_include_directories(city_logic PUBLIC src)
+target_link_libraries(city_logic PUBLIC glm::glm)
+
 add_executable(random_city
     src/main.cpp
     src/cli.cpp)
 
-target_include_directories(random_city PRIVATE src)
-target_link_libraries(random_city PRIVATE SDL3::SDL3 glm::glm bgfx)
+target_link_libraries(random_city PRIVATE SDL3::SDL3 bgfx city_logic)
+
+# ------------------------------------------------------------------ the tests --
+enable_testing()
+
+add_executable(world_test tests/world_test.cpp)
+target_link_libraries(world_test PRIVATE city_logic)
+add_test(NAME world COMMAND world_test)
