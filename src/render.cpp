@@ -194,8 +194,10 @@ void Renderer::set_terrain(const MeshData& mesh) {
     const auto vertexBytes = static_cast<uint32_t>(mesh.vertices.size() * sizeof(Vertex));
     const auto indexBytes = static_cast<uint32_t>(mesh.indices.size() * sizeof(uint32_t));
 
-    // Dynamic buffers: a click rewrites the terrain in place, and the vertex count
-    // never changes, so this is an update rather than a recreate.
+    // Dynamic buffers: a click rewrites the terrain in place. The vertex count is no
+    // longer fixed — raising a cell adds up to four wall quads and lowering it takes
+    // some away — which is what `BGFX_BUFFER_ALLOW_RESIZE` is for: `update` grows the
+    // buffer instead of overflowing it.
     if (!bgfx::isValid(terrainVertices_)) {
         terrainVertices_ = bgfx::createDynamicVertexBuffer(
             bgfx::copy(mesh.vertices.data(), vertexBytes), terrainLayout_, BGFX_BUFFER_ALLOW_RESIZE);
