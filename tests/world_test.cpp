@@ -1,0 +1,93 @@
+// CPU-only checks for the world pipeline: generation, mesh shape, and the click
+// ray. No window, no GPU, no shaders, so this runs anywhere — same role as the
+// `cargo test` smoke test it was ported from.
+
+#include <cmath>
+#include <cstdio>
+
+#include "edit.h"
+#include "mesh.h"
+#include "terrain.h"
+
+namespace {
+
+int failures = 0;
+
+void check(bool ok, const char* what) {
+    if (!ok) {
+        ++failures;
+        std::printf("FAIL %s\n", what);
+    }
+}
+
+/// A ray straight down onto a cell centre, the path a click takes.
+city::Ray down_at(float worldX, float worldZ) {
+    return {{worldX, 100.0f, worldZ}, {0.0f, -1.0f, 0.0f}};
+}
+
+} // namespace
+
+int main() {
+    const city::Terrain terrain = city::Terrain::generate();
+
+    // The generator only produces levels the renderer has colours for.
+    bool levels_in_range = true;
+    for (int y = 0; y < city::GRID; ++y) {
+        for (int x = 0; x < city::GRID; ++x) {
+            const int height = terrain.at(x, y);
+            if (height < city::MIN_LEVEL || height > city::MAX_LEVEL) {
+                std::printf("  height %d at (%d, %d) outside [%d, %d]\n", height, x, y,
+                            city::MIN_LEVEL, city::MAX_LEVEL);
+                levels_in_range = false;
+            }
+        }
+    }
+    check(levels_in_range, "generator only emits levels the renderer has colours for");
+
+    // The mesh is one flat-shaded quad per cell: 4 vertices, 2 triangles.
+    const city::MeshData mesh = city::build_terrain_mesh(terrain);
+    check(mesh.vertices.size() == static_cast<size_t>(city::GRID) * city::GRID * 4,
+          "4 vertices per cell");
+    check(mesh.indices.size() == static_cast<size_t>(city::GRID) * city::GRID * 6,
+          "6 indices per cell");
+
+    // A height field has no overhangs, so every face points at least a little up.
+    // Catches a flipped cross product, which would cull the terrain and light it
+    // from below instead of erroring.
+    bool normals_face_up = true;
+    for (const city::Vertex& vertex : mesh.vertices) {
+        if (!(vertex.ny > 0.0f)) {
+            normals_face_up = false;
+        }
+    }
+    check(normals_face_up, "every terrain normal points up");
+
+    // A ray straight down onto a cell centre hits that cell — the same path a click
+    // takes, so this covers the cell <-> world mapping and the raycast.
+    const float half = static_cast<float>(city::GRID) / 2.0f;
+    bool every_cell_clickable = true;
+    for (int y = 0; y < city::GRID; ++y) {
+        for (int x = 0; x < city::GRID; ++x) {
+            const float wx = (static_cast<float>(x) + 0.5f - half) * city::CELL;
+            const float wz = (static_cast<float>(y) + 0.5f - half) * city::CELL;
+            const std::optional<city::Cell> hit = city::ray_to_cell(down_at(wx, wz), terrain);
+            if (!hit.has_value() || hit->x != x || hit->y != y) {
+                std::printf("  click ray missed cell (%d, %d)\n", x, y);
+                every_cell_clickable = false;
+            }
+        }
+    }
+    check(every_cell_clickable, "a downward ray hits every cell centre");
+
+    // A ray that goes past the map misses, rather than hitting its rim.
+    check(!city::ray_to_cell(down_at(100.0f, 100.0f), terrain).has_value(),
+          "a ray beside the map misses");
+
+    if (failures != 0) {
+        std::printf("%d check(s) failed\n", failures);
+        return 1;
+    }
+    std::printf("all world checks passed (mesh %zu vertices, %zu indices)\n", mesh.vertices.size(),
+                mesh.indices.size());
+    return 0;
+}
