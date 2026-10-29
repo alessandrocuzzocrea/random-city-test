@@ -34,6 +34,12 @@ constexpr float FOV_Y = 0.7853981633974483f; // pi / 4
 constexpr float NEAR_PLANE = 1.0f;
 constexpr float FAR_PLANE = 200.0f;
 
+/// Moves an orbit state by `dt` seconds of held input.
+///
+/// The axes are -1/0/+1 rather than keys so the movement rules — speed, direction,
+/// and the pitch clamp — can be tested without a window. `main` is what reads SDL.
+void advance_orbit(CameraOrbit& orbit, float yawAxis, float pitchAxis, float dt);
+
 /// Where the camera sits for a given orbit state.
 glm::vec3 orbit_position(const CameraOrbit& orbit);
 

@@ -1,5 +1,6 @@
 #include "camera.h"
 
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -12,6 +13,11 @@ namespace {
 const glm::vec3 TARGET(0.0f, 0.0f, 0.0f);
 
 } // namespace
+
+void advance_orbit(CameraOrbit& orbit, float yawAxis, float pitchAxis, float dt) {
+    orbit.yaw += yawAxis * ORBIT_SPEED * dt;
+    orbit.pitch = glm::clamp(orbit.pitch + pitchAxis * ORBIT_SPEED * dt, PITCH_MIN, PITCH_MAX);
+}
 
 glm::vec3 orbit_position(const CameraOrbit& orbit) {
     // Bevy's `Quat::from_euler(EulerRot::YXZ, yaw, pitch, 0)`: yaw about Y, then
