@@ -311,10 +311,20 @@ exist on screen, so they get checked by looking at a PNG:
 Keep those out of `ctest`: GitHub's runners have no GPU, so a screenshot test there would
 fail for reasons that have nothing to do with your code.
 
-`.github/workflows/ci.yml` runs configure, build and `ctest` on `macos-14` for every push
-to `main` and every pull request. It is macOS-only because those are the commands that
-have actually been run; the comment in the workflow lists what a Linux or Windows job
-would additionally need.
+`.github/workflows/ci.yml` runs configure, build and `ctest` on `ubuntu-latest` for every
+push to `main` and every pull request. Linux rather than macOS on purpose: this machine
+is a Mac, so a Mac job would only re-check what is checked all day, while X11 headers,
+GLX and SDL's Linux backends are never touched by hand. It is also the faster runner —
+four cores, no queue.
+
+Two caches keep the cold build from being paid on every push. The pinned checkouts under
+`build/_deps` are keyed on `CMakeLists.txt`, which is where the pins live, so touching
+`src/` or `shaders/` still hits them and changing a pin can never restore a stale tree.
+ccache is keyed on the workflow file, since its correctness depends on the compiler flags
+passed there, and it skips most of the ~1100 dependency objects on a warm run.
+
+Windows is still untested. `src/main.cpp` has the `_WIN32` branch for the native window
+handle, but no one has run the MSVC build.
 
 ---
 
