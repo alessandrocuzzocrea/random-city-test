@@ -37,6 +37,14 @@ std::optional<Cell> cell_at(float x, float z);
 /// "hit" its rim.
 float surface_height(const std::vector<float>& corners, float x, float z);
 
+/// Raises (`delta` +1) or lowers (-1) the cell under a ray, clamped to the levels
+/// the renderer has colours for. Returns the cell that changed, or `nullopt` if the
+/// ray missed the map.
+///
+/// This is the whole left/right click rule — no window, no mouse — so it can be
+/// tested; `main.cpp` only turns SDL events and a cursor into a ray.
+std::optional<Cell> terraform_at_ray(Terrain& terrain, const Ray& ray, int delta);
+
 /// Which cell a ray hits: walk it in steps until it goes under the ground, then
 /// bisect to find exactly where it crossed.
 ///
