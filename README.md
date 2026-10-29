@@ -1,11 +1,13 @@
 # random-city-test
 
-A small [Bevy](https://bevy.org) (Rust) playground.
+A small 3D playground in **C++ + SDL3 + bgfx**, built with CMake. It used to be a Bevy
+(Rust) app; this is the port, keeping the same terrain, the same controls and the same
+trick of being able to run **headless** and dump a **screenshot**, which is what makes
+it testable.
 
-Right now it renders a 32 x 32 heightmap terrain (each cell `-1`, `0` or `+1`) as a single mesh,
-and wraps it in a command line interface that can run the whole thing **headless** and dump a
-**screenshot**. That combination is what makes it testable: a smoke test on a build server can
-boot the game, simulate a few frames, save a PNG and exit with a pass/fail code.
+Right now it renders a 32 x 32 heightmap terrain (each cell `-1`, `0` or `+1`) as one
+mesh with a tile grid drawn over it, you can click to raise and lower tiles, and orbit
+the camera around it.
 
 ---
 
@@ -13,18 +15,25 @@ boot the game, simulate a few frames, save a PNG and exit with a pass/fail code.
 
 | | |
 |---|---|
-| Rust | stable, ≥ 1.95 (Bevy 0.19.1's MSRV). Developed against **1.96.1** |
-| Windows | MSVC C++ build tools — the "Desktop development with C++" workload in the VS 2022 installer. Rust can't link without them |
-| GPU | Vulkan or DX12 drivers. **Even headless runs need one** — there's no window, but there is still rendering, into an offscreen texture |
+| CMake | >= 3.24 |
+| Build tool | Ninja recommended (`brew install ninja`), any generator works |
+| Compiler | C++20: Apple clang, clang, or MSVC |
+| GPU | Metal, D3D11/12 or Vulkan. **Even headless runs need one** — there's no window on screen, but there is still rendering, into an offscreen texture |
+| Network | **First configure downloads things** — see [Dependencies](#dependencies) |
+
+Developed and verified on macOS 14 (arm64, Metal). The Windows and Linux window-handle
+paths are written but untested.
 
 ## Quick start
 
 ```bash
-cargo run
+cmake -S . -B build -G Ninja
+cmake --build build
+./build/random_city
 ```
 
-A window opens on a terraced 32 x 32 landscape: three height levels joined by 45° ramps, with a
-tile grid drawn over it.
+A window opens on a terraced 32 x 32 landscape: three height levels joined by 45° ramps,
+with a tile grid drawn over it.
 
 | input | effect |
 |---|---|
@@ -32,294 +41,316 @@ tile grid drawn over it.
 | **W** / **S** | tilt the camera up and down |
 | **left click** | raise the tile under the cursor |
 | **right click** | lower the tile under the cursor |
+| **Esc** | quit (closing the window works too) |
 
-Close the window to quit.
+**First build takes about four and a half minutes** on an M3 Pro — 100 s of it is
+configure (cloning bgfx, bx, bimg, SDL3 and glm), 170 s of it is compiling them. Every
+build after that is seconds, because CMake keeps the checkouts in `build/_deps` and
+Ninja only rebuilds what changed.
 
-**First build takes ~2.5 minutes** (551 crates with Bevy's default features). Every build after
-that is seconds, because dependencies are cached.
+### Dependencies
 
-### Why `Cargo.toml` has those `opt-level` lines
+All of them are fetched at configure time, so the repo stays source-only:
 
-```toml
-[profile.dev]
-opt-level = 1              # your code: mild optimization, fast rebuilds
-[profile.dev.package."*"]
-opt-level = 3              # dependencies (bevy, wgpu, winit…): full optimization
+| | |
+|---|---|
+| [bgfx](https://github.com/bkaradzic/bgfx) (+ bx, bimg, shaderc) | via [bgfx.cmake](https://github.com/bkaradzic/bgfx.cmake), pinned to a tag |
+| [SDL3](https://github.com/libsdl-org/SDL) | window, input, clock |
+| [glm](https://github.com/g-truc/glm) | vectors, matrices, quaternions |
+| [stb_image_write](https://github.com/nothings/stb) | PNG output — single header, pinned by commit *and* content hash |
+
+`shaderc` is built too: it is what turns `shaders/*.sc` into the compiled blobs the
+renderer loads.
+
+### Debug vs release
+
+```cmake
+if(NOT CMAKE_BUILD_TYPE ...)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo ...)
+endif()
 ```
 
-A default debug build of Bevy is painfully slow at *runtime* — minutes to load a model, single
-digit framerate. Optimizing only the dependencies fixes that, and since dependencies almost never
-change they're compiled once and cached. You get quick recompiles *and* a playable framerate.
-Developing in `--release` instead is worse: slow rebuilds, no debug asserts.
+`RelWithDebInfo` is the same compromise the Rust side made with `opt-level = 1` for your
+code and `3` for dependencies: fast enough to play, still debuggable. A default debug
+build spends seconds per frame in the dependency code.
 
 ---
 
 ## The terrain
 
-A 32 x 32 grid of cells, each holding a height of `-1`, `0` or `+1`. It renders as **one mesh**: a
-flat-shaded quad per cell — 4,096 vertices, 2,048 triangles, one draw call.
+A 32 x 32 grid of cells, each holding a height of `-1`, `0` or `+1`. It renders as **one
+mesh**: a flat-shaded quad per cell — 4,096 vertices, 2,048 triangles, one draw call.
 
-```rust
-const GRID: usize = 32;   // cells per side
-const CELL: f32 = 1.0;    // world size of one cell
-const LEVEL: f32 = 1.0;   // world height of one height step
+```cpp
+constexpr int   GRID  = 32;   // cells per side
+constexpr float CELL  = 1.0f; // world size of one cell
+constexpr float LEVEL = 1.0f; // world height of one height step
 
-struct Terrain { heights: Vec<i8> }   // heights[y * GRID + x]
+class Terrain { std::vector<int8_t> heights_; };  // heights_[y * GRID + x]
 ```
 
 ### Ramps come from one rule
 
-The mesh is a height field: *corners* get a height, and each cell is a quad between four of them.
-A corner's height is the **lowest of the (up to four) cells touching it**:
+The mesh is a height field: *corners* get a height, and each cell is a quad between four
+of them. A corner's height is the **lowest of the (up to four) cells touching it**:
 
 - the middle of a plateau keeps its level (all four cells agree),
 - a boundary cell slopes down to its lower neighbour — that *is* the ramp,
 - a cell lower than everything around it keeps a flat floor.
 
-Which means no ramp tile types, no per-neighbour case analysis, no vertical walls, and no gaps or
-T-junctions: the surface is continuous by construction. Swap that `min` for an average and the
-ramps spread over two cells and the terraces round off into rolling hills; `min` keeps exactly one
-ramp per level change.
+Which means no ramp tile types, no per-neighbour case analysis, no vertical walls, and
+no gaps or T-junctions: the surface is continuous by construction. Swap that `min` for
+an average and the ramps spread over two cells and the terraces round off into rolling
+hills; `min` keeps exactly one ramp per level change.
 
 ### Things to know before you touch it
 
-- **Heights are levels, not units.** `-1/0/+1` are discrete steps; `LEVEL` is how tall a step
-  looks. `LEVEL = 1.0` with `CELL = 1.0` makes every ramp exactly **45°** — the same slope as the
-  ramp wedge in the old prototype. Gameplay code thinks in levels, rendering thinks in units.
-- **`corner_world` is the mapping to keep honest.** Grid `x` → world `x`, grid `y` → world `z`,
-  `- half` to centre the map on the origin — and it hands back **corners**, not cell centres: a
-  cell sits between corners `(x, y)` and `(x + 1, y + 1)`.
-- **Each quad lists its corners counter-clockwise seen from above**, which is what back-face
-  culling expects. Get it backwards and the cell silently disappears rather than erroring. The
-  rule for any face: `(v1 - v0) x (v2 - v0)` must point towards the viewer.
-- **One normal per cell, not per triangle.** A tilted quad then shades as a single ramp face
-  instead of two triangles with a crease down the diagonal.
-- **Colour lives in the mesh, not the material.** `ground_color` writes a vertex colour per level
-  (dirt → grass → dry sand), which is why the material is plain white. Bevy picks up
-  `ATTRIBUTE_COLOR` automatically when the mesh has it.
+- **Heights are levels, not units.** `-1/0/+1` are discrete steps; `LEVEL` is how tall a
+  step looks. `LEVEL = 1.0` with `CELL = 1.0` makes every ramp exactly **45°**.
+  Gameplay code thinks in levels, rendering thinks in units.
+- **`corner_world` is the mapping to keep honest.** Grid `x` → world `x`, grid `y` →
+  world `z`, `- half` to centre the map on the origin — and it hands back **corners**,
+  not cell centres: a cell sits between corners `(x, y)` and `(x + 1, y + 1)`.
+- **Each quad lists its corners counter-clockwise seen from above.** Get it backwards
+  and the cell silently disappears rather than erroring — bgfx culls under
+  `BGFX_STATE_CULL_CCW` here, which is *measured*, not guessed: culling the other way
+  shows the underside of the map.
+- **One normal per cell, not per triangle.** A tilted quad then shades as a single ramp
+  face instead of two triangles with a crease down the diagonal.
+- **Colour lives in the vertices, not the shader.** `ground_color` writes a colour per
+  level (dirt → grass → dry sand), packed as normalized **ABGR** bytes because that is
+  what bgfx's `a_color0` means. Four floats would also work; the packed byte is what
+  `bgfx::VertexLayout` wants by default.
 
 ### The landscape itself
 
-`Terrain::generate` is the only function that decides what the map looks like: two octaves of
-hashed value noise (`hash01` + `value_noise`, no dependencies) squeezed into three levels. The
-histogram lands around a quarter low, half mid, a quarter high; those two constants (`0.68`,
-`3.2`) and the octave divisors are the style dial. Nothing else in the file cares what generates
-the heights — swap in a real noise crate whenever you want more control.
+`Terrain::generate` is the only function that decides what the map looks like: two
+octaves of hashed value noise (`hash01` + `value_noise`, no dependencies) squeezed into
+three levels. Those two constants (`0.68`, `3.2`) and the octave divisors are the style
+dial. Nothing else cares what generates the heights — swap in a real noise library
+whenever you want more control.
 
-### The grid, and editing the map
+---
 
-`draw_tile_grid` draws the grid in immediate mode with `Gizmos`: the lines are rebuilt from the
-height map every frame, so the grid cannot drift out of sync with the terrain, and each line runs
-corner to corner so it climbs ramps *with* the mesh instead of floating over them. It sits 0.02
-units above the surface — enough to stop the lines and the triangles z-fighting.
+## Rendering
 
-Clicks become cells with a ray. `terraform_on_click` takes the cursor position, asks the camera for
-a ray (`viewport_to_world`), and `ray_to_cell` walks that ray until it drops below the ground, then
-bisects to find where it crossed. Because the ground is a height field, "did the ray hit it" is
-only a height comparison — no triangle intersection. `surface_height` splits each cell along the
-same diagonal the mesh does, so what you click and what you see cannot disagree.
+bgfx is a thin layer over Metal/D3D/Vulkan/GL, not an engine: it has no scene graph, no
+materials, no asset pipeline. Everything the Bevy build got for free is written here.
 
-`rebuild_terrain_mesh` watches `Res<Terrain>` with `is_changed()` and rewrites the mesh in place,
-which is why the terrain mesh keeps its main-world copy (`RenderAssetUsages::default()`) rather
-than being `RENDER_WORLD`-only.
+**Shaders are compiled at build time into the executable.** `shaderc` turns
+`shaders/*.sc` into C headers of raw bytes, one per backend profile (Metal on macOS,
+DXBC/DXIL on Windows, SPIR-V/GLSL/ESSL elsewhere), and `bgfx::createEmbeddedShader`
+picks the one matching the device that came up. No shader files at runtime, no
+asset-root resolution to get wrong.
+
+**Draw order within a frame** is by view id: view 0 is the window, view 1 is the offscreen
+capture target (only when a screenshot is wanted), view 2 is where the screenshot blit
+runs. Within a view, submits run in order: terrain first, then the grid on top.
+
+**Lighting** is one directional light plus flat ambient, as uniforms — the same setup the
+Rust scene spawned as a `DirectionalLight` entity. **There are no shadows**: that light
+had `shadow_maps_enabled: true`, and this does not. A shadow map is a second pass, a
+depth texture and a light-space matrix; it is the obvious next thing to add.
+
+**Colour is sRGB-decoded, lit, then re-encoded** in the fragment shader. The per-cell
+colours are authored in sRGB, and multiplying sRGB numbers by light is what makes ports
+of a Bevy scene look muddy next to the original. There is no tonemapping step, so do not
+expect pixel-identical output against the Bevy build.
+
+**Line width is one pixel**, always. That happens to be what the Rust side asked for.
+
+---
+
+## The grid, and editing the map
+
+`build_grid_lines` emits a line list: one segment per cell edge, corner to corner, each
+endpoint `GRID_LIFT` (0.02) above the corner heights — so the lines climb ramps *with*
+the mesh instead of floating over them, and that lift is the only thing stopping the
+lines and triangles z-fighting. It is rebuilt only when the terrain changes; the Bevy
+version rebuilt it every frame because `Gizmos` is immediate mode.
+
+Clicks become cells with a ray. `screen_ray` turns a pixel back into a world ray (the
+inverse of the view-projection at both depth ends, which is what Bevy's
+`viewport_to_world` did), and `ray_to_cell` walks that ray until it drops below the
+ground, then bisects to find where it crossed. Because the ground is a height field,
+"did the ray hit it" is only a height comparison — no triangle intersection. `surface_height`
+splits each cell along the same diagonal the mesh does, so what you click and what you
+see cannot disagree.
+
+The renderer then rewrites the terrain buffers in place (`bgfx::update` on dynamic
+buffers), in the same frame as the click, so you never see a stale tile.
+
+> Watch out: SDL reports the cursor in window *points*, while the render target is in
+> *pixels*. On a Retina screen those differ by 2x, and skipping the scale puts every
+> click in the wrong cell.
 
 To look at it without a window:
 
 ```bash
-cargo run -- --headless --wait-frames 10 --output terrain.png
+./build/random_city --headless --wait-frames 10 --output terrain.png
 ```
 
 ---
 
 ## Command line
 
-The binary takes these flags (also see `cargo run -- --help`):
-
 | Flag | Default | Meaning |
 |---|---|---|
-| `--headless` | off | Don't create a window. Renders to an offscreen image instead |
+| `--headless` | off | Don't show a window. Renders to an offscreen image instead |
 | `--wait-frames <N>` | `10` | Frames to run before taking the screenshot. In a headless run without `--output`, the app exits after `N` frames |
 | `--output <PATH>` | none | Where to save the screenshot. The run **ends** once the file is written |
-| `--capture-timeout <N>` | `600` | Give up (and fail) if the screenshot hasn't landed within `N` frames of being requested |
-| `--width <N>` | `1280` | Offscreen render width (headless only) |
-| `--height <N>` | `720` | Offscreen render height (headless only) |
+| `--width <N>` | `1280` | Offscreen render width |
+| `--height <N>` | `720` | Offscreen render height |
+
+`--headless` still creates a **hidden** window: bgfx's Metal and GL backends need a real
+drawable, so on this stack "no window at all" is not a thing (the Bevy build had the same
+constraint, it just hid it better).
 
 ### Examples
 
 ```bash
 # Play it (windowed, runs until you close it)
-cargo run
+./build/random_city
 
-# Logic-only smoke test: no window, 60 frames, then exit
-cargo run -- --headless --wait-frames 60
+# Logic-only smoke test: no visible window, 60 frames, then exit
+./build/random_city --headless --wait-frames 60
 
-# Headless screenshot: no window, 10 frames of warm-up, save a PNG, exit
-cargo run -- --headless --wait-frames 10 --output shot.png
+# Headless screenshot: no visible window, 10 frames of warm-up, save a PNG, exit
+./build/random_city --headless --wait-frames 10 --output shot.png
 
 # A bigger offscreen frame
-cargo run -- --headless --width 1920 --height 1080 --output wide.png
+./build/random_city --headless --width 1920 --height 1080 --output wide.png
 
 # Screenshot from a real window (handy for comparing against the offscreen render)
-cargo run -- --wait-frames 20 --output windowed.png
+./build/random_city --wait-frames 20 --output windowed.png
 ```
+
+A windowed run with `--output` draws the scene twice — once to the window, once to the
+offscreen target that gets saved.
 
 ### Exit codes
 
 | Code | When |
 |---|---|
 | `0` | Normal quit (you closed the window), a headless run finished its frame budget, or the screenshot was written |
-| `1` | The capture never landed within `--capture-timeout` frames (bad path, no GPU, capture bug) |
+| `1` | Rendering could not start (no usable GPU backend, shader failed, capture target failed) or the PNG could not be written |
+| `2` | Bad command line (unknown flag, missing value, `--width 0`) |
 
-Non-zero on failure is what makes this usable in CI — a missing screenshot fails the job instead
-of passing quietly.
+Non-zero on failure is what makes this usable in CI — a missing screenshot fails the job
+instead of passing quietly.
 
-### Using it in CI
+### How capture works, and why there is no `--capture-timeout`
 
-```bash
-# bevy resolves `assets/` relative to CARGO_MANIFEST_DIR when run through cargo,
-# so run it this way, or export BEVY_ASSET_ROOT=$(pwd) when calling the exe directly
-cargo build
-cargo run -- --headless --wait-frames 10 --output artifacts/frame.png
-```
-
-Two things to keep in mind on a build server:
-
-- **Assets.** Running the built `.exe` directly resolves `assets/` next to the *executable*
-  (`target/debug/assets`), not the crate root: Bevy checks `BEVY_ASSET_ROOT`, then
-  `CARGO_MANIFEST_DIR`, then falls back to the exe's directory. `cargo run` sets the middle one.
-- **No GPU, no picture.** `--headless` still needs a graphics adapter. On a GPU-less runner you
-  either need a software adapter, or a separate build for pure logic tests with Bevy's render
-  features off (`default-features = false`) — that build can't take screenshots.
-
----
-
-## How the CLI works
-
-Four pieces, all in `src/main.rs`:
-
-1. **`Cli`** is a `clap` struct that is *also* a Bevy `Resource`. Parse argv once in `main()`,
-   then any system can ask for `Res<Cli>`.
-2. **`main()` swaps plugins per run mode** instead of sprinkling `if headless` everywhere:
-   - `--headless` → `WindowPlugin { primary_window: None, exit_condition: DontExit }`,
-     `disable::<WinitPlugin>()`, and `ScheduleRunnerPlugin` in place of winit's runner.
-   - any run with `--output` → `synchronous_pipeline_compilation: true`.
-3. **`setup`** gives the camera somewhere to draw. Windowed, that's the window; headless, it
-   inserts `RenderTarget::Image(handle)` with a `COPY_SRC` texture.
-4. **Two chained systems** drive the capture: `capture_when_ready` counts frames and spawns a
-   `Screenshot` entity, `finish` watches for the resulting file and exits.
-
-### `--wait-frames` is a floor, not a countdown
-
-Asking for a screenshot at frame 10 doesn't mean the file exists at frame 10. The capture is
-asynchronous (the GPU copies the texture back to CPU memory over the next few frames), and it
-lands whenever it lands — in practice, tens of frames later. That's why `finish` polls for the
-file and why `--capture-timeout` exists. Wait for the *result*, never for a frame number.
-
-### Why screenshots come out blank without `synchronous_pipeline_compilation`
-
-Bevy compiles shaders in the background by default, so the first frames render nothing but the
-clear colour. Measured on this machine: frame 81 was still blank, frame 300 was fine. With
-synchronous pipeline compilation, **3 frames** is enough. That's why any run with `--output`
-turns it on. (It has no effect on macOS/iOS/Wasm — there you'd need a bigger `--wait-frames`.)
+The Rust version had to poll for the screenshot file: the capture was asynchronous and
+landed "whenever it landed". Here it is one blocking call. Under the hood bgfx will not
+let a **render target** be read directly, and `bgfx::read` returns the frame number the
+copy completes at rather than waiting, so `write_screenshot` blits the colour target into
+a `BGFX_TEXTURE_READ_BACK` texture and pumps frames until that number is reached. The
+caller cannot tell: when it returns, the file is on disk.
 
 ---
 
 ## Testing
 
 ```bash
-cargo test
+ctest --test-dir build --output-on-failure
 ```
 
-One smoke test — `tests::world_builds_and_every_tile_is_clickable` — covers the world pipeline
-end to end on the CPU:
+One test binary, `world_test`, covers the world pipeline end to end on the CPU — no
+window, no GPU, no shaders, so it runs anywhere CMake does:
 
 - the generator only emits levels the renderer has colours for,
-- the mesh comes out as one quad per cell (4 vertices, 2 triangles each),
-- a ray straight down onto **all 1024** cell centres hits that cell (the click path),
-- a ray that goes past the map misses instead of hitting its rim.
+- the mesh comes out as one quad per cell (4 vertices, 2 triangles each), and every
+  normal points up (catches a flipped cross product, which would otherwise just make the
+  terrain disappear),
+- the grid has two endpoints per cell edge, each exactly `GRID_LIFT` above its corner,
+- a ray straight down onto **all 1024** cell centres hits that cell (the click path), and
+  a ray that goes past the map misses instead of hitting its rim,
+- clicking raises, lowers, and clamps at both levels; a click beside the map changes
+  nothing,
+- project a point to a pixel, unproject it back, and the ray passes through the original
+  point — the piece with the most ways to be subtly wrong,
+- the projection maps the near plane to depth 0 and the far plane to 1 (plain
+  `glm::perspective` is -1..1 and would look almost right),
+- one second of held yaw turns by `ORBIT_SPEED`, and pitch clamps at both ends.
 
-It runs in about 10ms and needs no window, no GPU and no assets, so it works anywhere `cargo test`
-does. Both halves have been checked by planting a bug: transposing the cell mapping and letting the
-generator emit a level with no colour each make it fail.
+Several of these have been checked by planting the bug they are meant to catch: a
+transposed cell mapping, a flipped cross product, a missing grid lift, and a -1..1 depth
+range each make the test fail.
 
-It is deliberately *not* a rendering test. Framing, the grid overlay and lighting only exist on
-screen, so they get checked by looking:
+It is deliberately *not* a rendering test. Framing, the grid overlay and lighting only
+exist on screen, so they get checked by looking at a PNG:
 
 ```bash
-cargo run -- --headless --wait-frames 10 --output terrain.png
+./build/random_city --headless --wait-frames 10 --output terrain.png
 ```
 
-Keep those out of `cargo test`: GitHub's runners have no GPU, so a screenshot test there would fail
-for reasons that have nothing to do with your code. A GPU-less runner can't even reach that code
-path — `--headless` still needs a Vulkan or DX12 adapter.
+Keep those out of `ctest`: GitHub's runners have no GPU, so a screenshot test there would
+fail for reasons that have nothing to do with your code.
 
-`.github/workflows/ci.yml` runs `cargo build --all-targets` and `cargo test` on `windows-latest`
-(the image already has the MSVC toolchain Bevy needs) for every push to `main` and every pull
-request. Bevy's dependency tree is large, so it caches `~/.cargo` and `target/`; the first run is
-slow, later ones are not.
+`.github/workflows/ci.yml` runs configure, build and `ctest` on `macos-14` for every push
+to `main` and every pull request. It is macOS-only because those are the commands that
+have actually been run; the comment in the workflow lists what a Linux or Windows job
+would additionally need.
 
 ---
 
 ## Project layout
 
 ```
-src/main.rs      the whole app: CLI, terrain + mesh, grid overlay, camera orbit, tile editing,
-                 screenshot capture
-Cargo.toml       bevy + clap, dev profile tweaks
-target/          build output (gitignored)
-resources/       legacy art from the earlier raylib prototype — not used yet (see below)
-bin/             empty leftover from the earlier Visual Studio build
+CMakeLists.txt          dependencies, shader compilation, targets
+src/main.cpp            window, bgfx device, frame loop, input, run modes
+src/cli.{h,cpp}         argv parsing (no dependency)
+src/terrain.{h,cpp}     hashes, noise, height map, corner heights, colours
+src/mesh.{h,cpp}        terrain quads and grid lines → vertex/index arrays
+src/edit.{h,cpp}        surface_height, cell_at, ray_to_cell, terraform
+src/camera.{h,cpp}      orbit state, view/projection, screen_ray
+src/render.{h,cpp}      bgfx resources, views, offscreen target, PNG capture
+tests/world_test.cpp    CPU-only checks for everything above except render.cpp
+shaders/*.sc            bgfx shader sources + the varying/attribute declarations
+resources/              legacy art from the earlier raylib prototype, unused
+build/                  build output and dependency checkouts (gitignored)
 ```
+
+`terrain`, `mesh`, `edit` and `camera` know nothing about SDL or bgfx. That is what lets
+the test binary link and run without a GPU, and it is the boundary to keep when adding
+code.
 
 ### About `resources/`
 
-Those `.obj`/`.blend`/`.png` files are from an earlier C++/raylib version of this project.
-
-- Bevy loads assets from `assets/` next to `Cargo.toml`, not `resources/`. Rename or move what
-  you want to keep: `asset_server.load("cube.png")` → `assets/cube.png`.
-- Bevy ships a **glTF** loader, not an OBJ one. Either export `.glb` from Blender, or add the
-  community `bevy_obj` crate (currently `0.19.0`, same as our Bevy).
-- Screenshots are runtime artifacts — if you save them into the repo, add `/*.png` to `.gitignore`.
+Those `.obj`/`.blend`/`.png` files are from an earlier C++/raylib version of this
+project, and nothing here loads them. bgfx has no model or image loader, so bringing them
+back means adding an OBJ parser or authoring glTF — a project of its own.
 
 ---
 
-## Notes on Bevy 0.19
+## Notes on porting this from Bevy
 
-Things that changed recently enough that older tutorials get them wrong:
+The interesting part of this repo is what a 551-crate engine was doing for free:
 
-- **Resources as components.** `AmbientLight` is a *component* now (put it on a camera); the
-  global is the `GlobalAmbientLight` resource. Similar splits exist elsewhere.
-- **No bundles.** `Camera3dBundle` is gone — you spawn tuples of components (`Camera3d::default()`,
-  `Transform::…`), and components require other components.
-- **`shadows_enabled` → `shadow_maps_enabled`** on `PointLight`, `DirectionalLight`, `SpotLight`.
-- **Events are "messages".** `MessageWriter`/`MessageReader`, and writing one returns a
-  `MessageId` (not `()`), which matters when the call is the body of a `match` arm.
-- **BSN.** The new scene syntax (`bsn_list!`, `#Cube`) shows up in the official 0.19 examples.
-  Tuple spawning still works and is easier to read while learning.
-- **Custom meshes** are built with
-  `Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)` and then
-  `.with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, …)` (plus `…_NORMAL`, `…_UV_0`) and
-  `.with_inserted_indices(Indices::U32(…))`. `RENDER_WORLD` keeps vertex data off the CPU copy.
-- `fn main() -> AppExit` — `App::run()` returns the exit status. Return it, or every failure
-  exits `0`.
+| Bevy | here |
+|---|---|
+| ECS, schedules, `.chain()` ordering | a handful of function calls in `main`, in order |
+| `Transform`, `looking_at`, `Ray3d` | glm |
+| `camera.viewport_to_world` | `screen_ray`: inverse view-projection, two depth ends |
+| `StandardMaterial` + light + shadow maps | two uniforms and a 12-line fragment shader (no shadows) |
+| `Gizmos::line` | a line-list buffer and a 6-line shader |
+| `GltfPlugin` / asset server | nothing: shaders are compiled into the binary |
+| screenshots via an observer | `bgfx::read` after a blit (see above) |
+| `clap` | ~140 lines of argv parsing |
 
----
+Things that surprised the port, in case they surprise you too:
 
-## Where this is going
+- **bgfx 1.167 moved the window into `Init::swapChain`.** `Init::resolution` is gone, and
+  `bgfx::reset(flags, &swapChain)` replaces `reset(width, height, flags)`.
+- **A frame buffer texture cannot also be a read-back texture.** The flag combination is
+  rejected outright; the copy has to go through a second texture.
+- **`bgfx::read` does not block.** It returns the frame number the copy completes at.
+- **`varying.def.sc` must declare the vertex attributes**, not just the varyings —
+  otherwise the HLSL/Metal path fails with `'a_position' : unknown variable`.
+- **`embedded_shader.h` wants a blob for every profile the platform could run**, so a
+  shader you only compile for one backend still needs the others switched off with
+  `#define BGFX_PLATFORM_SUPPORTS_WGSL 0` or similar.
 
-A procedurally generated city, built one piece at a time. Terrain, ramps, the grid overlay and
-click-to-terraform are in; what's next, roughly in order:
-
-1. **Zoom and pan** — the orbit has a fixed radius today, so the closest you can get is whatever
-   `W`/`S` allow. A mouse wheel on `radius` is a couple of lines; panning is an offset on the
-   orbit target instead of `Vec3::ZERO`.
-2. **More than three levels** — the mesh does not care (it is a height field); `ground_color` just
-   needs a colour per level and `MIN_LEVEL`/`MAX_LEVEL` need widening. That is what turns this from
-   a diorama into terrain, and the point to replace the hashed value noise with a real noise
-   function.
-3. **Tiles that mean something** — buildings, roads, zones on top of the height map. The grid and
-   the raycast are already the two pieces those need.
-4. Then the city generation itself.
-
-The earlier raylib prototype in `resources/` (blocked-out cubes, ramps, heightmap-driven terrain)
-is the visual reference for where the look should end up.
+The `README` of the Rust version mentioned an end-of-project look it was aiming at; the
+same terrain, palette and camera framing are used here, minus shadows and tonemapping.

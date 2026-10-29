@@ -6,33 +6,33 @@ on:
   pull_request:
   workflow_dispatch:
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
   build-and-test:
-    # Windows, because that is where this project is developed: the runner image
-    # already carries the MSVC toolchain, and Bevy needs a linker on Windows.
-    # (A Linux job would have to install alsa/udev/X11 dev packages first.)
-    #
-    # No GPU on these runners, so this job builds and runs the CPU tests only —
-    # see the README for how the rendering path gets checked.
-    runs-on: windows-latest
-    timeout-minutes: 30
+    # macOS only, because the commands below are the ones that were actually run
+    # locally. Linux would additionally need `ninja-build` and SDL's X11/Wayland dev
+    # packages (libx11-dev, libxext-dev, libxrandr-dev, libxi-dev, libxcursor-dev,
+    # libxfixes-dev, libxss-dev, libwayland-dev, libxkbcommon-dev, libegl1-mesa-dev,
+    # libgl1-mesa-dev, libasound2-dev); Windows the MSVC "Desktop development with
+    # C++" workload. Add those jobs once someone has run them.
+    runs-on: macos-14
+    timeout-minutes: 40
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install build tools
+        run: brew install cmake ninja
 
-      # Bevy's dependency tree is large, so this cache is the difference between
-      # a 10 second and a 10 minute job.
-      - name: Cache cargo registry and target
-        uses: Swatinem/rust-cache@v2
+      # No cache on purpose: that would be ~250 MB of dependency checkouts to save a
+      # few minutes, and a stale cache is a confusing failure. The build takes about
+      # five minutes from cold.
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 
       - name: Build
-        run: cargo build --all-targets
+        run: cmake --build build
 
+      # CPU-only checks: the runner has no GPU, so nothing here renders. See the
+      # README for how the rendering path gets checked.
       - name: Test
-        run: cargo test
+        run: ctest --test-dir build --output-on-failure
