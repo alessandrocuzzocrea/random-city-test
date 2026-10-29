@@ -21,6 +21,13 @@ include(FetchContent)
 # turns shaders/*.sc into the .bin blobs the renderer loads.
 set(BGFX_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BGFX_BUILD_TOOLS    ON  CACHE BOOL "" FORCE)
+# BGFX_BUILD_TOOLS builds every bgfx authoring tool. Two of them are needed: shaderc
+# (turns shaders/*.sc into the embedded blobs below) and bin2c (arms those blobs into
+# C arrays). The rest — texturec/texturev, geometryc/geometryv — are never invoked
+# here, and between them account for l-smash and four tool binaries: ~70 of the 1200
+# objects in a cold build that nothing links.
+set(BGFX_BUILD_TOOLS_GEOMETRY OFF CACHE BOOL "" FORCE)
+set(BGFX_BUILD_TOOLS_TEXTURE  OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(bgfx_cmake
     GIT_REPOSITORY https://github.com/bkaradzic/bgfx.cmake
     GIT_TAG        v1.167.9603-604
