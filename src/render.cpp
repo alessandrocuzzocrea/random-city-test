@@ -202,7 +202,8 @@ void Renderer::set_terrain(const MeshData& mesh) {
         terrainVertices_ = bgfx::createDynamicVertexBuffer(
             bgfx::copy(mesh.vertices.data(), vertexBytes), terrainLayout_, BGFX_BUFFER_ALLOW_RESIZE);
         terrainIndices_ = bgfx::createDynamicIndexBuffer(
-            bgfx::copy(mesh.indices.data(), indexBytes), BGFX_BUFFER_ALLOW_RESIZE);
+            bgfx::copy(mesh.indices.data(), indexBytes),
+            BGFX_BUFFER_ALLOW_RESIZE | BGFX_BUFFER_INDEX32);
     } else {
         bgfx::update(terrainVertices_, 0, bgfx::copy(mesh.vertices.data(), vertexBytes));
         bgfx::update(terrainIndices_, 0, bgfx::copy(mesh.indices.data(), indexBytes));
@@ -234,12 +235,15 @@ void Renderer::draw_scene(bgfx::ViewId view, const glm::mat4& viewMatrix,
 
     if (bgfx::isValid(terrainVertices_) && terrainIndexCount_ > 0) {
         bgfx::setVertexBuffer(0, terrainVertices_);
-        bgfx::setIndexBuffer(terrainIndices_);
-        // Each cell lists its corners counter-clockwise seen from above. bgfx names
-        // the culling flag after the winding it throws away, so the tops survive
-        // under CULL_CCW — measured, not guessed: CULL_CW showed the underside.
+        bgfx::setIndexBuffer(terrainIndices_, 0, terrainIndexCount_);
+        // Each cell lists its corners counter-clockwise seen from above, and the
+        // walls are wound the same way, so the whole mesh shares one convention.
+        // Measured, not guessed: under CULL_CCW every top quad vanishes and only the
+        // walls survive, because bgfx names the flag after the winding it keeps on a
+        // Y-down front face. CULL_CW draws tops and walls; CULL_NONE is identical to
+        // it from above, so nothing is being hidden behind a wound-backwards face.
         bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z |
-                       BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_CULL_CCW);
+                       BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_CULL_CW);
         bgfx::submit(view, terrainProgram_);
     }
 
