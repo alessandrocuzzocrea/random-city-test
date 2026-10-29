@@ -50,7 +50,6 @@ Terrain Terrain::generate() {
 
 float corner_height(const Terrain& terrain, int cx, int cy) {
     int lowest = 0;
-    int highest = 0;
     bool found = false;
     for (int dy = -1; dy <= 0; ++dy) {
         for (int dx = -1; dx <= 0; ++dx) {
@@ -60,19 +59,13 @@ float corner_height(const Terrain& terrain, int cx, int cy) {
                 continue;
             }
             const int height = terrain.at(x, y);
-            // Both extremes, so the corner can sit between them instead of always
-            // hugging the low one.
-            if (!found) {
+            if (!found || height < lowest) {
                 lowest = height;
-                highest = height;
                 found = true;
-            } else {
-                lowest = std::min(lowest, height);
-                highest = std::max(highest, height);
             }
         }
     }
-    return static_cast<float>(lowest + highest) * (0.5f * LEVEL);
+    return static_cast<float>(lowest) * LEVEL;
 }
 
 std::vector<float> corner_heights(const Terrain& terrain) {
