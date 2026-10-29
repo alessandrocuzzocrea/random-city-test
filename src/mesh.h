@@ -33,6 +33,23 @@ struct MeshData {
 /// one. 1024 cells become 4096 vertices and 2048 triangles.
 MeshData build_terrain_mesh(const Terrain& terrain);
 
+/// A grid line vertex: position and colour. The grid is drawn as a line list, so it
+/// has its own, smaller layout than the terrain.
+struct GridVertex {
+    float x, y, z;
+    uint32_t abgr;
+};
+
+/// How far the grid sits above the surface, or the lines and the triangles z-fight.
+constexpr float GRID_LIFT = 0.02f;
+
+/// The tile grid over the ground, as a line list: two vertices per line, corner to
+/// corner, so each line climbs ramps with the mesh instead of floating over them.
+///
+/// The Bevy version rebuilt this every frame because `Gizmos` is immediate mode.
+/// Nothing changes unless the terrain does, so this is built on demand instead.
+std::vector<GridVertex> build_grid_lines(const Terrain& terrain);
+
 /// Packs 0..1 colour components into the ABGR word bgfx's `a_color0` expects.
 uint32_t pack_abgr(float r, float g, float b, float a = 1.0f);
 

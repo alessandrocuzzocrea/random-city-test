@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include <bgfx/bgfx.h>
 #include <glm/mat4x4.hpp>
@@ -30,6 +31,9 @@ public:
     /// is rebuilt in place on every click, and its size never changes.
     void set_terrain(const MeshData& mesh);
 
+    /// Creates (first call) or rewrites (later calls) the tile grid line list.
+    void set_grid(const std::vector<GridVertex>& lines);
+
     /// Clears the view, sets up the camera and submits the terrain.
     void draw(const glm::mat4& view, const glm::mat4& projection);
 
@@ -50,6 +54,11 @@ private:
     bgfx::DynamicVertexBufferHandle vertexBuffer_ = BGFX_INVALID_HANDLE;
     bgfx::DynamicIndexBufferHandle indexBuffer_ = BGFX_INVALID_HANDLE;
     uint32_t indexCount_ = 0;
+
+    bgfx::ProgramHandle gridProgram_ = BGFX_INVALID_HANDLE;
+    bgfx::VertexLayout gridLayout_;
+    bgfx::DynamicVertexBufferHandle gridBuffer_ = BGFX_INVALID_HANDLE;
+    uint32_t gridVertexCount_ = 0;
 
     bgfx::FrameBufferHandle frameBuffer_ = BGFX_INVALID_HANDLE;
     bgfx::TextureHandle colorTexture_ = BGFX_INVALID_HANDLE;

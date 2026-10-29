@@ -43,12 +43,29 @@ constexpr bgfx::ViewId CAPTURE_VIEW = 1;
 const bgfx::EmbeddedShader SHADERS[] = {
     BGFX_EMBEDDED_SHADER(vs_terrain),
     BGFX_EMBEDDED_SHADER(fs_terrain),
+    BGFX_EMBEDDED_SHADER(vs_grid),
+    BGFX_EMBEDDED_SHADER(fs_grid),
     BGFX_EMBEDDED_SHADER_END(),
 };
 
 bgfx::ShaderHandle load_shader(const char* name) {
     return bgfx::createEmbeddedShader(SHADERS, bgfx::getRendererType(), name);
 }
+
+/// Compiles a vertex/fragment pair into a program, or reports why it could not.
+bgfx::ProgramHandle make_program(const char* vertexName, const char* fragmentName) {
+    const bgfx::ShaderHandle vertexShader = load_shader(vertexName);
+    const bgfx::ShaderHandle fragmentShader = load_shader(fragmentName);
+    if (!bgfx::isValid(vertexShader) || !bgfx::isValid(fragmentShader)) {
+        std::fprintf(stderr, "shader load failed for %s/%s on renderer %s\n", vertexName,
+                     fragmentName, bgfx::getRendererName(bgfx::getRendererType()));
+        bgfx::destroy(vertexShader);
+        bgfx::destroy(fragmentShader);
+        return BGFX_INVALID_HANDLE;
+    }
+    return bgfx::createProgram(vertexShader, fragmentShader, true /* destroy shaders */);
+}
+
 
 } // namespace
 
@@ -61,7 +78,8 @@ bool Renderer::init(uint32_t width, uint32_t height, bool offscreen) {
     height_ = height;
     offscreen_ = offscreen;
 
-    // Must match `city::Vertex` field for field, and `$input` in the vertex shader.
+    // Both layouts must match their C++ structs field for field, and the `$input`
+    // lists in the shaders.
     layout_.begin()
         .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
         .add(bgfx::Attrib::Normal, 3, bgfx::AttribType::Float)
@@ -69,18 +87,19 @@ bool Renderer::init(uint32_t width, uint32_t height, bool offscreen) {
         .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true) // true = normalized
         .end();
 
-    const bgfx::ShaderHandle vertexShader = load_shader("vs_terrain");
-    const bgfx::ShaderHandle fragmentShader = load_shader("fs_terrain");
-    if (!bgfx::isValid(vertexShader) || !bgfx::isValid(fragmentShader)) {
-        std::fprintf(stderr, "shader load failed for renderer %s\n",
-                     bgfx::getRendererName(bgfx::getRendererType()));
-        bgfx::destroy(vertexShader);
-        bgfx::destroy(fragmentShader);
-        return false;
-    }
-    program_ = bgfx::createProgram(vertexShader, fragmentShader, true /* destroy shaders */);
+    gridLayout_.begin()
+        .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
+        .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
+        .end();
+
+    program_ = make_program("vs_terrain", "fs_terrain");
     if (!bgfx::isValid(program_)) {
         std::fprintf(stderr, "createProgram failed\n");
+        return false;
+    }
+    gridProgram_ = make_program("vs_grid", "fs_grid");
+    if (!bgfx::isValid(gridProgram_)) {
+        std::fprintf(stderr, "createProgram failed for the grid overlay\n");
         return false;
     }
 
@@ -126,6 +145,14 @@ bool Renderer::init(uint32_t width, uint32_t height, bool offscreen) {
 
 void Renderer::shutdown() {
     destroy_offscreen();
+    if (bgfx::isValid(gridBuffer_)) {
+        bgfx::destroy(gridBuffer_);
+        gridBuffer_ = BGFX_INVALID_HANDLE;
+    }
+    if (bgfx::isValid(gridProgram_)) {
+        bgfx::destroy(gridProgram_);
+        gridProgram_ = BGFX_INVALID_HANDLE;
+    }
     if (bgfx::isValid(indexBuffer_)) {
         bgfx::destroy(indexBuffer_);
         indexBuffer_ = BGFX_INVALID_HANDLE;
@@ -177,6 +204,17 @@ void Renderer::set_terrain(const MeshData& mesh) {
     indexCount_ = static_cast<uint32_t>(mesh.indices.size());
 }
 
+void Renderer::set_grid(const std::vector<GridVertex>& lines) {
+    const auto bytes = static_cast<uint32_t>(lines.size() * sizeof(GridVertex));
+    if (!bgfx::isValid(gridBuffer_)) {
+        gridBuffer_ = bgfx::createDynamicVertexBuffer(bgfx::copy(lines.data(), bytes), gridLayout_,
+                                                     BGFX_BUFFER_ALLOW_RESIZE);
+    } else {
+        bgfx::update(gridBuffer_, 0, bgfx::copy(lines.data(), bytes));
+    }
+    gridVertexCount_ = static_cast<uint32_t>(lines.size());
+}
+
 void Renderer::draw(const glm::mat4& view, const glm::mat4& projection) {
     bgfx::setViewRect(SCENE_VIEW, 0, 0, static_cast<uint16_t>(width_),
                       static_cast<uint16_t>(height_));
@@ -199,6 +237,16 @@ void Renderer::draw(const glm::mat4& view, const glm::mat4& projection) {
     bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_WRITE_Z |
                    BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_CULL_CCW);
     bgfx::submit(SCENE_VIEW, program_);
+
+    // The grid goes in after the terrain, in the same view: depth-tested so hills
+    // hide it, blended so it reads as ink rather than paint, and not depth-writing
+    // so the lines do not block each other.
+    if (bgfx::isValid(gridBuffer_) && gridVertexCount_ > 0) {
+        bgfx::setVertexBuffer(0, gridBuffer_);
+        bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_LESS | BGFX_STATE_BLEND_ALPHA |
+                       BGFX_STATE_PT_LINES);
+        bgfx::submit(SCENE_VIEW, gridProgram_);
+    }
 }
 
 bool Renderer::write_screenshot(const char* path) {

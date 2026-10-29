@@ -65,6 +65,26 @@ int main() {
     }
     check(normals_face_up, "every terrain normal points up");
 
+    // The grid is one line per cell edge, and every endpoint sits exactly GRID_LIFT
+    // above its corner — that lift is the only thing keeping the lines off the
+    // triangles, and the corner mapping is the only thing keeping them on the ramps.
+    const std::vector<city::GridVertex> grid = city::build_grid_lines(terrain);
+    check(grid.size() == 2u * 2u * city::GRID * (city::GRID + 1), "two endpoints per cell edge");
+
+    const std::vector<float> gridCorners = city::corner_heights(terrain);
+    bool grid_is_glued = true;
+    for (const city::GridVertex& vertex : grid) {
+        const float centre = static_cast<float>(city::GRID) / 2.0f;
+        const int gx = static_cast<int>(std::lround(vertex.x / city::CELL + centre));
+        const int gz = static_cast<int>(std::lround(vertex.z / city::CELL + centre));
+        const float expected = gridCorners[static_cast<size_t>(gz) * (city::GRID + 1) + gx] +
+                               city::GRID_LIFT;
+        if (std::fabs(vertex.y - expected) > 1e-5f) {
+            grid_is_glued = false;
+        }
+    }
+    check(grid_is_glued, "every grid vertex sits GRID_LIFT above its corner");
+
     // A ray straight down onto a cell centre hits that cell — the same path a click
     // takes, so this covers the cell <-> world mapping and the raycast.
     const float half = static_cast<float>(city::GRID) / 2.0f;
