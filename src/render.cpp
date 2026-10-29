@@ -10,6 +10,7 @@
 #define BGFX_PLATFORM_SUPPORTS_WGSL 0
 
 #include <bgfx/embedded_shader.h>
+#include <glm/geometric.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 // stb_image_write is a header with an optional implementation half; this is the one
@@ -92,6 +93,12 @@ bool Renderer::init(uint32_t width, uint32_t height, bool offscreen) {
         .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
         .end();
 
+    // The Rust scene spawned its sun at (30, 45, 20) looking at the origin, so light
+    // arrives from here. The ambient term stands in for `GlobalAmbientLight`; its
+    // 200.0 has no meaning outside Bevy's physical units, so this is eyeballed.
+    lightDirectionUniform_ = bgfx::createUniform("u_lightDir", bgfx::UniformType::Vec4);
+    ambientUniform_ = bgfx::createUniform("u_ambient", bgfx::UniformType::Vec4);
+
     program_ = make_program("vs_terrain", "fs_terrain");
     if (!bgfx::isValid(program_)) {
         std::fprintf(stderr, "createProgram failed\n");
@@ -161,6 +168,14 @@ void Renderer::shutdown() {
         bgfx::destroy(vertexBuffer_);
         vertexBuffer_ = BGFX_INVALID_HANDLE;
     }
+    if (bgfx::isValid(ambientUniform_)) {
+        bgfx::destroy(ambientUniform_);
+        ambientUniform_ = BGFX_INVALID_HANDLE;
+    }
+    if (bgfx::isValid(lightDirectionUniform_)) {
+        bgfx::destroy(lightDirectionUniform_);
+        lightDirectionUniform_ = BGFX_INVALID_HANDLE;
+    }
     if (bgfx::isValid(program_)) {
         bgfx::destroy(program_);
         program_ = BGFX_INVALID_HANDLE;
@@ -228,6 +243,13 @@ void Renderer::draw(const glm::mat4& view, const glm::mat4& projection) {
         bgfx::touch(SCENE_VIEW);
         return;
     }
+
+    const glm::vec3 lightDirection = glm::normalize(glm::vec3(30.0f, 45.0f, 20.0f));
+    const float lightDirectionUniform[4] = {lightDirection.x, lightDirection.y, lightDirection.z,
+                                            0.0f};
+    const float ambientUniform[4] = {0.28f, 0.28f, 0.28f, 1.0f};
+    bgfx::setUniform(lightDirectionUniform_, lightDirectionUniform);
+    bgfx::setUniform(ambientUniform_, ambientUniform);
 
     bgfx::setVertexBuffer(0, vertexBuffer_);
     bgfx::setIndexBuffer(indexBuffer_);

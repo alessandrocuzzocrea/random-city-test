@@ -24,6 +24,10 @@ public:
     /// `width`/`height` are the drawable size. `offscreen` renders into a texture
     /// instead of the window, which is what lets a run produce a PNG without
     /// showing anything.
+    ///
+    /// The Bevy build got its light from a `DirectionalLight` entity; this is the
+    /// same light expressed as two uniforms. Direction is the normalized position
+    /// it was spawned at, pointing back at the map centre — i.e. towards the light.
     bool init(uint32_t width, uint32_t height, bool offscreen);
     void shutdown();
 
@@ -54,6 +58,9 @@ private:
     bgfx::DynamicVertexBufferHandle vertexBuffer_ = BGFX_INVALID_HANDLE;
     bgfx::DynamicIndexBufferHandle indexBuffer_ = BGFX_INVALID_HANDLE;
     uint32_t indexCount_ = 0;
+
+    bgfx::UniformHandle lightDirectionUniform_ = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle ambientUniform_ = BGFX_INVALID_HANDLE;
 
     bgfx::ProgramHandle gridProgram_ = BGFX_INVALID_HANDLE;
     bgfx::VertexLayout gridLayout_;
