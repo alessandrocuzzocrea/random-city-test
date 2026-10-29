@@ -98,8 +98,8 @@ at its own level**, and every step between two cells is a **vertical wall quad**
   rounded, so the geometry always agrees with the height map,
 - the **taller** of the two cells builds the wall and the shorter one does not, so each
   step is built exactly once and no two walls land on the same plane,
-- the wall's winding is chosen so it faces the shorter ground, which is what `CULL_CCW`
-  wants; get it backwards and the wall is silently culled and reads as a hole.
+- the wall's winding is chosen so it faces the shorter ground; get it backwards and
+  the wall is silently culled and reads as a hole.
 
 This is the scheme that makes cliffs. The earlier version shared corner heights between
 neighbouring cells and took the lowest of the up-to-four cells touching each corner,
@@ -126,11 +126,20 @@ one slab thick. That is a separate job.
   not cell centres: a cell sits between corners `(x, y)` and `(x + 1, y + 1)`.
 - **Each quad walks its corners as one cycle.** For a top that is the far row left to
   right, then the near row right to left; list them in a "Z" and the quad becomes a
-  bowtie — one triangle up, one down — so half of every cell silently disappears. bgfx
-  culls under `BGFX_STATE_CULL_CCW`, which is *measured*, not guessed: culling the other
-  way shows the underside of the map.
+  bowtie — one triangle up, one down — so half of every cell silently disappears.
+- **The cull flag is `BGFX_STATE_CULL_CW`, and it is measured.** Walked as above the
+  tops are counter-clockwise seen from above, and `CULL_CCW` throws away *every* top
+  face, leaving only the walls. `CULL_CW` and `CULL_NONE` render the same picture from
+  any camera the orbit allows, so nothing is hidden behind a wound-backwards face.
 - **One normal per quad, not per triangle.** Both triangles then shade as the same plane
   instead of creasing down the diagonal.
+- **The index buffer is 32-bit and says so.** `mesh.indices` is `uint32_t`, so the buffer
+  is created with `BGFX_BUFFER_INDEX32` and the draw passes the count explicitly. Leave
+  the flag off and bgfx reads the same bytes as 16-bit pairs, draws twice as many
+  indices as exist and stitches triangles between unrelated cells — which looks like a
+  warped, spiky terrain rather than an error. It is worth knowing that this hid for a
+  long time: the garbage was half culled, and the surviving half was convincing enough
+  to be mistaken for real terrain.
 - **Colour lives in the vertices, not the shader.** `ground_color` writes a colour per
   level (dirt → grass → dry sand), packed as normalized **ABGR** bytes because that is
   what bgfx's `a_color0` means. Four floats would also work; the packed byte is what

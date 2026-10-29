@@ -19,7 +19,7 @@ uint8_t byte(float c) {
 /// `shared` is which corner of the cell the shared edge starts at, counting from
 /// `corner_world(x, y)` as 0: 0 = (x, y), 1 = (x + 1, y), 2 = (x + 1, y + 1),
 /// 3 = (x, y + 1). Walking that edge in the `edge` direction and rising along +Y
-/// gives a quad whose winding faces the neighbour, which is what `CULL_CCW` wants.
+/// gives a quad whose winding faces the neighbour, matching the tops.
 struct Side {
     int dx;
     int dy;
@@ -142,7 +142,7 @@ MeshData build_terrain_mesh(const Terrain& terrain) {
             // The four corners of the cell, walked as one cycle: the far row left to
             // right, then the near row right to left. Get this order wrong and the
             // quad turns into a bowtie — one triangle pointing up, the other down —
-            // so half of every cell silently disappears under `CULL_CCW`.
+            // so half of every cell silently disappears.
             const XZ c00 = corner_world(x, y);
             const XZ c11 = corner_world(x + 1, y + 1);
             const XZ c10 = corner_world(x + 1, y);
