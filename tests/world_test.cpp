@@ -1,9 +1,13 @@
 // CPU-only checks for the world pipeline: generation, mesh shape, the click ray and
 // the camera maths. No window, no GPU, no shaders, so this runs anywhere CMake does.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <set>
+#include <tuple>
 
+#include <glm/geometric.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 #include "camera.h"
@@ -46,85 +50,178 @@ int main() {
     }
     check(levels_in_range, "generator only emits levels the renderer has colours for");
 
-    // A corner is shared by up to four cells, so the rule that picks its height must
-    // not care whether a feature sticks up or sinks down. Inverting the terrain has
-    // to invert the surface exactly. The first version took the lowest touching cell,
-    // which kept every pit at full depth and flattened every isolated peak, so the
-    // two shapes came out different.
-    city::Terrain inverted;
-    for (int y = 0; y < city::GRID; ++y) {
-        for (int x = 0; x < city::GRID; ++x) {
-            inverted.set(x, y, static_cast<int8_t>(-terrain.at(x, y)));
-        }
-    }
-    const std::vector<float> heights = city::corner_heights(terrain);
-    const std::vector<float> invertedHeights = city::corner_heights(inverted);
-    bool mirrors = true;
-    for (size_t i = 0; i < heights.size(); ++i) {
-        if (std::fabs(heights[i] + invertedHeights[i]) > 1e-6f) {
-            mirrors = false;
-        }
-    }
-    check(mirrors, "inverting the terrain mirrors every corner height");
+    // Every cell is a flat slab at its own level, and every step is a vertical wall
+    // built by the taller of the two cells. Nothing is shared and nothing is
+    // interpolated, so the geometry has to agree with the height map exactly — that
+    // is the whole point of giving up the shared-corner ramps.
+    const city::MeshData mesh = city::build_terrain_mesh(terrain);
 
-    // Every cell has to end up on the side of the ground its level says it is on: a
-    // MAX_LEVEL cell drawn flush with its neighbours is a cell the player raises and
-    // cannot see.
-    bool levels_are_visible = true;
+    size_t steps = 0;
     for (int y = 0; y < city::GRID; ++y) {
         for (int x = 0; x < city::GRID; ++x) {
-            const size_t row = static_cast<size_t>(city::GRID + 1);
-            const float mean = 0.25f * (heights[static_cast<size_t>(y) * row + x] +
-                                        heights[static_cast<size_t>(y) * row + x + 1] +
-                                        heights[static_cast<size_t>(y + 1) * row + x] +
-                                        heights[static_cast<size_t>(y + 1) * row + x + 1]);
             const int level = terrain.at(x, y);
-            if ((level > 0 && !(mean > 0.0f)) || (level < 0 && !(mean < 0.0f))) {
-                std::printf("  level %d at (%d, %d) renders at mean height %.2f\n", level, x, y,
-                            mean);
-                levels_are_visible = false;
+            if (x + 1 < city::GRID && terrain.at(x + 1, y) < level) {
+                ++steps;
+            }
+            if (y + 1 < city::GRID && terrain.at(x, y + 1) < level) {
+                ++steps;
+            }
+            if (x > 0 && terrain.at(x - 1, y) < level) {
+                ++steps;
+            }
+            if (y > 0 && terrain.at(x, y - 1) < level) {
+                ++steps;
             }
         }
     }
-    check(levels_are_visible, "a cell always renders on the side of the ground its level says");
+    const size_t cells = static_cast<size_t>(city::GRID) * city::GRID;
+    check(mesh.vertices.size() == (cells + steps) * 4,
+          "one top quad per cell, one wall quad per step, four vertices each");
+    check(mesh.indices.size() == (cells + steps) * 6, "six indices per quad");
 
-    // The mesh is one flat-shaded quad per cell: 4 vertices, 2 triangles.
-    const city::MeshData mesh = city::build_terrain_mesh(terrain);
-    check(mesh.vertices.size() == static_cast<size_t>(city::GRID) * city::GRID * 4,
-          "4 vertices per cell");
-    check(mesh.indices.size() == static_cast<size_t>(city::GRID) * city::GRID * 6,
-          "6 indices per cell");
-
-    // A height field has no overhangs, so every face points at least a little up.
-    // Catches a flipped cross product, which would cull the terrain and light it
-    // from below instead of erroring.
-    bool normals_face_up = true;
-    for (const city::Vertex& vertex : mesh.vertices) {
-        if (!(vertex.ny > 0.0f)) {
-            normals_face_up = false;
+    // Winding has to match the declared normal on every triangle, tops and walls
+    // alike. A wall built the wrong way round is silently culled, so it reads as a
+    // hole in the terrace instead of failing.
+    bool winding_matches = true;
+    for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const city::Vertex& a = mesh.vertices[mesh.indices[i]];
+        const city::Vertex& b = mesh.vertices[mesh.indices[i + 1]];
+        const city::Vertex& c = mesh.vertices[mesh.indices[i + 2]];
+        const glm::vec3 first(b.x - a.x, b.y - a.y, b.z - a.z);
+        const glm::vec3 second(c.x - a.x, c.y - a.y, c.z - a.z);
+        const glm::vec3 declared(a.nx, a.ny, a.nz);
+        if (glm::dot(glm::cross(first, second), declared) <= 0.0f) {
+            winding_matches = false;
         }
     }
-    check(normals_face_up, "every terrain normal points up");
+    check(winding_matches, "every triangle winds the way its normal points");
 
-    // The grid is one line per cell edge, and every endpoint sits exactly GRID_LIFT
-    // above its corner — that lift is the only thing keeping the lines off the
-    // triangles, and the corner mapping is the only thing keeping them on the ramps.
+    // Tops face up, walls face sideways, and a wall spans exactly from the short
+    // cell's top up to its own: that is what makes it the taller cell's wall. Measured
+    // from the quad centroid, because a wall *corner* sits on a corner of the grid,
+    // where stepping off the face lands you in the cell next door along the edge.
+    bool faces_are_unit_length = true;
+    bool walls_face_shorter_ground = true;
+    for (const city::Vertex& vertex : mesh.vertices) {
+        if (std::fabs(glm::length(glm::vec3(vertex.nx, vertex.ny, vertex.nz)) - 1.0f) > 1e-4f) {
+            faces_are_unit_length = false;
+        }
+    }
+    check(faces_are_unit_length, "every face has a unit normal");
+
+    for (size_t quad = 0; quad + 3 < mesh.vertices.size(); quad += 4) {
+        const city::Vertex& first = mesh.vertices[quad];
+        if (first.ny > 0.0f) {
+            continue; // a top face
+        }
+        float centreX = 0.0f;
+        float centreZ = 0.0f;
+        float lowest = mesh.vertices[quad].y;
+        float highest = mesh.vertices[quad].y;
+        for (size_t v = quad; v < quad + 4; ++v) {
+            centreX += mesh.vertices[v].x;
+            centreZ += mesh.vertices[v].z;
+            lowest = std::min(lowest, mesh.vertices[v].y);
+            highest = std::max(highest, mesh.vertices[v].y);
+        }
+        centreX *= 0.25f;
+        centreZ *= 0.25f;
+
+        const float offset = 0.5f * city::CELL;
+        const std::optional<city::Cell> behind =
+            city::cell_at(centreX - first.nx * offset, centreZ - first.nz * offset);
+        const std::optional<city::Cell> beyond =
+            city::cell_at(centreX + first.nx * offset, centreZ + first.nz * offset);
+        if (!behind.has_value() || !beyond.has_value()) {
+            walls_face_shorter_ground = false;
+            continue;
+        }
+        const float ownTop = city::cell_top(terrain, behind->x, behind->y);
+        const float otherTop = city::cell_top(terrain, beyond->x, beyond->y);
+        if (!(otherTop < ownTop) || std::fabs(highest - ownTop) > 1e-4f ||
+            std::fabs(lowest - otherTop) > 1e-4f) {
+            walls_face_shorter_ground = false;
+        }
+    }
+    check(walls_face_shorter_ground, "every wall faces the shorter ground it steps down to");
+
+    // And every cell's four top corners exist at exactly its own level: no half
+    // levels, no interpolation, nothing rounded.
+    std::set<std::tuple<int, int, int>> positions;
+    for (const city::Vertex& vertex : mesh.vertices) {
+        positions.emplace(static_cast<int>(std::lround(vertex.x * 1000.0f)),
+                          static_cast<int>(std::lround(vertex.y * 1000.0f)),
+                          static_cast<int>(std::lround(vertex.z * 1000.0f)));
+    }
+    bool tops_at_their_level = true;
+    for (int y = 0; y < city::GRID; ++y) {
+        for (int x = 0; x < city::GRID; ++x) {
+            const float top = city::cell_top(terrain, x, y);
+            const int cornerX[4] = {x, x + 1, x + 1, x};
+            const int cornerZ[4] = {y, y, y + 1, y + 1};
+            for (int i = 0; i < 4; ++i) {
+                const city::XZ world = city::corner_world(cornerX[i], cornerZ[i]);
+                if (positions.count({static_cast<int>(std::lround(world.x * 1000.0f)),
+                                     static_cast<int>(std::lround(top * 1000.0f)),
+                                     static_cast<int>(std::lround(world.z * 1000.0f))}) == 0) {
+                    std::printf("  cell (%d, %d) has no top corner at level %.2f\n", x, y, top);
+                    tops_at_their_level = false;
+                }
+            }
+        }
+    }
+    check(tops_at_their_level, "every cell's top quad sits at exactly its own level");
+
+    // The grid is one segment per cell edge, plus a second segment on the same edge
+    // wherever the two cells disagree about height: a rim on the tall side and a
+    // floor line on the short one.
+    size_t edges = 0;
+    size_t stepEdges = 0;
+    for (int cy = 0; cy <= city::GRID; ++cy) {
+        for (int cx = 0; cx < city::GRID; ++cx) {
+            ++edges;
+            if (cy > 0 && cy < city::GRID && terrain.at(cx, cy - 1) != terrain.at(cx, cy)) {
+                ++stepEdges;
+            }
+        }
+    }
+    for (int cx = 0; cx <= city::GRID; ++cx) {
+        for (int cy = 0; cy < city::GRID; ++cy) {
+            ++edges;
+            if (cx > 0 && cx < city::GRID && terrain.at(cx - 1, cy) != terrain.at(cx, cy)) {
+                ++stepEdges;
+            }
+        }
+    }
     const std::vector<city::GridVertex> grid = city::build_grid_lines(terrain);
-    check(grid.size() == 2u * 2u * city::GRID * (city::GRID + 1), "two endpoints per cell edge");
+    check(grid.size() == 2u * (edges + stepEdges), "one segment per edge, two per step");
 
-    const std::vector<float> gridCorners = city::corner_heights(terrain);
+    // Every endpoint sits GRID_LIFT above a cell that touches that corner, so a line
+    // is drawn on a top rather than floating in the gap over a wall.
     bool grid_is_glued = true;
     for (const city::GridVertex& vertex : grid) {
         const float centre = static_cast<float>(city::GRID) / 2.0f;
         const int gx = static_cast<int>(std::lround(vertex.x / city::CELL + centre));
         const int gz = static_cast<int>(std::lround(vertex.z / city::CELL + centre));
-        const float expected = gridCorners[static_cast<size_t>(gz) * (city::GRID + 1) + gx] +
-                               city::GRID_LIFT;
-        if (std::fabs(vertex.y - expected) > 1e-5f) {
+        bool found = false;
+        for (int dy = -1; dy <= 0; ++dy) {
+            for (int dx = -1; dx <= 0; ++dx) {
+                const int x = gx + dx;
+                const int y = gz + dy;
+                if (x < 0 || x >= city::GRID || y < 0 || y >= city::GRID) {
+                    continue;
+                }
+                if (std::fabs(vertex.y - (city::cell_top(terrain, x, y) + city::GRID_LIFT)) <
+                    1e-5f) {
+                    found = true;
+                }
+            }
+        }
+        if (!found) {
             grid_is_glued = false;
         }
     }
-    check(grid_is_glued, "every grid vertex sits GRID_LIFT above its corner");
+    check(grid_is_glued, "every grid vertex sits GRID_LIFT above a cell it touches");
 
     // A ray straight down onto a cell centre hits that cell — the same path a click
     // takes, so this covers the cell <-> world mapping and the raycast.
@@ -184,14 +281,13 @@ int main() {
     const glm::vec2 screen(1280.0f, 720.0f);
     const glm::mat4 viewProjection =
         city::orbit_projection(screen.x / screen.y) * city::orbit_view(orbit);
-    const std::vector<float> corners = city::corner_heights(terrain);
 
     bool every_projection_round_trips = true;
     for (int y = 0; y < city::GRID; ++y) {
         for (int x = 0; x < city::GRID; ++x) {
             const float wx = (static_cast<float>(x) + 0.5f - half) * city::CELL;
             const float wz = (static_cast<float>(y) + 0.5f - half) * city::CELL;
-            const glm::vec3 point(wx, city::surface_height(corners, wx, wz), wz);
+            const glm::vec3 point(wx, city::surface_height(terrain, wx, wz), wz);
 
             const glm::vec4 clip = viewProjection * glm::vec4(point, 1.0f);
             const glm::vec3 ndc = glm::vec3(clip) / clip.w;
