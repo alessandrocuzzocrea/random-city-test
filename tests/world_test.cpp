@@ -5,6 +5,9 @@
 #include <cmath>
 #include <cstdio>
 
+#include <glm/gtc/type_ptr.hpp>
+
+#include "camera.h"
 #include "edit.h"
 #include "mesh.h"
 #include "terrain.h"
@@ -82,6 +85,58 @@ int main() {
     // A ray that goes past the map misses, rather than hitting its rim.
     check(!city::ray_to_cell(down_at(100.0f, 100.0f), terrain).has_value(),
           "a ray beside the map misses");
+
+    // Screen picking: project each cell centre to a pixel, unproject it back to a
+    // ray, and the ray has to pass through the point it came from. This is the
+    // piece with the most ways to go subtly wrong (y flip, depth range, handedness),
+    // and a mistake there is invisible until clicks land in the wrong cell.
+    const city::CameraOrbit orbit;
+    const glm::vec2 screen(1280.0f, 720.0f);
+    const glm::mat4 viewProjection =
+        city::orbit_projection(screen.x / screen.y) * city::orbit_view(orbit);
+    const std::vector<float> corners = city::corner_heights(terrain);
+
+    bool every_projection_round_trips = true;
+    for (int y = 0; y < city::GRID; ++y) {
+        for (int x = 0; x < city::GRID; ++x) {
+            const float wx = (static_cast<float>(x) + 0.5f - half) * city::CELL;
+            const float wz = (static_cast<float>(y) + 0.5f - half) * city::CELL;
+            const glm::vec3 point(wx, city::surface_height(corners, wx, wz), wz);
+
+            const glm::vec4 clip = viewProjection * glm::vec4(point, 1.0f);
+            const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+            const glm::vec2 pixel((ndc.x * 0.5f + 0.5f) * screen.x,
+                                  (1.0f - (ndc.y * 0.5f + 0.5f)) * screen.y);
+
+            const city::Ray ray = city::screen_ray(orbit, pixel, screen);
+            const glm::vec3 fromOrigin = point - ray.origin;
+            const glm::vec3 closest = ray.origin + ray.dir * glm::dot(fromOrigin, ray.dir);
+            if (glm::length(point - closest) > 0.01f || glm::dot(fromOrigin, ray.dir) <= 0.0f) {
+                std::printf("  screen ray for cell (%d, %d) missed the point it came from\n", x,
+                            y);
+                every_projection_round_trips = false;
+            }
+        }
+    }
+    check(every_projection_round_trips, "projecting a point to a pixel and back gives the same ray");
+
+    // bgfx clips depth to 0..1, so the projection has to be the 0..1 flavour
+    // (`_ZO`). Plain `glm::perspective` is -1..1 and would look almost right while
+    // quietly clipping anything between 0 and the near plane differently.
+    // In view space the camera looks down -Z, so the near plane sits at -NEAR_PLANE.
+    const glm::mat4 projection = city::orbit_projection(screen.x / screen.y);
+    auto depth_at = [&](float viewZ) {
+        const glm::vec4 clip = projection * glm::vec4(0.0f, 0.0f, viewZ, 1.0f);
+        return clip.z / clip.w;
+    };
+    check(std::fabs(depth_at(-city::NEAR_PLANE)) < 1e-4f, "the near plane maps to depth 0");
+    check(std::fabs(depth_at(-city::FAR_PLANE) - 1.0f) < 1e-4f,
+          "the far plane maps to depth 1");
+
+    // And a click in the middle of the screen lands somewhere on the map.
+    const city::Ray centre =
+        city::screen_ray(orbit, glm::vec2(screen.x * 0.5f, screen.y * 0.5f), screen);
+    check(city::ray_to_cell(centre, terrain).has_value(), "the centre of the screen hits the map");
 
     if (failures != 0) {
         std::printf("%d check(s) failed\n", failures);

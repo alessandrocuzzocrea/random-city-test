@@ -4,24 +4,24 @@
 // Logic-only smoke test:  ./random_city --headless --wait-frames 60
 // Headless screenshot:    ./random_city --headless --wait-frames 10 --output shot.png
 //
-// Step 1: window, bgfx device, and a frame loop that clears the screen.
+// Layout: cli.h parses argv, camera.h does the orbit maths, the world pipeline
+// (terrain/mesh/edit) is renderer-free, and render.h owns everything GPU-side.
 
 #include <SDL3/SDL.h>
 #include <bgfx/bgfx.h>
 
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 
+#include "camera.h"
 #include "cli.h"
+#include "mesh.h"
+#include "render.h"
+#include "terrain.h"
 
 namespace {
-
-/// Background colour, packed 0xrrggbbaa — the order bgfx's clear call expects.
-constexpr uint32_t CLEAR_COLOR = 0x232426ff;
-
-/// bgfx draws in "views". One scene view is all this app needs: terrain first,
-/// then the grid overlay, submitted into the same view in order.
-constexpr bgfx::ViewId SCENE_VIEW = 0;
 
 /// Everything bgfx needs to draw somewhere, plus the SDL window it came from.
 ///
@@ -85,8 +85,41 @@ bool open_window(int width, int height, bool hidden, Surface& out) {
     return true;
 }
 
+/// bgfx reports problems through a callback instead of return codes, so without this
+/// a failed handle just comes back invalid and says nothing. stderr, because these
+/// are the messages worth reading when something is wrong.
+struct LogCallback : bgfx::CallbackI {
+    void fatal(const char* filePath, uint16_t line, bgfx::Fatal::Enum code,
+               const char* message) override {
+        std::fprintf(stderr, "bgfx fatal: %s:%u (code %d) %s\n", filePath, line,
+                     static_cast<int>(code), message);
+        std::abort();
+    }
+    void traceVargs(const char* filePath, uint16_t line, const char* format,
+                    va_list argumentList) override {
+        std::fprintf(stderr, "bgfx %s:%u: ", filePath, line);
+        std::vfprintf(stderr, format, argumentList);
+        std::fputc('\n', stderr);
+    }
+    void profilerBegin(const char*, uint32_t, const char*, uint16_t) override {}
+    void profilerBeginLiteral(const char*, uint32_t, const char*, uint16_t) override {}
+    void profilerEnd() override {}
+    uint32_t cacheReadSize(uint64_t) override { return 0; }
+    bool cacheRead(uint64_t, void*, uint32_t) override { return false; }
+    void cacheWrite(uint64_t, const void*, uint32_t) override {}
+    void screenShot(const char*, uint32_t, uint32_t, uint32_t, bgfx::TextureFormat::Enum,
+                    const void*, uint32_t, bool) override {}
+    void captureBegin(uint32_t, uint32_t, uint32_t, bgfx::TextureFormat::Enum, bool) override {}
+    void captureEnd() override {}
+    void captureFrame(const void*, uint32_t) override {}
+};
+
 bool init_bgfx(const Surface& surface) {
-    if (!bgfx::init(surface.init)) {
+    static LogCallback callback;
+    bgfx::Init init = surface.init;
+    init.callback = &callback;
+
+    if (!bgfx::init(init)) {
         std::fprintf(stderr, "bgfx::init failed (no usable graphics backend)\n");
         return false;
     }
@@ -116,6 +149,23 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // A screenshot needs a target that can be copied back to the CPU, so a run with
+    // `--output` renders offscreen even when a window is on screen.
+    const bool offscreen = cli.output.has_value();
+    uint32_t drawWidth = offscreen ? static_cast<uint32_t>(cli.width) : surface.init.swapChain.width;
+    uint32_t drawHeight = offscreen ? static_cast<uint32_t>(cli.height) : surface.init.swapChain.height;
+
+    city::Renderer renderer;
+    if (!renderer.init(drawWidth, drawHeight, offscreen)) {
+        bgfx::shutdown();
+        return 1;
+    }
+
+    city::Terrain terrain = city::Terrain::generate();
+    renderer.set_terrain(city::build_terrain_mesh(terrain));
+
+    const city::CameraOrbit orbit;
+
     bool running = true;
     int frames = 0;
     const uint64_t start = SDL_GetTicksNS();
@@ -132,26 +182,27 @@ int main(int argc, char** argv) {
                     running = false;
                 }
                 break;
-            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: {
-                int width = 0;
-                int height = 0;
-                SDL_GetWindowSizeInPixels(surface.window, &width, &height);
-                surface.init.swapChain.width = static_cast<uint32_t>(width);
-                surface.init.swapChain.height = static_cast<uint32_t>(height);
-                // `reset` resizes the back-buffer; moving the window is SDL's job.
-                bgfx::reset(surface.init.reset, &surface.init.swapChain);
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                if (surface.window != nullptr && !offscreen) {
+                    int width = 0;
+                    int height = 0;
+                    SDL_GetWindowSizeInPixels(surface.window, &width, &height);
+                    surface.init.swapChain.width = static_cast<uint32_t>(width);
+                    surface.init.swapChain.height = static_cast<uint32_t>(height);
+                    // `reset` resizes the back-buffer; moving the window is SDL's job.
+                    bgfx::reset(surface.init.reset, &surface.init.swapChain);
+                    drawWidth = surface.init.swapChain.width;
+                    drawHeight = surface.init.swapChain.height;
+                }
                 break;
-            }
             default:
                 break;
             }
         }
 
-        const bgfx::SwapChain& swapChain = surface.init.swapChain;
-        bgfx::setViewRect(SCENE_VIEW, 0, 0, static_cast<uint16_t>(swapChain.width),
-                          static_cast<uint16_t>(swapChain.height));
-        bgfx::setViewClear(SCENE_VIEW, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, CLEAR_COLOR, 1.0f, 0);
-        bgfx::touch(SCENE_VIEW);
+        renderer.draw(city::orbit_view(orbit),
+                      city::orbit_projection(static_cast<float>(drawWidth) /
+                                             static_cast<float>(drawHeight)));
         bgfx::frame();
 
         ++frames;
@@ -163,8 +214,20 @@ int main(int argc, char** argv) {
     const double seconds = static_cast<double>(SDL_GetTicksNS() - start) / 1e9;
     std::printf("%d frames in %.3fs (%.1f fps)\n", frames, seconds, frames / seconds);
 
+    int exitCode = 0;
+    if (cli.output.has_value()) {
+        // The readback is blocking, so by the time this returns the file is on disk —
+        // no observer, no polling, no capture timeout.
+        if (!renderer.write_screenshot(cli.output->c_str())) {
+            exitCode = 1;
+        } else {
+            std::printf("capture written to %s\n", cli.output->c_str());
+        }
+    }
+
+    renderer.shutdown();
     bgfx::shutdown();
     SDL_DestroyWindow(surface.window);
     SDL_Quit();
-    return 0;
+    return exitCode;
 }
