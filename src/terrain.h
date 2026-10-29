@@ -48,19 +48,24 @@ private:
 /// The `(GRID + 1) x (GRID + 1)` corner heights, layout `corners[cy * (GRID + 1) + cx]`.
 std::vector<float> corner_heights(const Terrain& terrain);
 
-/// Height of a grid corner: the midpoint between the *lowest* and the *highest* of
-/// the (up to four) cells touching it.
+/// Height of a grid corner: the *lowest* of the (up to four) cells touching it.
 ///
 /// This one rule is what turns steps into ramps — no ramp tile types, no
-/// per-neighbour case analysis.
+/// per-neighbour case analysis, no vertical walls, no gaps and no T-junctions.
 ///
-/// Midpoint, not lowest: a corner is shared by up to four cells, so one number has
-/// to represent all of them, and picking a side breaks the symmetry. Taking the
-/// lowest kept every pit at full depth but flattened every isolated peak to ground
-/// level, so a cell raised on its own could be painted as high ground while being
-/// drawn flush with its neighbours. The midpoint treats rising and sinking the same
-/// way and gives half a level to each, which is why a level change now ramps over
-/// two cells instead of one.
+/// The lowest, knowing it is not neutral: a corner is shared by up to four cells, so
+/// one number has to stand for all of them, and whichever side it takes the surface
+/// lands half a level away from the stored heights. Taking the lowest puts the ramp on
+/// the high side, so a level change renders as a single crisp one-cell 45 degree face
+/// with flat ground above and below — that is what makes the map read as terraces. The
+/// symmetric alternative (the midpoint of the touching cells) spreads every ramp over
+/// two cells; it was tried, and the map stops reading as terraces at all and looks like
+/// undifferentiated rolling hills.
+///
+/// The cost, accepted deliberately: a lone cell one level above its four neighbours has
+/// all four of its corners clamped down to them, so it renders flush with the ground
+/// instead of as a bump, and raising a single cell in the editor is invisible. A test
+/// bounds how many cells that affects; no level change is ever steeper than 45 degrees.
 float corner_height(const Terrain& terrain, int cx, int cy);
 
 struct XZ {
