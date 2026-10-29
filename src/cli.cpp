@@ -18,7 +18,6 @@ constexpr const char* kUsage =
     "                              before a headless run exits) [default: 10]\n"
     "      --output <PATH>         Where to write the screenshot. The run ends once\n"
     "                              the file is saved.\n"
-    "      --capture-timeout <N>   Accepted for compatibility, unused [default: 600]\n"
     "      --width <N>             Offscreen render width while headless [default: 1280]\n"
     "      --height <N>            Offscreen render height while headless [default: 720]\n"
     "  -h, --help                  Print help\n";
@@ -93,7 +92,6 @@ ParseResult parse_options(int argc, char** argv) {
         };
         const IntFlag intFlags[] = {
             {"--wait-frames", &options.waitFrames},
-            {"--capture-timeout", &options.captureTimeout},
             {"--width", &options.width},
             {"--height", &options.height},
         };
