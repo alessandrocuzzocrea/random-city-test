@@ -46,6 +46,48 @@ int main() {
     }
     check(levels_in_range, "generator only emits levels the renderer has colours for");
 
+    // A corner is shared by up to four cells, so the rule that picks its height must
+    // not care whether a feature sticks up or sinks down. Inverting the terrain has
+    // to invert the surface exactly. The first version took the lowest touching cell,
+    // which kept every pit at full depth and flattened every isolated peak, so the
+    // two shapes came out different.
+    city::Terrain inverted;
+    for (int y = 0; y < city::GRID; ++y) {
+        for (int x = 0; x < city::GRID; ++x) {
+            inverted.set(x, y, static_cast<int8_t>(-terrain.at(x, y)));
+        }
+    }
+    const std::vector<float> heights = city::corner_heights(terrain);
+    const std::vector<float> invertedHeights = city::corner_heights(inverted);
+    bool mirrors = true;
+    for (size_t i = 0; i < heights.size(); ++i) {
+        if (std::fabs(heights[i] + invertedHeights[i]) > 1e-6f) {
+            mirrors = false;
+        }
+    }
+    check(mirrors, "inverting the terrain mirrors every corner height");
+
+    // Every cell has to end up on the side of the ground its level says it is on: a
+    // MAX_LEVEL cell drawn flush with its neighbours is a cell the player raises and
+    // cannot see.
+    bool levels_are_visible = true;
+    for (int y = 0; y < city::GRID; ++y) {
+        for (int x = 0; x < city::GRID; ++x) {
+            const size_t row = static_cast<size_t>(city::GRID + 1);
+            const float mean = 0.25f * (heights[static_cast<size_t>(y) * row + x] +
+                                        heights[static_cast<size_t>(y) * row + x + 1] +
+                                        heights[static_cast<size_t>(y + 1) * row + x] +
+                                        heights[static_cast<size_t>(y + 1) * row + x + 1]);
+            const int level = terrain.at(x, y);
+            if ((level > 0 && !(mean > 0.0f)) || (level < 0 && !(mean < 0.0f))) {
+                std::printf("  level %d at (%d, %d) renders at mean height %.2f\n", level, x, y,
+                            mean);
+                levels_are_visible = false;
+            }
+        }
+    }
+    check(levels_are_visible, "a cell always renders on the side of the ground its level says");
+
     // The mesh is one flat-shaded quad per cell: 4 vertices, 2 triangles.
     const city::MeshData mesh = city::build_terrain_mesh(terrain);
     check(mesh.vertices.size() == static_cast<size_t>(city::GRID) * city::GRID * 4,
