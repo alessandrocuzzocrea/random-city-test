@@ -18,6 +18,7 @@ target_include_directories(random_city PRIVATE
 )
 
 target_link_libraries(random_city PRIVATE
-    sol2
     ${LUA_LIBRARIES}
 )
+
+target_link_libraries(random_city PRIVATE sol2::sol2)
