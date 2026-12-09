@@ -25,6 +25,14 @@ struct Vertex {
 
 static_assert(sizeof(Vertex) == 32);
 
+struct TransformUniform {
+    float time;
+    float aspect;
+    float padding[2];
+};
+
+static_assert(sizeof(TransformUniform) == 16);
+
 struct GPUModel {
     SDL_GPUBuffer* vertex_buffer = nullptr;
     SDL_GPUBuffer* index_buffer = nullptr;
@@ -525,7 +533,17 @@ int main() {
 
             float time = (SDL_GetTicks() - start_time) / 1000.0f;
 
-            SDL_PushGPUVertexUniformData(cmd, 0, &time, sizeof(time));
+            int pixel_width = 0;
+            int pixel_height = 0;
+            SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height);
+
+            TransformUniform transform{};
+            transform.time = time;
+            transform.aspect = pixel_height > 0
+                ? static_cast<float>(pixel_width) / static_cast<float>(pixel_height)
+                : 1.0f;
+
+            SDL_PushGPUVertexUniformData(cmd, 0, &transform, sizeof(transform));
             
             // SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0); // 3 vertices, 1 instance
 

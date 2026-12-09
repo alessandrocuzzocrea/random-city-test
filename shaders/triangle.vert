@@ -6,6 +6,7 @@ layout(location = 2) in vec2 inUV;
 
 layout(set = 1, binding = 0) uniform Transform {
     float time;
+    float aspect;
 } transform;
 
 void main() {
@@ -22,4 +23,8 @@ void main() {
         inPosition * 0.5,
         1.0
     );
+
+    // Keep the scene square when the window is not square:
+    // NDC x spans width, so shrink it by width/height.
+    gl_Position.x /= transform.aspect;
 }
