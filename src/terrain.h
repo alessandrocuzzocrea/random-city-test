@@ -61,6 +61,21 @@ std::vector<float> corner_heights(const Terrain& terrain);
 /// drawn flush with its neighbours. The midpoint treats rising and sinking the same
 /// way and gives half a level to each, which is why a level change now ramps over
 /// two cells instead of one.
+/// per-neighbour case analysis, no vertical walls, no gaps and no T-junctions.
+///
+/// The lowest, knowing it is not neutral: a corner is shared by up to four cells, so
+/// one number has to stand for all of them, and whichever side it takes the surface
+/// lands half a level away from the stored heights. Taking the lowest puts the ramp on
+/// the high side, so a level change renders as a single crisp one-cell 45 degree face
+/// with flat ground above and below — that is what makes the map read as terraces. The
+/// symmetric alternative (the midpoint of the touching cells) spreads every ramp over
+/// two cells; it was tried, and the map stops reading as terraces at all and looks like
+/// undifferentiated rolling hills.
+///
+/// The cost, accepted deliberately: a lone cell one level above its four neighbours has
+/// all four of its corners clamped down to them, so it renders flush with the ground
+/// instead of as a bump, and raising a single cell in the editor is invisible. A test
+/// bounds how many cells that affects; no level change is ever steeper than 45 degrees.
 float corner_height(const Terrain& terrain, int cx, int cy);
 
 struct XZ {

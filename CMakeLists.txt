@@ -21,6 +21,13 @@ include(FetchContent)
 # turns shaders/*.sc into the .bin blobs the renderer loads.
 set(BGFX_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BGFX_BUILD_TOOLS    ON  CACHE BOOL "" FORCE)
+# BGFX_BUILD_TOOLS builds every bgfx authoring tool. Two of them are needed: shaderc
+# (turns shaders/*.sc into the embedded blobs below) and bin2c (arms those blobs into
+# C arrays). The rest — texturec/texturev, geometryc/geometryv — are never invoked
+# here, and between them account for l-smash and four tool binaries: ~70 of the 1200
+# objects in a cold build that nothing links.
+set(BGFX_BUILD_TOOLS_GEOMETRY OFF CACHE BOOL "" FORCE)
+set(BGFX_BUILD_TOOLS_TEXTURE  OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(bgfx_cmake
     GIT_REPOSITORY https://github.com/bkaradzic/bgfx.cmake
     GIT_TAG        v1.167.9603-604
@@ -91,12 +98,25 @@ endif()
 set(SHADER_BIN_DIR ${CMAKE_BINARY_DIR}/shaders)
 set(SHADER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/shaders)
 
+# Same profiles bgfx.cmake would pick on its own, written down because two places need
+# the list: the compile calls below, and the switch block at the end of this section.
+# `metal` is only produced for an Apple target (shaderc keys the shader language off
+# the `--platform` flag, and that flag follows the host), and `dxbc`/`dxil` only where
+# fxc/dxc exist.
+set(SHADER_PROFILES spirv 430 300_es)
+if(APPLE)
+    list(APPEND SHADER_PROFILES metal)
+elseif(WIN32)
+    list(APPEND SHADER_PROFILES s_5_0 s_6_0)
+endif()
+
 bgfx_compile_shaders(
     TYPE VERTEX
     SHADERS ${SHADER_DIR}/vs_terrain.sc ${SHADER_DIR}/vs_grid.sc
     VARYING_DEF ${SHADER_DIR}/varying.def.sc
     OUTPUT_DIR ${SHADER_BIN_DIR}
     OUT_FILES_VAR VERTEX_SHADERS
+    PROFILES ${SHADER_PROFILES}
     AS_HEADERS)
 
 bgfx_compile_shaders(
@@ -105,16 +125,43 @@ bgfx_compile_shaders(
     VARYING_DEF ${SHADER_DIR}/varying.def.sc
     OUTPUT_DIR ${SHADER_BIN_DIR}
     OUT_FILES_VAR FRAGMENT_SHADERS
+    PROFILES ${SHADER_PROFILES}
     AS_HEADERS)
 
 # One header that includes whichever blobs this platform produced, so the C++ side
-# needs no #ifdefs of its own.
+# needs no #ifdefs of its own. It also has to say which profiles are *missing*:
+# `bgfx/embedded_shader.h` expands to one blob reference per profile the platform
+# could run, and its platform table counts DXBC for Linux — a profile that needs fxc
+# and so never gets generated here. Saying `0` for everything not built above is what
+# keeps that reference from turning into an undeclared symbol.
+set(SHADER_SWITCHES "")
+foreach(profile ${SHADER_PROFILES})
+    if(profile STREQUAL "300_es")
+        list(APPEND BUILT_PROFILES ESSL)
+    elseif(profile STREQUAL "430")
+        list(APPEND BUILT_PROFILES GLSL)
+    elseif(profile STREQUAL "s_5_0")
+        list(APPEND BUILT_PROFILES DXBC)
+    elseif(profile STREQUAL "s_6_0")
+        list(APPEND BUILT_PROFILES DXIL)
+    else()
+        string(TOUPPER "${profile}" built_profile)
+        list(APPEND BUILT_PROFILES ${built_profile})
+    endif()
+endforeach()
+foreach(switch DXBC DXIL PSSL NVN ESSL GLSL METAL SPIRV WGSL)
+    list(FIND BUILT_PROFILES ${switch} built_index)
+    if(built_index EQUAL -1)
+        string(APPEND SHADER_SWITCHES "#define BGFX_PLATFORM_SUPPORTS_${switch} 0\n")
+    endif()
+endforeach()
+
 set(SHADER_INCLUDES "")
 foreach(shader ${VERTEX_SHADERS} ${FRAGMENT_SHADERS})
     file(RELATIVE_PATH shader_relative ${SHADER_BIN_DIR} ${shader})
     string(APPEND SHADER_INCLUDES "#include \"${shader_relative}\"\n")
 endforeach()
-file(WRITE ${SHADER_BIN_DIR}/shaders_embedded.h "${SHADER_INCLUDES}")
+file(WRITE ${SHADER_BIN_DIR}/shaders_embedded.h "${SHADER_SWITCHES}${SHADER_INCLUDES}")
 
 add_library(city_shaders INTERFACE)
 target_include_directories(city_shaders INTERFACE ${SHADER_BIN_DIR})

@@ -16,6 +16,21 @@ jobs:
     # C++" workload. Add those jobs once someone has run them.
     runs-on: macos-14
     timeout-minutes: 40
+    # Linux, because a `ubuntu-latest` runner is 4 cores and starts immediately, and
+    # because it is the platform that never gets exercised by hand: the dev machine is
+    # macOS. cmake and ninja ship with the image; everything installed here is what
+    # bgfx's GL backend and SDL3's window/audio backends look for at configure time.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      # Fixed location so the actions/cache path below never has to guess where ccache
+      # decided to put things.
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPRESS: "true"
+      # A trivially large compiler cache is as bad as no cache: downloads cost more
+      # than the rebuild it saves.
+      CCACHE_MAXSIZE: 2G
 
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +43,44 @@ jobs:
       # five minutes from cold.
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config ccache \
+            libgl1-mesa-dev libegl1-mesa-dev libgles2-mesa-dev \
+            libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev \
+            libxfixes-dev libxss-dev libxtst-dev libwayland-dev libxkbcommon-dev libdecor-0-dev \
+            libasound2-dev libpulse-dev libudev-dev libdbus-1-dev
+
+      # Keyed on the workflow itself: the cache only has to be correct for the
+      # compiler flags this file passes, not for the whole tree.
+      - name: Cache compiler output
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ runner.os }}-${{ hashFiles('.github/workflows/ci.yml', 'CMakeLists.txt') }}
+          restore-keys: ccache-${{ runner.os }}-
+
+      # The pinned checkouts under _deps are ~200 MB and cost ~90 s of git. Keyed on
+      # CMakeLists.txt alone — the pins live there — so editing src/ or shaders/ still
+      # hits this cache, while changing a pin can never leave a stale checkout behind.
+      - name: Cache dependency checkouts
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/_deps/*-src
+            build/_deps/*-subbuild
+            build/_stb
+          key: deps-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+          restore-keys: deps-${{ runner.os }}-
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build
         run: cmake --build build
@@ -36,3 +89,6 @@ jobs:
       # README for how the rendering path gets checked.
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+      - name: Compiler cache stats
+        run: ccache --show-stats

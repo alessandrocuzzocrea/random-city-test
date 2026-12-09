@@ -87,6 +87,65 @@ int main() {
         }
     }
     check(levels_are_visible, "a cell always renders on the side of the ground its level says");
+    // The corner rule is what makes the terrain read as terraces rather than as rolling
+    // hills, so these two numbers are the look. Every ramp has to be one cell wide and
+    // rise at most one level: a corner sitting between two cells is what a symmetric
+    // rule would give, and it spreads each step over two cells and softens everything.
+    const std::vector<float> heights = city::corner_heights(terrain);
+    const size_t row = static_cast<size_t>(city::GRID + 1);
+
+    bool ramps_are_one_cell = true;
+    size_t flat = 0;
+    size_t off_their_level = 0;
+    for (int y = 0; y < city::GRID; ++y) {
+        for (int x = 0; x < city::GRID; ++x) {
+            const float c[4] = {heights[static_cast<size_t>(y) * row + x],
+                                heights[static_cast<size_t>(y) * row + x + 1],
+                                heights[static_cast<size_t>(y + 1) * row + x],
+                                heights[static_cast<size_t>(y + 1) * row + x + 1]};
+            float lowest = c[0];
+            float highest = c[0];
+            for (const float value : c) {
+                lowest = std::min(lowest, value);
+                highest = std::max(highest, value);
+            }
+            if (highest - lowest > city::LEVEL + 1e-4f) {
+                std::printf("  cell (%d, %d) spans %.2f levels\n", x, y, highest - lowest);
+                ramps_are_one_cell = false;
+            }
+            if (highest - lowest < 1e-4f) {
+                ++flat;
+            }
+            // The accepted cost of the rule: a lone cell above its four neighbours is
+            // clamped down to them, so its own level never appears on its surface. Every
+            // other cell is either flat at its level or a ramp with its level on it.
+            const float own = static_cast<float>(terrain.at(x, y)) * city::LEVEL;
+            bool level_shows = false;
+            for (const float value : c) {
+                if (std::fabs(value - own) < 1e-4f) {
+                    level_shows = true;
+                }
+            }
+            if (!level_shows) {
+                ++off_their_level;
+            }
+        }
+    }
+    check(ramps_are_one_cell, "every ramp is one cell wide and one level tall");
+
+    // Terraces are the whole look, so most of the map has to actually be flat. At 60%
+    // a switch to the symmetric midpoint rule (which lands near 45%) fails here.
+    const double flatShare = static_cast<double>(flat) / (city::GRID * city::GRID);
+    check(flatShare > 0.6, "most of the map is flat, so the terraces read as terraces");
+
+    // And the known cost stays bounded: a handful of lone peaks render flush with the
+    // ground. If this creeps up, the corner rule has started eating real terrain.
+    const double offShare = static_cast<double>(off_their_level) / (city::GRID * city::GRID);
+    if (offShare > 0.02) {
+        std::printf("  %zu cells (%.1f%%) render at a height that is not their level\n",
+                    off_their_level, offShare * 100.0);
+    }
+    check(offShare <= 0.02, "only a bounded handful of cells are clamped off their level");
 
     // The mesh is one flat-shaded quad per cell: 4 vertices, 2 triangles.
     const city::MeshData mesh = city::build_terrain_mesh(terrain);

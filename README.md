@@ -109,12 +109,35 @@ painted as high ground. The midpoint gives each side half a level, which is why 
 change now ramps over two cells instead of one: `45%` of cells come out flat instead of
 `72%` — softer, but honest. Full-height cliffs are not reachable with shared corners at
 all; that needs a flat top per cell plus wall quads at the boundaries.
+of them. A corner's height is the **lowest of the (up to four) cells touching it**:
+
+- the middle of a plateau keeps its level (all four cells agree),
+- a cell next to higher ground slopes up to it — that *is* the ramp,
+- a cell lower than everything around it keeps a flat floor.
+
+Which means no ramp tile types, no per-neighbour case analysis, no vertical walls, and
+no gaps or T-junctions: the surface is continuous by construction. One number has to
+represent up to four cells, so whichever side it takes the surface lands half a level
+away from the stored heights — and that side *is* the look. The lowest puts the ramp on
+the high side, so a level change renders as one crisp 45 degree face with flat ground on
+both sides. The symmetric midpoint rule spreads every ramp over two cells; it was tried,
+and the map stops reading as terraces and turns into undifferentiated rolling hills.
+That is why `min` is here even though it is not neutral.
+
+Two consequences, both deliberate. Flat cells are `72%` of the map rather than `45%` —
+that ratio is what makes it read as terraces, and a test pins it. And a lone cell one
+level above its four neighbours has all four corners clamped down to them, so it renders
+flush with the ground and raising a single cell in the editor is invisible; a test bounds
+how many cells that can affect. Full-height cliffs are not reachable with shared corners
+at all; that needs a flat top per cell plus wall quads at the boundaries.
 
 ### Things to know before you touch it
 
 - **Heights are levels, not units.** `-1/0/+1` are discrete steps; `LEVEL` is how tall a
   step looks. `LEVEL = 1.0` with `CELL = 1.0` makes a full-level ramp **45°**; a corner
   that sits half a level above its neighbour's ramps at **26.6°**.
+  step looks. `LEVEL = 1.0` with `CELL = 1.0` makes every ramp **45°**, because a corner
+  always lands exactly on a level.
   Gameplay code thinks in levels, rendering thinks in units.
 - **`corner_world` is the mapping to keep honest.** Grid `x` → world `x`, grid `y` →
   world `z`, `- half` to centre the map on the origin — and it hands back **corners**,
@@ -278,6 +301,10 @@ window, no GPU, no shaders, so it runs anywhere CMake does:
 - inverting the terrain mirrors every corner height (the rule that picks a corner must
   not favour rising over sinking ground), and every cell renders on the side of the
   ground its level claims — a raised cell you cannot see is a bug,
+- every ramp is one cell wide and one level tall, and more than 60% of the map is flat —
+  the two numbers that make it read as terraces rather than rolling hills (a switch back
+  to the symmetric midpoint rule fails here), and only a bounded handful of cells are
+  clamped off their own level by the `min` rule,
 - the mesh comes out as one quad per cell (4 vertices, 2 triangles each), and every
   normal points up (catches a flipped cross product, which would otherwise just make the
   terrain disappear),
@@ -310,6 +337,20 @@ fail for reasons that have nothing to do with your code.
 to `main` and every pull request. It is macOS-only because those are the commands that
 have actually been run; the comment in the workflow lists what a Linux or Windows job
 would additionally need.
+`.github/workflows/ci.yml` runs configure, build and `ctest` on `ubuntu-latest` for every
+push to `main` and every pull request. Linux rather than macOS on purpose: this machine
+is a Mac, so a Mac job would only re-check what is checked all day, while X11 headers,
+GLX and SDL's Linux backends are never touched by hand. It is also the faster runner —
+four cores, no queue.
+
+Two caches keep the cold build from being paid on every push. The pinned checkouts under
+`build/_deps` are keyed on `CMakeLists.txt`, which is where the pins live, so touching
+`src/` or `shaders/` still hits them and changing a pin can never restore a stale tree.
+ccache is keyed on the workflow file, since its correctness depends on the compiler flags
+passed there, and it skips most of the ~1100 dependency objects on a warm run.
+
+Windows is still untested. `src/main.cpp` has the `_WIN32` branch for the native window
+handle, but no one has run the MSVC build.
 
 ---
 
