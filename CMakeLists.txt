@@ -6,6 +6,18 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+find_package(Lua REQUIRED)
+find_package(sol2 CONFIG REQUIRED)
+
 add_executable(random_city
     src/main.cpp
+)
+
+target_include_directories(random_city PRIVATE
+    ${LUA_INCLUDE_DIR}
+)
+
+target_link_libraries(random_city PRIVATE
+    sol2
+    ${LUA_LIBRARIES}
 )
