@@ -22,4 +22,4 @@ target_link_libraries(random_city PRIVATE
     ${LUA_LIBRARIES}
 )
 
-target_link_libraries(random_city PRIVATE  SDL3::SDL3 sol2::sol2)
+target_link_libraries(random_city PRIVATE SDL3::SDL3 sol2::sol2)
