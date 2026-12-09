@@ -1,5 +1,5 @@
+# CMake
+/build/
 
-
-# Added by cargo
-
-/target
+# Screenshots are runtime artifacts
+/*.png
