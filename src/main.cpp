@@ -192,7 +192,8 @@ MeshData extractMesh(const aiMesh* mesh) {
 SDL_GPUShader* load_shader(
     SDL_GPUDevice* gpu,
     const char* path,
-    SDL_GPUShaderStage stage
+    SDL_GPUShaderStage stage,
+    Uint32 num_uniform_buffers
 ) {
     size_t code_size = 0;
     void* code = SDL_LoadFile(path, &code_size);
@@ -209,6 +210,7 @@ SDL_GPUShader* load_shader(
     info.entrypoint = "main";
     info.format = SDL_GPU_SHADERFORMAT_SPIRV;
     info.stage = stage;
+    info.num_uniform_buffers = num_uniform_buffers;
 
     SDL_GPUShader* shader = SDL_CreateGPUShader(gpu, &info);
 
@@ -372,13 +374,15 @@ int main() {
     SDL_GPUShader* vertex_shader = load_shader(
         gpu,
         "shaders/triangle.vert.spv",
-        SDL_GPU_SHADERSTAGE_VERTEX
+        SDL_GPU_SHADERSTAGE_VERTEX,
+        1
     );
 
     SDL_GPUShader* fragment_shader = load_shader(
         gpu,
         "shaders/triangle.frag.spv",
-        SDL_GPU_SHADERSTAGE_FRAGMENT
+        SDL_GPU_SHADERSTAGE_FRAGMENT,
+        0
     );
 
     if (!vertex_shader || !fragment_shader) {
@@ -456,6 +460,8 @@ int main() {
     bool running = true;
     SDL_Event event;
 
+    const Uint64 start_time = SDL_GetTicks();
+
     while (running)
     {
         while (SDL_PollEvent(&event))
@@ -517,6 +523,10 @@ int main() {
                 SDL_GPU_INDEXELEMENTSIZE_32BIT
             );
 
+            float time = (SDL_GetTicks() - start_time) / 1000.0f;
+
+            SDL_PushGPUVertexUniformData(cmd, 0, &time, sizeof(time));
+            
             // SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0); // 3 vertices, 1 instance
 
             SDL_DrawGPUIndexedPrimitives(
