@@ -6,6 +6,39 @@
 #include <sol/sol.hpp>
 #include <cassert>
 
+SDL_GPUShader* load_shader(
+    SDL_GPUDevice* gpu,
+    const char* path,
+    SDL_GPUShaderStage stage
+) {
+    size_t code_size = 0;
+    void* code = SDL_LoadFile(path, &code_size);
+
+    if (!code) {
+        std::cerr << "Failed to load shader: "
+                  << path << ": " << SDL_GetError() << '\n';
+        return nullptr;
+    }
+
+    SDL_GPUShaderCreateInfo info{};
+    info.code_size = code_size;
+    info.code = static_cast<const Uint8*>(code);
+    info.entrypoint = "main";
+    info.format = SDL_GPU_SHADERFORMAT_SPIRV;
+    info.stage = stage;
+
+    SDL_GPUShader* shader = SDL_CreateGPUShader(gpu, &info);
+
+    SDL_free(code);
+
+    if (!shader) {
+        std::cerr << "Failed to create shader: "
+                  << SDL_GetError() << '\n';
+    }
+
+    return shader;
+}
+
 int main() {
     std::cout << "Hello, world!!!\n";
 
@@ -71,9 +104,9 @@ int main() {
     }
 
     SDL_GPUDevice* gpu = SDL_CreateGPUDevice(
-        SDL_GPU_SHADERFORMAT_DXIL,
+        SDL_GPU_SHADERFORMAT_SPIRV,
         true,
-        nullptr
+        "vulkan"
     );
 
     if (!gpu) {
@@ -92,6 +125,59 @@ int main() {
         SDL_Quit();
         return 1;
     }
+
+    SDL_GPUShader* vertex_shader = load_shader(
+        gpu,
+        "shaders/triangle.vert.spv",
+        SDL_GPU_SHADERSTAGE_VERTEX
+    );
+
+    SDL_GPUShader* fragment_shader = load_shader(
+        gpu,
+        "shaders/triangle.frag.spv",
+        SDL_GPU_SHADERSTAGE_FRAGMENT
+    );
+
+    if (!vertex_shader || !fragment_shader) {
+        return 1;
+    }
+
+    SDL_GPUColorTargetDescription color_target{};
+    color_target.format = SDL_GetGPUSwapchainTextureFormat(gpu, window);
+
+    SDL_GPUGraphicsPipelineCreateInfo pipeline_info{};
+
+    pipeline_info.vertex_shader = vertex_shader;
+    pipeline_info.fragment_shader = fragment_shader;
+
+    pipeline_info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+
+    pipeline_info.vertex_input_state = {};
+
+    pipeline_info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    pipeline_info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    pipeline_info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+
+    pipeline_info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+
+    pipeline_info.target_info.color_target_descriptions = &color_target;
+    pipeline_info.target_info.num_color_targets = 1;
+
+    SDL_GPUGraphicsPipeline* pipeline =
+        SDL_CreateGPUGraphicsPipeline(gpu, &pipeline_info);
+
+    if (!pipeline) {
+        std::cerr << "Pipeline creation failed: "
+                << SDL_GetError() << '\n';
+        return 1;
+    }
+
+    std::cout << "Graphics pipeline created!\n";
+
+    SDL_ReleaseGPUShader(gpu, vertex_shader);
+    SDL_ReleaseGPUShader(gpu, fragment_shader);
+
+    //big loop
 
     bool running = true;
     SDL_Event event;
@@ -127,12 +213,16 @@ int main() {
         {
             SDL_GPUColorTargetInfo target{};
             target.texture = swapchain;
-            target.clear_color = { 1.f, 0.f, 0.f, 1.f };
+            target.clear_color = { 0.1725f, 0.2431f, 0.3137f, 1.f };
             target.load_op = SDL_GPU_LOADOP_CLEAR;
             target.store_op = SDL_GPU_STOREOP_STORE;
 
             SDL_GPURenderPass* pass =
                 SDL_BeginGPURenderPass(cmd, &target, 1, nullptr);
+
+            SDL_BindGPUGraphicsPipeline(pass, pipeline);
+
+            SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0); // 3 vertices, 1 instance
 
             SDL_EndGPURenderPass(pass);
         }
@@ -143,6 +233,10 @@ int main() {
         }
     }
 
+    SDL_WaitForGPUIdle(gpu);
+    SDL_ReleaseGPUGraphicsPipeline(gpu, pipeline);
+    SDL_ReleaseWindowFromGPUDevice(gpu, window);
+    SDL_DestroyGPUDevice(gpu);
     SDL_DestroyWindow(window);
     SDL_Quit();
 
