@@ -2,10 +2,14 @@
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg/master/scripts/vcpkg.schema.json",
   "name": "random-city-test",
   "version-string": "0.1.0",
+  "builtin-baseline": "cdf9806d2285c3a1894247ee2f53172f75f315e8",
   "dependencies": [
     "lua",
+    {
+        "name": "sdl3",
+        "features": ["vulkan"]
+    },
     "sol2",
-    "sdl3"
-  ],
-  "builtin-baseline": "cdf9806d2285c3a1894247ee2f53172f75f315e8"
+    "assimp"
+  ]
 }
