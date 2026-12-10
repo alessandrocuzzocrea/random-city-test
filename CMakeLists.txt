@@ -14,9 +14,11 @@ find_package(imgui CONFIG REQUIRED)
 
 add_executable(random_city
     src/main.cpp
+    src/ui/console.cpp
 )
 
 target_include_directories(random_city PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${LUA_INCLUDE_DIR}
 )
 
