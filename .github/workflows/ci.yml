@@ -16,7 +16,7 @@ jobs:
     runs-on: windows-latest
 
     env:
-      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-cache
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.vcpkg-cache,readwrite
 
     steps:
       - uses: actions/checkout@v4
