@@ -21,6 +21,8 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
 #include "ui/console.h"
+#include "events/event_bus.h"
+#include "events/events.h"
 
 struct Vertex {
     float x, y, z;
@@ -235,6 +237,16 @@ SDL_GPUShader* load_shader(
     }
 
     return shader;
+}
+
+void print_log_message(const Event& event)
+{
+    const auto* log_message = dynamic_cast<const LogMessage*>(&event);
+
+    if (log_message)
+    {
+        std::cout << "Event caught: " << log_message->message << std::endl;
+    }
 }
 
 int main() {
@@ -497,6 +509,9 @@ int main() {
 
     Console console;
 
+    EventBus event_bus;
+    event_bus.subscribe(print_log_message);
+
     while (running)
     {
         while (SDL_PollEvent(&event))
@@ -505,6 +520,11 @@ int main() {
 
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
+            }
+            else if (event.type == SDL_EVENT_KEY_DOWN &&
+                     event.key.scancode == SDL_SCANCODE_SPACE &&
+                     !event.key.repeat) {
+                event_bus.publish(LogMessage{ "test event from spacebar" });
             }
         }
 

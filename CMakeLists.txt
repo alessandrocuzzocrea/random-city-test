@@ -14,6 +14,7 @@ find_package(imgui CONFIG REQUIRED)
 
 add_executable(random_city
     src/main.cpp
+    src/events/event_bus.cpp
     src/ui/console.cpp
 )
 
