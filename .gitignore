@@ -3,3 +3,4 @@ external/
 vcpkg_installed/
 *.user
 CMakeUserPresets.json
+imgui.ini

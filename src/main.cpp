@@ -17,6 +17,11 @@
 #include <cstddef>
 #include <cfloat>
 
+#include <imgui.h>
+#include <imgui_impl_sdl3.h>
+#include <imgui_impl_sdlgpu3.h>
+#include "ui/console.h"
+
 struct Vertex {
     float x, y, z;
     float nx, ny, nz;
@@ -373,6 +378,26 @@ int main() {
         return 1;
     }
 
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+
+    ImGui::StyleColorsDark();
+
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+
+    ImGui_ImplSDL3_InitForSDLGPU(window);
+
+    ImGui_ImplSDLGPU3_InitInfo init_info{};
+    init_info.Device = gpu;
+    init_info.ColorTargetFormat =
+        SDL_GetGPUSwapchainTextureFormat(gpu, window);
+    init_info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
+
+    if (!ImGui_ImplSDLGPU3_Init(&init_info)) {
+        // fail...
+    }
+
     GPUModel model;
     if (!uploadMesh(gpu, data, model)) {
         return 1;
@@ -470,10 +495,14 @@ int main() {
 
     const Uint64 start_time = SDL_GetTicks();
 
+    Console console;
+
     while (running)
     {
         while (SDL_PollEvent(&event))
         {
+            ImGui_ImplSDL3_ProcessEvent(&event);
+
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
             }
@@ -499,6 +528,32 @@ int main() {
 
         if (swapchain)
         {
+            //imgui frame --------------------------------------------
+            ImGui_ImplSDLGPU3_NewFrame();
+            ImGui_ImplSDL3_NewFrame();
+            ImGui::NewFrame();
+            ImGui::Begin("Loller City");
+
+            ImGui::Text("ui test");
+
+            static float rot = 1.0f;
+
+            ImGui::SliderFloat(
+                "rot",
+                &rot,
+                0.0f,
+                5.0f
+            );
+
+            console.draw();
+
+            ImGui::End();
+
+            ImGui::Render();
+
+            ImDrawData* draw_data = ImGui::GetDrawData();
+
+
             SDL_GPUColorTargetInfo target{};
             target.texture = swapchain;
             target.clear_color = { 0.1725f, 0.2431f, 0.3137f, 1.f };
@@ -538,13 +593,13 @@ int main() {
             SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height);
 
             TransformUniform transform{};
-            transform.time = time;
+            transform.time = rot;
             transform.aspect = pixel_height > 0
                 ? static_cast<float>(pixel_width) / static_cast<float>(pixel_height)
                 : 1.0f;
 
             SDL_PushGPUVertexUniformData(cmd, 0, &transform, sizeof(transform));
-            
+
             // SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0); // 3 vertices, 1 instance
 
             SDL_DrawGPUIndexedPrimitives(
@@ -557,6 +612,24 @@ int main() {
             );
 
             SDL_EndGPURenderPass(pass);
+
+             ImGui_ImplSDLGPU3_PrepareDrawData(draw_data, cmd);
+
+              SDL_GPUColorTargetInfo gui_target{};
+            gui_target.texture = swapchain;
+            gui_target.load_op = SDL_GPU_LOADOP_LOAD;
+            gui_target.store_op = SDL_GPU_STOREOP_STORE;
+
+            SDL_GPURenderPass* gui_pass =
+                SDL_BeginGPURenderPass(cmd, &gui_target, 1, nullptr);
+
+            ImGui_ImplSDLGPU3_RenderDrawData(
+                draw_data,
+                cmd,
+                gui_pass
+            );
+
+            SDL_EndGPURenderPass(gui_pass);
         }
 
         if (!SDL_SubmitGPUCommandBuffer(cmd)) {
@@ -570,6 +643,11 @@ int main() {
     SDL_ReleaseGPUBuffer(gpu, model.index_buffer);
     SDL_ReleaseGPUGraphicsPipeline(gpu, pipeline);
     SDL_ReleaseWindowFromGPUDevice(gpu, window);
+
+    ImGui_ImplSDLGPU3_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
+    ImGui::DestroyContext();
+
     SDL_DestroyGPUDevice(gpu);
     SDL_DestroyWindow(window);
     SDL_Quit();
