@@ -10,6 +10,7 @@ find_package(Lua REQUIRED)
 find_package(sol2 CONFIG REQUIRED)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(assimp CONFIG REQUIRED)
+find_package(imgui CONFIG REQUIRED)
 
 add_executable(random_city
     src/main.cpp
@@ -24,4 +25,5 @@ target_link_libraries(random_city PRIVATE
     SDL3::SDL3
     sol2::sol2
     assimp::assimp
+    imgui::imgui
 )
