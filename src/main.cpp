@@ -267,8 +267,33 @@ int main() {
     //        \ \__\ \ \_______\____\_\  \   \ \__\
     //         \|__|  \|_______|\_________\   \|__|
     //                         \|_________|
+    EventBus event_bus;
+    event_bus.subscribe(print_log_message);
+
+    Console console(event_bus);
+
     sol::state lua;
     lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table);
+
+    lua_State* lua_state = lua.lua_state();
+
+    lua.set_function("print", [&event_bus, lua_state](sol::variadic_args args) {
+        std::string line;
+
+        for (auto arg : args) {
+            if (!line.empty()) {
+                line += '\t';
+            }
+
+            std::size_t length = 0;
+            const char* text = luaL_tolstring(lua_state, arg.stack_index(), &length);
+
+            line.append(text, length);
+            lua_pop(lua_state, 1);
+        }
+
+        event_bus.publish(LogMessage{ std::move(line) });
+    });
 
     int x = 0;
     lua.set_function("beep", [&x]{ ++x; });
@@ -507,11 +532,6 @@ int main() {
 
     const Uint64 start_time = SDL_GetTicks();
 
-    Console console;
-
-    EventBus event_bus;
-    event_bus.subscribe(print_log_message);
-
     while (running)
     {
         while (SDL_PollEvent(&event))
@@ -633,9 +653,9 @@ int main() {
 
             SDL_EndGPURenderPass(pass);
 
-             ImGui_ImplSDLGPU3_PrepareDrawData(draw_data, cmd);
+            ImGui_ImplSDLGPU3_PrepareDrawData(draw_data, cmd);
 
-              SDL_GPUColorTargetInfo gui_target{};
+            SDL_GPUColorTargetInfo gui_target{};
             gui_target.texture = swapchain;
             gui_target.load_op = SDL_GPU_LOADOP_LOAD;
             gui_target.store_op = SDL_GPU_STOREOP_STORE;
