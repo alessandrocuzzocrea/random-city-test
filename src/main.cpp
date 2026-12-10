@@ -20,6 +20,7 @@
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
+#include "ui/console.h"
 
 struct Vertex {
     float x, y, z;
@@ -494,6 +495,8 @@ int main() {
 
     const Uint64 start_time = SDL_GetTicks();
 
+    Console console;
+
     while (running)
     {
         while (SDL_PollEvent(&event))
@@ -541,6 +544,8 @@ int main() {
                 0.0f,
                 5.0f
             );
+
+            console.draw();
 
             ImGui::End();
 
@@ -594,7 +599,7 @@ int main() {
                 : 1.0f;
 
             SDL_PushGPUVertexUniformData(cmd, 0, &transform, sizeof(transform));
-            
+
             // SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0); // 3 vertices, 1 instance
 
             SDL_DrawGPUIndexedPrimitives(
