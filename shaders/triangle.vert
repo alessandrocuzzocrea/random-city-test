@@ -4,6 +4,8 @@ layout(location = 0) in vec3 inPosition;
 layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec2 inUV;
 
+layout(location = 0) out vec3 fragNormal;
+
 layout(set = 1, binding = 0) uniform Transform {
     float time;
     float aspect;
@@ -27,4 +29,7 @@ void main() {
     // Keep the scene square when the window is not square:
     // NDC x spans width, so shrink it by width/height.
     gl_Position.x /= transform.aspect;
+
+    // pass the normals
+    fragNormal = inNormal;
 }

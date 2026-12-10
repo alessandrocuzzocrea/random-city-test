@@ -441,7 +441,7 @@ int main() {
     pipeline_info.vertex_input_state.num_vertex_attributes = 3;
 
     pipeline_info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-    pipeline_info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    pipeline_info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
     pipeline_info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
 
     pipeline_info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
