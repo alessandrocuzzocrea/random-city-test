@@ -6,10 +6,194 @@
 #include <sol/sol.hpp>
 #include <cassert>
 
+#include <assimp/Importer.hpp>
+#include <assimp/scene.h>
+#include <assimp/postprocess.h>
+
+#include <algorithm>
+#include <vector>
+#include <cstdint>
+#include <cstring>
+#include <cstddef>
+#include <cfloat>
+
+struct Vertex {
+    float x, y, z;
+    float nx, ny, nz;
+    float u, v;
+};
+
+static_assert(sizeof(Vertex) == 32);
+
+struct GPUModel {
+    SDL_GPUBuffer* vertex_buffer = nullptr;
+    SDL_GPUBuffer* index_buffer = nullptr;
+    Uint32 index_count = 0;
+};
+
+struct MeshData {
+    std::vector<Vertex> vertices;
+    std::vector<uint32_t> indices;
+};
+
+bool uploadMesh(
+    SDL_GPUDevice* gpu,
+    const MeshData& mesh,
+    GPUModel& model
+) {
+    const Uint32 vertex_size =
+        static_cast<Uint32>(mesh.vertices.size() * sizeof(Vertex));
+
+    const Uint32 index_size =
+        static_cast<Uint32>(mesh.indices.size() * sizeof(uint32_t));
+
+    // Create GPU vertex buffer
+    SDL_GPUBufferCreateInfo vertex_info{};
+    vertex_info.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+    vertex_info.size = vertex_size;
+
+    model.vertex_buffer = SDL_CreateGPUBuffer(gpu, &vertex_info);
+
+    // Create GPU index buffer
+    SDL_GPUBufferCreateInfo index_info{};
+    index_info.usage = SDL_GPU_BUFFERUSAGE_INDEX;
+    index_info.size = index_size;
+
+    model.index_buffer = SDL_CreateGPUBuffer(gpu, &index_info);
+
+    if (!model.vertex_buffer || !model.index_buffer) {
+        std::cerr << "GPU buffer creation failed: "
+                  << SDL_GetError() << '\n';
+        return false;
+    }
+
+    // Create staging buffers
+    SDL_GPUTransferBufferCreateInfo vertex_transfer_info{};
+    vertex_transfer_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    vertex_transfer_info.size = vertex_size;
+
+    SDL_GPUTransferBuffer* vertex_transfer =
+        SDL_CreateGPUTransferBuffer(gpu, &vertex_transfer_info);
+
+    SDL_GPUTransferBufferCreateInfo index_transfer_info{};
+    index_transfer_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    index_transfer_info.size = index_size;
+
+    SDL_GPUTransferBuffer* index_transfer =
+        SDL_CreateGPUTransferBuffer(gpu, &index_transfer_info);
+
+    if (!vertex_transfer || !index_transfer) {
+        std::cerr << "Transfer buffer creation failed: "
+                  << SDL_GetError() << '\n';
+        return false;
+    }
+
+    // Copy CPU data into staging buffers
+    void* vertex_memory =
+        SDL_MapGPUTransferBuffer(gpu, vertex_transfer, false);
+
+    void* index_memory =
+        SDL_MapGPUTransferBuffer(gpu, index_transfer, false);
+
+    if (!vertex_memory || !index_memory) {
+        std::cerr << "Transfer buffer mapping failed: "
+                  << SDL_GetError() << '\n';
+        return false;
+    }
+
+    std::memcpy(vertex_memory, mesh.vertices.data(), vertex_size);
+    std::memcpy(index_memory, mesh.indices.data(), index_size);
+
+    SDL_UnmapGPUTransferBuffer(gpu, vertex_transfer);
+    SDL_UnmapGPUTransferBuffer(gpu, index_transfer);
+
+    // Upload to GPU
+    SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(gpu);
+
+    if (!cmd) {
+        std::cerr << SDL_GetError() << '\n';
+        return false;
+    }
+
+    SDL_GPUCopyPass* copy_pass = SDL_BeginGPUCopyPass(cmd);
+
+    SDL_GPUTransferBufferLocation vertex_source{};
+    vertex_source.transfer_buffer = vertex_transfer;
+
+    SDL_GPUBufferRegion vertex_destination{};
+    vertex_destination.buffer = model.vertex_buffer;
+    vertex_destination.size = vertex_size;
+
+    SDL_UploadToGPUBuffer(
+        copy_pass,
+        &vertex_source,
+        &vertex_destination,
+        false
+    );
+
+    SDL_GPUTransferBufferLocation index_source{};
+    index_source.transfer_buffer = index_transfer;
+
+    SDL_GPUBufferRegion index_destination{};
+    index_destination.buffer = model.index_buffer;
+    index_destination.size = index_size;
+
+    SDL_UploadToGPUBuffer(
+        copy_pass,
+        &index_source,
+        &index_destination,
+        false
+    );
+
+    SDL_EndGPUCopyPass(copy_pass);
+
+    if (!SDL_SubmitGPUCommandBuffer(cmd)) {
+        std::cerr << SDL_GetError() << '\n';
+        return false;
+    }
+
+    // Staging buffers are no longer needed after the upload completes.
+    SDL_WaitForGPUIdle(gpu);
+
+    SDL_ReleaseGPUTransferBuffer(gpu, vertex_transfer);
+    SDL_ReleaseGPUTransferBuffer(gpu, index_transfer);
+
+    model.index_count = static_cast<Uint32>(mesh.indices.size());
+
+    return true;
+}
+
+MeshData extractMesh(const aiMesh* mesh) {
+    MeshData result;
+
+    for (unsigned int i = 0; i < mesh->mNumVertices; i++) {
+        const auto& p = mesh->mVertices[i];
+        const auto& n = mesh->mNormals[i];
+        const auto& uv = mesh->mTextureCoords[0][i];
+
+        result.vertices.push_back({
+            p.x, p.y, p.z,
+            n.x, n.y, n.z,
+            uv.x, uv.y
+        });
+    }
+
+    for (unsigned int i = 0; i < mesh->mNumFaces; i++) {
+        const aiFace& face = mesh->mFaces[i];
+
+        for (unsigned int j = 0; j < face.mNumIndices; j++) {
+            result.indices.push_back(face.mIndices[j]);
+        }
+    }
+
+    return result;
+}
+
 SDL_GPUShader* load_shader(
     SDL_GPUDevice* gpu,
     const char* path,
-    SDL_GPUShaderStage stage
+    SDL_GPUShaderStage stage,
+    Uint32 num_uniform_buffers
 ) {
     size_t code_size = 0;
     void* code = SDL_LoadFile(path, &code_size);
@@ -26,6 +210,7 @@ SDL_GPUShader* load_shader(
     info.entrypoint = "main";
     info.format = SDL_GPU_SHADERFORMAT_SPIRV;
     info.stage = stage;
+    info.num_uniform_buffers = num_uniform_buffers;
 
     SDL_GPUShader* shader = SDL_CreateGPUShader(gpu, &info);
 
@@ -68,6 +253,60 @@ int main() {
     lua.script(R"(
         print("hello from LUA!!")
     )");
+
+    // ASSimp test
+    Assimp::Importer importer;
+
+    const aiScene* scene = importer.ReadFile(
+        "models/house.glb",
+        aiProcess_Triangulate
+    );
+
+    if (!scene) {
+        std::cerr << importer.GetErrorString() << '\n';
+        return 1;
+    }
+
+    // std::cout << "Meshes: " << scene->mNumMeshes << '\n';
+    // std::cout << "Materials: " << scene->mNumMaterials << '\n';
+    // std::cout << "Root node: " << scene->mRootNode->mName.C_Str() << '\n';
+
+    for (unsigned int i = 0; i < scene->mNumMeshes; i++) {
+        const aiMesh* mesh = scene->mMeshes[i];
+
+        std::cout << "\nMesh: " << mesh->mName.C_Str() << '\n';
+        std::cout << "Vertices: " << mesh->mNumVertices << '\n';
+        std::cout << "Faces: " << mesh->mNumFaces << '\n';
+        std::cout << "Has normals: " << mesh->HasNormals() << '\n';
+        std::cout << "Has UVs: " << mesh->HasTextureCoords(0) << '\n';
+    }
+
+    MeshData data = extractMesh(scene->mMeshes[0]);
+
+    std::cout << "Extracted vertices: " << data.vertices.size() << '\n';
+    std::cout << "Extracted indices: " << data.indices.size() << '\n';
+
+    aiVector3D min, max;
+    scene->mMeshes[0]->mAABB.mMin = min;
+    scene->mMeshes[0]->mAABB.mMax = max;
+
+    float minX =  FLT_MAX, minY =  FLT_MAX, minZ =  FLT_MAX;
+    float maxX = -FLT_MAX, maxY = -FLT_MAX, maxZ = -FLT_MAX;
+
+    for (const auto& v : data.vertices) {
+        minX = std::min(minX, v.x);
+        minY = std::min(minY, v.y);
+        minZ = std::min(minZ, v.z);
+
+        maxX = std::max(maxX, v.x);
+        maxY = std::max(maxY, v.y);
+        maxZ = std::max(maxZ, v.z);
+    }
+
+    std::cout << "Bounds:\n";
+    std::cout << "X: " << minX << " -> " << maxX << '\n';
+    std::cout << "Y: " << minY << " -> " << maxY << '\n';
+    std::cout << "Z: " << minZ << " -> " << maxZ << '\n';
 
     // ________  ________          _________  _______   ________  _________
     // |\_____  \|\   ___ \        |\___   ___\\  ___ \ |\   ____\|\___   ___\
@@ -126,16 +365,24 @@ int main() {
         return 1;
     }
 
+    GPUModel model;
+    if (!uploadMesh(gpu, data, model)) {
+        return 1;
+    }
+    std::cout << "Model uploaded to GPU!\n";
+
     SDL_GPUShader* vertex_shader = load_shader(
         gpu,
         "shaders/triangle.vert.spv",
-        SDL_GPU_SHADERSTAGE_VERTEX
+        SDL_GPU_SHADERSTAGE_VERTEX,
+        1
     );
 
     SDL_GPUShader* fragment_shader = load_shader(
         gpu,
         "shaders/triangle.frag.spv",
-        SDL_GPU_SHADERSTAGE_FRAGMENT
+        SDL_GPU_SHADERSTAGE_FRAGMENT,
+        0
     );
 
     if (!vertex_shader || !fragment_shader) {
@@ -152,7 +399,38 @@ int main() {
 
     pipeline_info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
 
-    pipeline_info.vertex_input_state = {};
+    SDL_GPUVertexBufferDescription vertex_buffer_description{};
+    vertex_buffer_description.slot = 0;
+    vertex_buffer_description.pitch = sizeof(Vertex);
+    vertex_buffer_description.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+
+    SDL_GPUVertexAttribute attributes[3]{};
+
+    // Position
+    attributes[0].location = 0;
+    attributes[0].buffer_slot = 0;
+    attributes[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
+    attributes[0].offset = offsetof(Vertex, x);
+
+    // Normal
+    attributes[1].location = 1;
+    attributes[1].buffer_slot = 0;
+    attributes[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
+    attributes[1].offset = offsetof(Vertex, nx);
+
+    // UV
+    attributes[2].location = 2;
+    attributes[2].buffer_slot = 0;
+    attributes[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
+    attributes[2].offset = offsetof(Vertex, u);
+
+    pipeline_info.vertex_input_state.vertex_buffer_descriptions =
+        &vertex_buffer_description;
+
+    pipeline_info.vertex_input_state.num_vertex_buffers = 1;
+
+    pipeline_info.vertex_input_state.vertex_attributes = attributes;
+    pipeline_info.vertex_input_state.num_vertex_attributes = 3;
 
     pipeline_info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     pipeline_info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
@@ -181,6 +459,8 @@ int main() {
 
     bool running = true;
     SDL_Event event;
+
+    const Uint64 start_time = SDL_GetTicks();
 
     while (running)
     {
@@ -222,7 +502,41 @@ int main() {
 
             SDL_BindGPUGraphicsPipeline(pass, pipeline);
 
-            SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0); // 3 vertices, 1 instance
+            SDL_GPUBufferBinding vertex_binding{};
+            vertex_binding.buffer = model.vertex_buffer;
+            vertex_binding.offset = 0;
+
+            SDL_BindGPUVertexBuffers(
+                pass,
+                0,
+                &vertex_binding,
+                1
+            );
+
+            SDL_GPUBufferBinding index_binding{};
+            index_binding.buffer = model.index_buffer;
+            index_binding.offset = 0;
+
+            SDL_BindGPUIndexBuffer(
+                pass,
+                &index_binding,
+                SDL_GPU_INDEXELEMENTSIZE_32BIT
+            );
+
+            float time = (SDL_GetTicks() - start_time) / 1000.0f;
+
+            SDL_PushGPUVertexUniformData(cmd, 0, &time, sizeof(time));
+            
+            // SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0); // 3 vertices, 1 instance
+
+            SDL_DrawGPUIndexedPrimitives(
+                pass,
+                model.index_count,
+                1,
+                0,
+                0,
+                0
+            );
 
             SDL_EndGPURenderPass(pass);
         }
@@ -234,6 +548,8 @@ int main() {
     }
 
     SDL_WaitForGPUIdle(gpu);
+    SDL_ReleaseGPUBuffer(gpu, model.vertex_buffer);
+    SDL_ReleaseGPUBuffer(gpu, model.index_buffer);
     SDL_ReleaseGPUGraphicsPipeline(gpu, pipeline);
     SDL_ReleaseWindowFromGPUDevice(gpu, window);
     SDL_DestroyGPUDevice(gpu);
