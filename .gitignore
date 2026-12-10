@@ -2,3 +2,4 @@ build/
 external/
 vcpkg_installed/
 *.user
+CMakeUserPresets.json

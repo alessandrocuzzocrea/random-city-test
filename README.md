@@ -9,11 +9,8 @@ glslangValidator -V shaders/triangle.frag -o shaders/triangle.frag.spv
 
 ## compile
 
-cmake -S . -B build `
-  -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake `
-  -DVCPKG_INSTALLED_DIR="${PWD}/vcpkg_installed"
-
-cmake --build build
+cmake --preset dev
+cmake --build --preset debug
 
 ## run
 
