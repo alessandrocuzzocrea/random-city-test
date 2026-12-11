@@ -11,13 +11,12 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 #include <cstdint>
 #include <cstring>
 #include <cstddef>
-#include <cfloat>
 
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
@@ -310,58 +309,47 @@ int main() {
     initGame(lua, eventBus, gameState);
 
     // ASSimp test
-    Assimp::Importer importer;
-
-    const aiScene* scene = importer.ReadFile(
+    const char* kModelPaths[] = {
         "models/house.glb",
-        aiProcess_Triangulate
-    );
+        "models/sphere.glb",
+    };
 
-    if (!scene) {
-        std::cerr << importer.GetErrorString() << '\n';
-        return 1;
+    Assimp::Importer importer;
+    std::vector<MeshData> meshAssets;
+
+    for (const char* path : kModelPaths) {
+        const aiScene* scene = importer.ReadFile(
+            path,
+            aiProcess_Triangulate
+        );
+
+        if (!scene) {
+            std::cerr << path << ": "
+                      << importer.GetErrorString() << '\n';
+            return 1;
+        }
+
+        std::cout << "\nModel: " << path << '\n';
+
+        for (unsigned int i = 0; i < scene->mNumMeshes; i++) {
+            const aiMesh* mesh = scene->mMeshes[i];
+
+            std::cout << "Mesh: " << mesh->mName.C_Str() << '\n';
+            std::cout << "Vertices: " << mesh->mNumVertices << '\n';
+            std::cout << "Faces: " << mesh->mNumFaces << '\n';
+            std::cout << "Has normals: " << mesh->HasNormals() << '\n';
+            std::cout << "Has UVs: " << mesh->HasTextureCoords(0) << '\n';
+
+            MeshData data = GFX::extractMesh(mesh);
+
+            std::cout << "Extracted vertices: "
+                      << data.vertices.size() << '\n';
+            std::cout << "Extracted indices: "
+                      << data.indices.size() << '\n';
+
+            meshAssets.push_back(std::move(data));
+        }
     }
-
-    // std::cout << "Meshes: " << scene->mNumMeshes << '\n';
-    // std::cout << "Materials: " << scene->mNumMaterials << '\n';
-    // std::cout << "Root node: " << scene->mRootNode->mName.C_Str() << '\n';
-
-    for (unsigned int i = 0; i < scene->mNumMeshes; i++) {
-        const aiMesh* mesh = scene->mMeshes[i];
-
-        std::cout << "\nMesh: " << mesh->mName.C_Str() << '\n';
-        std::cout << "Vertices: " << mesh->mNumVertices << '\n';
-        std::cout << "Faces: " << mesh->mNumFaces << '\n';
-        std::cout << "Has normals: " << mesh->HasNormals() << '\n';
-        std::cout << "Has UVs: " << mesh->HasTextureCoords(0) << '\n';
-    }
-
-    MeshData data = GFX::extractMesh(scene->mMeshes[0]);
-
-    std::cout << "Extracted vertices: " << data.vertices.size() << '\n';
-    std::cout << "Extracted indices: " << data.indices.size() << '\n';
-
-    aiVector3D min, max;
-    scene->mMeshes[0]->mAABB.mMin = min;
-    scene->mMeshes[0]->mAABB.mMax = max;
-
-    float minX =  FLT_MAX, minY =  FLT_MAX, minZ =  FLT_MAX;
-    float maxX = -FLT_MAX, maxY = -FLT_MAX, maxZ = -FLT_MAX;
-
-    for (const auto& v : data.vertices) {
-        minX = std::min(minX, v.x);
-        minY = std::min(minY, v.y);
-        minZ = std::min(minZ, v.z);
-
-        maxX = std::max(maxX, v.x);
-        maxY = std::max(maxY, v.y);
-        maxZ = std::max(maxZ, v.z);
-    }
-
-    std::cout << "Bounds:\n";
-    std::cout << "X: " << minX << " -> " << maxX << '\n';
-    std::cout << "Y: " << minY << " -> " << maxY << '\n';
-    std::cout << "Z: " << minZ << " -> " << maxZ << '\n';
 
     // ________  ________          _________  _______   ________  _________
     // |\_____  \|\   ___ \        |\___   ___\\  ___ \ |\   ____\|\___   ___\
@@ -447,13 +435,28 @@ int main() {
 
     GFX gfx(gpu);
 
-    std::optional<Mesh> mesh;
-    mesh.emplace(gfx, data);
+    std::vector<Mesh> meshes;
+    meshes.reserve(meshAssets.size());
 
-    if (!mesh->valid()) {
+    for (const MeshData& data : meshAssets) {
+        meshes.emplace_back(gfx, data);
+    }
+
+    meshAssets.clear();
+
+    if (meshes.empty()) {
+        std::cerr << "No meshes loaded\n";
         return 1;
     }
-    std::cout << "Model uploaded to GPU!\n";
+
+    for (const Mesh& mesh : meshes) {
+        if (!mesh.valid()) {
+            return 1;
+        }
+    }
+
+    std::cout << "Uploaded " << meshes.size()
+              << " mesh(es) to GPU!\n";
 
     SDL_GPUShader* vertex_shader = gfx.load_shader(
         "shaders/triangle.vert.spv",
@@ -635,29 +638,6 @@ int main() {
 
             SDL_BindGPUGraphicsPipeline(pass, pipeline);
 
-            SDL_GPUBufferBinding vertex_binding{};
-            vertex_binding.buffer = mesh->vertexBuffer();
-            vertex_binding.offset = 0;
-
-            SDL_BindGPUVertexBuffers(
-                pass,
-                0,
-                &vertex_binding,
-                1
-            );
-
-            SDL_GPUBufferBinding index_binding{};
-            index_binding.buffer = mesh->indexBuffer();
-            index_binding.offset = 0;
-
-            SDL_BindGPUIndexBuffer(
-                pass,
-                &index_binding,
-                SDL_GPU_INDEXELEMENTSIZE_32BIT
-            );
-
-            float time = (SDL_GetTicks() - start_time) / 1000.0f;
-
             int pixel_width = 0;
             int pixel_height = 0;
             SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height);
@@ -670,16 +650,37 @@ int main() {
 
             SDL_PushGPUVertexUniformData(cmd, 0, &transform, sizeof(transform));
 
-            // SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0); // 3 vertices, 1 instance
+            for (const Mesh& mesh : meshes) {
+                SDL_GPUBufferBinding vertex_binding{};
+                vertex_binding.buffer = mesh.vertexBuffer();
+                vertex_binding.offset = 0;
 
-            SDL_DrawGPUIndexedPrimitives(
-                pass,
-                mesh->indexCount(),
-                1,
-                0,
-                0,
-                0
-            );
+                SDL_BindGPUVertexBuffers(
+                    pass,
+                    0,
+                    &vertex_binding,
+                    1
+                );
+
+                SDL_GPUBufferBinding index_binding{};
+                index_binding.buffer = mesh.indexBuffer();
+                index_binding.offset = 0;
+
+                SDL_BindGPUIndexBuffer(
+                    pass,
+                    &index_binding,
+                    SDL_GPU_INDEXELEMENTSIZE_32BIT
+                );
+
+                SDL_DrawGPUIndexedPrimitives(
+                    pass,
+                    mesh.indexCount(),
+                    1,
+                    0,
+                    0,
+                    0
+                );
+            }
 
             SDL_EndGPURenderPass(pass);
 
@@ -709,7 +710,7 @@ int main() {
     }
 
     SDL_WaitForGPUIdle(gpu);
-    mesh.reset();
+    meshes.clear();
     SDL_ReleaseGPUGraphicsPipeline(gpu, pipeline);
     SDL_ReleaseWindowFromGPUDevice(gpu, window);
 
