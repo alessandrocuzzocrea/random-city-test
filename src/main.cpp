@@ -10,6 +10,8 @@
 #include <assimp/postprocess.h>
 
 #include <algorithm>
+#include <filesystem>
+#include <string>
 #include <vector>
 #include <cstdint>
 #include <cstring>
@@ -296,6 +298,91 @@ void run_lua_command(sol::state& lua, EventBus& event_bus, const Event& event)
     event_bus.publish(LogMessage{ std::move(line) });
 }
 
+constexpr const char* kScriptsRoot = "resources/scripts";
+
+std::vector<std::filesystem::path> collectLuaScripts(const std::filesystem::path& root)
+{
+    std::vector<std::filesystem::path> scripts;
+
+    std::error_code error;
+
+    std::filesystem::recursive_directory_iterator entry(
+        root,
+        std::filesystem::directory_options::skip_permission_denied,
+        error
+    );
+
+    if (error) {
+        return scripts;
+    }
+
+    const std::filesystem::recursive_directory_iterator end;
+
+    while (entry != end) {
+        std::error_code file_error;
+
+        if (entry->is_regular_file(file_error)
+            && entry->path().extension() == ".lua") {
+            scripts.push_back(entry->path());
+        }
+
+        entry.increment(error);
+
+        if (error) {
+            break;
+        }
+    }
+
+    std::sort(scripts.begin(), scripts.end());
+
+    return scripts;
+}
+
+void loadLuaScripts(sol::state& lua, EventBus& eventBus)
+{
+    const std::vector<std::filesystem::path> scripts =
+        collectLuaScripts(kScriptsRoot);
+
+    if (scripts.empty()) {
+        eventBus.publish(LogMessage{
+            std::string("no lua scripts found in ") + kScriptsRoot
+        });
+
+        return;
+    }
+
+    std::size_t loaded = 0;
+
+    for (const std::filesystem::path& script : scripts) {
+        sol::protected_function_result result =
+            lua.safe_script_file(
+                script.generic_string(),
+                sol::script_pass_on_error
+            );
+
+        if (!result.valid()) {
+            const sol::error error = result;
+
+            eventBus.publish(LogMessage{
+                std::string("lua error in ")
+                    + script.generic_string()
+                    + ": "
+                    + error.what()
+            });
+
+            continue;
+        }
+
+        ++loaded;
+    }
+
+    eventBus.publish(LogMessage{
+        "loaded " + std::to_string(loaded)
+            + "/" + std::to_string(scripts.size())
+            + " lua scripts from " + kScriptsRoot
+    });
+}
+
 int initLua(sol::state& lua, EventBus& eventBus)
 {
     //  ___       ___  ___  ________
@@ -340,9 +427,7 @@ int initLua(sol::state& lua, EventBus& eventBus)
         run_lua_command(lua, eventBus, event);
     });
 
-    lua.script(R"(
-        print("hello from LUA!!")
-    )");
+    loadLuaScripts(lua, eventBus);
 
     return 0;
 }
