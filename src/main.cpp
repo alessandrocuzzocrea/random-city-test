@@ -25,33 +25,10 @@
 #include "events/event_bus.h"
 #include "events/events.h"
 #include "game/game_state.h"
-
-struct Vertex {
-    float x, y, z;
-    float nx, ny, nz;
-    float u, v;
-};
-
-static_assert(sizeof(Vertex) == 32);
-
-struct TransformUniform {
-    float time;
-    float aspect;
-    float padding[2];
-};
-
-static_assert(sizeof(TransformUniform) == 16);
-
-struct GPUModel {
-    SDL_GPUBuffer* vertex_buffer = nullptr;
-    SDL_GPUBuffer* index_buffer = nullptr;
-    Uint32 index_count = 0;
-};
-
-struct MeshData {
-    std::vector<Vertex> vertices;
-    std::vector<uint32_t> indices;
-};
+#include "gfx/gpu_model.h"
+#include "gfx/mesh_data.h"
+#include "gfx/transform_uniform.h"
+#include "gfx/vertex.h"
 
 bool uploadMesh(
     SDL_GPUDevice* gpu,
