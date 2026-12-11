@@ -11,3 +11,9 @@ struct LogMessage : Event {
 
     std::string message;
 };
+
+struct ConsoleCommand : Event {
+    explicit ConsoleCommand(std::string text) : command(text) {}
+
+    std::string command;
+};
