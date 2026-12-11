@@ -4,13 +4,14 @@
 #include <SDL3/SDL_gpu.h>
 
 #include <sol/sol.hpp>
-#include <cassert>
 
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
 
 #include <algorithm>
+#include <filesystem>
+#include <string>
 #include <vector>
 #include <cstdint>
 #include <cstring>
@@ -23,6 +24,7 @@
 #include "ui/console.h"
 #include "events/event_bus.h"
 #include "events/events.h"
+#include "game/game_state.h"
 
 struct Vertex {
     float x, y, z;
@@ -297,9 +299,153 @@ void run_lua_command(sol::state& lua, EventBus& event_bus, const Event& event)
     event_bus.publish(LogMessage{ std::move(line) });
 }
 
-int main() {
-    std::cout << "Hello, world!!!\n";
+const char* kScriptsRoot = "resources/scripts";
+const char* kMapsRoot = "resources/maps";
 
+std::vector<std::filesystem::path> collectLuaFiles(
+    const std::filesystem::path& root,
+    const char* extension
+)
+{
+    std::vector<std::filesystem::path> files;
+
+    std::error_code error;
+
+    std::filesystem::recursive_directory_iterator entry(
+        root,
+        std::filesystem::directory_options::skip_permission_denied,
+        error
+    );
+
+    if (error) {
+        return files;
+    }
+
+    const std::filesystem::recursive_directory_iterator end;
+
+    while (entry != end) {
+        std::error_code file_error;
+
+        if (entry->is_regular_file(file_error)
+            && entry->path().extension() == extension) {
+            files.push_back(entry->path());
+        }
+
+        entry.increment(error);
+
+        if (error) {
+            break;
+        }
+    }
+
+    std::sort(files.begin(), files.end());
+
+    return files;
+}
+
+bool runLuaFile(
+    sol::state& lua,
+    EventBus& eventBus,
+    const std::filesystem::path& path
+)
+{
+    sol::protected_function_result result =
+        lua.safe_script_file(path.generic_string(), sol::script_pass_on_error);
+
+    if (!result.valid()) {
+        const sol::error error = result;
+
+        eventBus.publish(LogMessage{
+            std::string("lua error in ")
+                + path.generic_string()
+                + ": "
+                + error.what()
+        });
+
+        return false;
+    }
+
+    return true;
+}
+
+void loadLuaDirectory(
+    sol::state& lua,
+    EventBus& eventBus,
+    const std::filesystem::path& root,
+    const char* extension,
+    const char* kind
+)
+{
+    const std::vector<std::filesystem::path> files = collectLuaFiles(root, extension);
+
+    if (files.empty()) {
+        eventBus.publish(LogMessage{
+            std::string("no ") + kind + " found in " + root.generic_string()
+        });
+
+        return;
+    }
+
+    std::size_t loaded = 0;
+
+    for (const std::filesystem::path& file : files) {
+        if (runLuaFile(lua, eventBus, file)) {
+            ++loaded;
+        }
+    }
+
+    eventBus.publish(LogMessage{
+        "loaded " + std::to_string(loaded)
+            + "/" + std::to_string(files.size())
+            + " " + kind + " from " + root.generic_string()
+    });
+}
+
+void registerGameApi(
+    sol::state& lua,
+    EventBus& eventBus,
+    GameState& gameState
+)
+{
+    sol::table game = lua.create_named_table("game");
+
+    game.set_function(
+        "createResource",
+        [&gameState, &eventBus](
+            const std::string& name,
+            sol::optional<lua_Integer> amount
+        ) {
+            const lua_Integer initialAmount = amount.value_or(0);
+
+            if (!gameState.createResource(
+                    name,
+                    static_cast<std::int64_t>(initialAmount))) {
+                eventBus.publish(LogMessage{
+                    "resource already exists: " + name
+                });
+
+                return false;
+            }
+
+            eventBus.publish(LogMessage{
+                "created resource " + name + " = "
+                    + std::to_string(initialAmount)
+            });
+
+            return true;
+        }
+    );
+
+    game.set_function(
+        "getResource",
+        [&gameState](const std::string& name) {
+            return static_cast<lua_Integer>(gameState.resourceAmount(name));
+        }
+    );
+}
+
+int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState)
+{
     //  ___       ___  ___  ________
     // |\  \     |\  \|\  \|\   __  \
     // \ \  \    \ \  \\\  \ \  \|\  \
@@ -315,17 +461,12 @@ int main() {
     //        \ \__\ \ \_______\____\_\  \   \ \__\
     //         \|__|  \|_______|\_________\   \|__|
     //                         \|_________|
-    EventBus event_bus;
-    event_bus.subscribe(print_log_message);
 
-    Console console(event_bus);
-
-    sol::state lua;
     lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table);
 
     lua_State* lua_state = lua.lua_state();
 
-    lua.set_function("print", [&event_bus, lua_state](sol::variadic_args args) {
+    lua.set_function("print", [&eventBus, lua_state](sol::variadic_args args) {
         std::string line;
 
         for (auto arg : args) {
@@ -340,21 +481,42 @@ int main() {
             lua_pop(lua_state, 1);
         }
 
-        event_bus.publish(LogMessage{ std::move(line) });
+        eventBus.publish(LogMessage{ std::move(line) });
     });
 
-    int x = 0;
-    lua.set_function("beep", [&x]{ ++x; });
-    lua.script("beep()");
-    assert(x == 1);
-
-    event_bus.subscribe([&lua, &event_bus](const Event& event) {
-        run_lua_command(lua, event_bus, event);
+    eventBus.subscribe([&lua, &eventBus](const Event& event) {
+        run_lua_command(lua, eventBus, event);
     });
 
-    lua.script(R"(
-        print("hello from LUA!!")
-    )");
+    registerGameApi(lua, eventBus, gameState);
+
+    loadLuaDirectory(lua, eventBus, kScriptsRoot, ".lua", "lua scripts");
+    loadLuaDirectory(lua, eventBus, kMapsRoot, ".map", "maps");
+
+    return 0;
+}
+
+
+int initGame(sol::state& lua, EventBus& eventBus, GameState& gameState)
+{
+    initLua(lua, eventBus, gameState);
+
+    return 0;
+}
+
+int main() {
+    std::cout << "Hello, world!!!\n";
+
+    sol::state lua;
+
+    EventBus eventBus;
+    eventBus.subscribe(print_log_message);
+
+    Console console(eventBus);
+
+    GameState gameState;
+
+    initGame(lua, eventBus, gameState);
 
     // ASSimp test
     Assimp::Importer importer;
@@ -619,7 +781,7 @@ int main() {
                      event.key.scancode == SDL_SCANCODE_SPACE &&
                      !event.key.repeat &&
                      !console.isOpen()) {
-                event_bus.publish(LogMessage{ "test event from spacebar" });
+                eventBus.publish(LogMessage{ "test event from spacebar" });
             }
         }
 
