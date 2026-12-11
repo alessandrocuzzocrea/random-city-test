@@ -25,10 +25,11 @@
 #include "events/event_bus.h"
 #include "events/events.h"
 #include "game/game_state.h"
+#include "gfx/camera.h"
+#include "gfx/camera_uniform.h"
 #include "gfx/gfx.h"
 #include "gfx/mesh.h"
 #include "gfx/mesh_data.h"
-#include "gfx/transform_uniform.h"
 #include "gfx/vertex.h"
 
 void print_log_message(const Event& event)
@@ -545,7 +546,12 @@ int main() {
     bool running = true;
     SDL_Event event;
 
-    const Uint64 start_time = SDL_GetTicks();
+    // look at the origin.
+    Camera camera(glm::vec3(3.0f, 2.0f, 5.0f), glm::vec3(0.0f, 0.0f, 0.0f));
+
+    // only while the right mouse button is pressed
+    bool looking = false;
+    Uint64 last_ticks = SDL_GetTicks();
 
     while (running)
     {
@@ -559,6 +565,11 @@ int main() {
                 event.key.scancode == SDL_SCANCODE_GRAVE) {
                 if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                     console.toggle();
+
+                    if (console.isOpen() && looking) {
+                        looking = false;
+                        SDL_SetWindowRelativeMouseMode(window, false);
+                    }
                 }
                 continue;
             }
@@ -570,6 +581,29 @@ int main() {
 
             ImGui_ImplSDL3_ProcessEvent(&event);
 
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                event.button.button == SDL_BUTTON_RIGHT &&
+                !console.isOpen()) {
+                looking = true;
+                SDL_SetWindowRelativeMouseMode(window, true);
+            }
+            else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+                     event.button.button == SDL_BUTTON_RIGHT) {
+                looking = false;
+                SDL_SetWindowRelativeMouseMode(window, false);
+            }
+            else if (event.type == SDL_EVENT_MOUSE_MOTION && looking) {
+                float sensitivity = 0.1f;
+                camera.look(
+                    -event.motion.xrel * sensitivity,
+                    -event.motion.yrel * sensitivity
+                );
+            }
+            else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST && looking) {
+                looking = false;
+                SDL_SetWindowRelativeMouseMode(window, false);
+            }
+
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
             }
@@ -578,6 +612,38 @@ int main() {
                      !event.key.repeat &&
                      !console.isOpen()) {
                 eventBus.publish(LogMessage{ "test event from spacebar" });
+            }
+        }
+
+        Uint64 now = SDL_GetTicks();
+        float dt = (now - last_ticks) / 1000.0f;
+        last_ticks = now;
+
+        if (dt > 0.1f) {
+            dt = 0.1f;
+        }
+
+        if (!console.isOpen()) {
+            const bool* keys = SDL_GetKeyboardState(nullptr);
+            float move_speed = 3.0f;
+
+            if (keys[SDL_SCANCODE_W]) {
+                camera.moveForward(move_speed * dt);
+            }
+            if (keys[SDL_SCANCODE_S]) {
+                camera.moveForward(-move_speed * dt);
+            }
+            if (keys[SDL_SCANCODE_A]) {
+                camera.moveRight(-move_speed * dt);
+            }
+            if (keys[SDL_SCANCODE_D]) {
+                camera.moveRight(move_speed * dt);
+            }
+            if (keys[SDL_SCANCODE_Q]) {
+                camera.moveUp(-move_speed * dt);
+            }
+            if (keys[SDL_SCANCODE_E]) {
+                camera.moveUp(move_speed * dt);
             }
         }
 
@@ -609,15 +675,6 @@ int main() {
 
             ImGui::Text("ui test");
 
-            static float rot = 1.0f;
-
-            ImGui::SliderFloat(
-                "rot",
-                &rot,
-                0.0f,
-                5.0f
-            );
-
             ImGui::End();
 
             console.draw();
@@ -642,13 +699,18 @@ int main() {
             int pixel_height = 0;
             SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height);
 
-            TransformUniform transform{};
-            transform.time = rot;
-            transform.aspect = pixel_height > 0
-                ? static_cast<float>(pixel_width) / static_cast<float>(pixel_height)
-                : 1.0f;
+            float aspect = 1.0f;
+            if (pixel_height > 0) {
+                aspect = static_cast<float>(pixel_width) /
+                         static_cast<float>(pixel_height);
+            }
 
-            SDL_PushGPUVertexUniformData(cmd, 0, &transform, sizeof(transform));
+            CameraUniform camera_uniform = {};
+            camera_uniform.view_projection = camera.viewProjection(aspect);
+
+            SDL_PushGPUVertexUniformData(
+                cmd, 0, &camera_uniform, sizeof(camera_uniform)
+            );
 
             for (const Mesh& mesh : meshes) {
                 SDL_GPUBufferBinding vertex_binding{};
