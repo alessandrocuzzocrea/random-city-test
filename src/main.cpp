@@ -4,7 +4,6 @@
 #include <SDL3/SDL_gpu.h>
 
 #include <sol/sol.hpp>
-#include <cassert>
 
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
@@ -297,9 +296,8 @@ void run_lua_command(sol::state& lua, EventBus& event_bus, const Event& event)
     event_bus.publish(LogMessage{ std::move(line) });
 }
 
-int main() {
-    std::cout << "Hello, world!!!\n";
-
+int initLua(sol::state& lua, EventBus& eventBus)
+{
     //  ___       ___  ___  ________
     // |\  \     |\  \|\  \|\   __  \
     // \ \  \    \ \  \\\  \ \  \|\  \
@@ -315,17 +313,12 @@ int main() {
     //        \ \__\ \ \_______\____\_\  \   \ \__\
     //         \|__|  \|_______|\_________\   \|__|
     //                         \|_________|
-    EventBus event_bus;
-    event_bus.subscribe(print_log_message);
 
-    Console console(event_bus);
-
-    sol::state lua;
     lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table);
 
     lua_State* lua_state = lua.lua_state();
 
-    lua.set_function("print", [&event_bus, lua_state](sol::variadic_args args) {
+    lua.set_function("print", [&eventBus, lua_state](sol::variadic_args args) {
         std::string line;
 
         for (auto arg : args) {
@@ -340,21 +333,39 @@ int main() {
             lua_pop(lua_state, 1);
         }
 
-        event_bus.publish(LogMessage{ std::move(line) });
+        eventBus.publish(LogMessage{ std::move(line) });
     });
 
-    int x = 0;
-    lua.set_function("beep", [&x]{ ++x; });
-    lua.script("beep()");
-    assert(x == 1);
-
-    event_bus.subscribe([&lua, &event_bus](const Event& event) {
-        run_lua_command(lua, event_bus, event);
+    eventBus.subscribe([&lua, &eventBus](const Event& event) {
+        run_lua_command(lua, eventBus, event);
     });
 
     lua.script(R"(
         print("hello from LUA!!")
     )");
+
+    return 0;
+}
+
+
+int initGame(sol::state& lua, EventBus& eventBus)
+{
+    initLua(lua, eventBus);
+
+    return 0;
+}
+
+int main() {
+    std::cout << "Hello, world!!!\n";
+
+    sol::state lua;
+
+    EventBus eventBus;
+    eventBus.subscribe(print_log_message);
+
+    Console console(eventBus);
+
+    initGame(lua, eventBus);
 
     // ASSimp test
     Assimp::Importer importer;
@@ -619,7 +630,7 @@ int main() {
                      event.key.scancode == SDL_SCANCODE_SPACE &&
                      !event.key.repeat &&
                      !console.isOpen()) {
-                event_bus.publish(LogMessage{ "test event from spacebar" });
+                eventBus.publish(LogMessage{ "test event from spacebar" });
             }
         }
 
