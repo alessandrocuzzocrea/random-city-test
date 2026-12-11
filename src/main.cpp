@@ -249,6 +249,54 @@ void print_log_message(const Event& event)
     }
 }
 
+void run_lua_command(sol::state& lua, EventBus& event_bus, const Event& event)
+{
+    const auto* console_command = dynamic_cast<const ConsoleCommand*>(&event);
+
+    if (!console_command)
+    {
+        return;
+    }
+
+    sol::protected_function_result result =
+        lua.safe_script("return " + console_command->command, sol::script_pass_on_error);
+
+    if (!result.valid())
+    {
+        result = lua.safe_script(console_command->command, sol::script_pass_on_error);
+    }
+
+    if (!result.valid())
+    {
+        const sol::error error = result;
+
+        event_bus.publish(LogMessage{ std::string(">> error: ") + error.what() });
+        return;
+    }
+
+    if (result.return_count() == 0)
+    {
+        return;
+    }
+
+    lua_State* lua_state = lua.lua_state();
+    std::string line = ">>";
+
+    for (int i = 0; i < result.return_count(); ++i)
+    {
+        sol::stack::push(lua_state, result.get<sol::object>(i));
+
+        std::size_t length = 0;
+        const char* text = luaL_tolstring(lua_state, -1, &length);
+
+        line += ' ';
+        line.append(text, length);
+        lua_pop(lua_state, 2);
+    }
+
+    event_bus.publish(LogMessage{ std::move(line) });
+}
+
 int main() {
     std::cout << "Hello, world!!!\n";
 
@@ -282,7 +330,7 @@ int main() {
 
         for (auto arg : args) {
             if (!line.empty()) {
-                line += '\t';
+                line += ' ';
             }
 
             std::size_t length = 0;
@@ -299,6 +347,10 @@ int main() {
     lua.set_function("beep", [&x]{ ++x; });
     lua.script("beep()");
     assert(x == 1);
+
+    event_bus.subscribe([&lua, &event_bus](const Event& event) {
+        run_lua_command(lua, event_bus, event);
+    });
 
     lua.script(R"(
         print("hello from LUA!!")
