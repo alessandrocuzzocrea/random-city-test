@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 #include <cstdint>
@@ -26,7 +27,7 @@
 #include "events/events.h"
 #include "game/game_state.h"
 #include "gfx/gfx.h"
-#include "gfx/gpu_model.h"
+#include "gfx/mesh.h"
 #include "gfx/mesh_data.h"
 #include "gfx/transform_uniform.h"
 #include "gfx/vertex.h"
@@ -446,8 +447,10 @@ int main() {
 
     GFX gfx(gpu);
 
-    GPUModel model;
-    if (!gfx.uploadMesh(data, model)) {
+    std::optional<Mesh> mesh;
+    mesh.emplace(gfx, data);
+
+    if (!mesh->valid()) {
         return 1;
     }
     std::cout << "Model uploaded to GPU!\n";
@@ -633,7 +636,7 @@ int main() {
             SDL_BindGPUGraphicsPipeline(pass, pipeline);
 
             SDL_GPUBufferBinding vertex_binding{};
-            vertex_binding.buffer = model.vertex_buffer;
+            vertex_binding.buffer = mesh->vertexBuffer();
             vertex_binding.offset = 0;
 
             SDL_BindGPUVertexBuffers(
@@ -644,7 +647,7 @@ int main() {
             );
 
             SDL_GPUBufferBinding index_binding{};
-            index_binding.buffer = model.index_buffer;
+            index_binding.buffer = mesh->indexBuffer();
             index_binding.offset = 0;
 
             SDL_BindGPUIndexBuffer(
@@ -671,7 +674,7 @@ int main() {
 
             SDL_DrawGPUIndexedPrimitives(
                 pass,
-                model.index_count,
+                mesh->indexCount(),
                 1,
                 0,
                 0,
@@ -706,8 +709,7 @@ int main() {
     }
 
     SDL_WaitForGPUIdle(gpu);
-    SDL_ReleaseGPUBuffer(gpu, model.vertex_buffer);
-    SDL_ReleaseGPUBuffer(gpu, model.index_buffer);
+    mesh.reset();
     SDL_ReleaseGPUGraphicsPipeline(gpu, pipeline);
     SDL_ReleaseWindowFromGPUDevice(gpu, window);
 
