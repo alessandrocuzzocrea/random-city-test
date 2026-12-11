@@ -472,6 +472,11 @@ int main() {
 
     ImGui::StyleColorsDark();
 
+    float UI_SCALE = 2.0f;
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.FontScaleMain = UI_SCALE;
+    style.ScaleAllSizes(UI_SCALE);
+
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
