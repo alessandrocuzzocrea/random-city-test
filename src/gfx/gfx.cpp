@@ -43,14 +43,26 @@ SDL_GPUShader* GFX::load_shader(
 MeshData GFX::extractMesh(const aiMesh* mesh) {
     MeshData result;
 
+    const bool has_normals = mesh->HasNormals();
+    const bool has_uvs = mesh->HasTextureCoords(0);
+
     for (unsigned int i = 0; i < mesh->mNumVertices; i++) {
         const auto& p = mesh->mVertices[i];
-        const auto& n = mesh->mNormals[i];
-        const auto& uv = mesh->mTextureCoords[0][i];
+
+        aiVector3D normal(0.0f, 0.0f, 1.0f);
+        aiVector3D uv(0.0f, 0.0f, 0.0f);
+
+        if (has_normals) {
+            normal = mesh->mNormals[i];
+        }
+
+        if (has_uvs) {
+            uv = mesh->mTextureCoords[0][i];
+        }
 
         result.vertices.push_back({
             p.x, p.y, p.z,
-            n.x, n.y, n.z,
+            normal.x, normal.y, normal.z,
             uv.x, uv.y
         });
     }
