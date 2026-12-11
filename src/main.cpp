@@ -588,6 +588,23 @@ int main() {
     {
         while (SDL_PollEvent(&event))
         {
+            // Console toggle lives outside of ImGui so it works even when
+            // ImGui is not capturing the keyboard. The grave key and its
+            // text input are consumed so they never reach the game.
+            if ((event.type == SDL_EVENT_KEY_DOWN ||
+                 event.type == SDL_EVENT_KEY_UP) &&
+                event.key.scancode == SDL_SCANCODE_GRAVE) {
+                if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                    console.toggle();
+                }
+                continue;
+            }
+
+            if (event.type == SDL_EVENT_TEXT_INPUT &&
+                std::strcmp(event.text.text, "`") == 0) {
+                continue;
+            }
+
             ImGui_ImplSDL3_ProcessEvent(&event);
 
             if (event.type == SDL_EVENT_QUIT) {
@@ -595,7 +612,8 @@ int main() {
             }
             else if (event.type == SDL_EVENT_KEY_DOWN &&
                      event.key.scancode == SDL_SCANCODE_SPACE &&
-                     !event.key.repeat) {
+                     !event.key.repeat &&
+                     !console.isOpen()) {
                 event_bus.publish(LogMessage{ "test event from spacebar" });
             }
         }
@@ -637,9 +655,9 @@ int main() {
                 5.0f
             );
 
-            console.draw();
-
             ImGui::End();
+
+            console.draw();
 
             ImGui::Render();
 
