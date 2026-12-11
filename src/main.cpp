@@ -249,6 +249,54 @@ void print_log_message(const Event& event)
     }
 }
 
+void run_lua_command(sol::state& lua, EventBus& event_bus, const Event& event)
+{
+    const auto* console_command = dynamic_cast<const ConsoleCommand*>(&event);
+
+    if (!console_command)
+    {
+        return;
+    }
+
+    sol::protected_function_result result =
+        lua.safe_script("return " + console_command->command, sol::script_pass_on_error);
+
+    if (!result.valid())
+    {
+        result = lua.safe_script(console_command->command, sol::script_pass_on_error);
+    }
+
+    if (!result.valid())
+    {
+        const sol::error error = result;
+
+        event_bus.publish(LogMessage{ std::string(">> error: ") + error.what() });
+        return;
+    }
+
+    if (result.return_count() == 0)
+    {
+        return;
+    }
+
+    lua_State* lua_state = lua.lua_state();
+    std::string line = ">>";
+
+    for (int i = 0; i < result.return_count(); ++i)
+    {
+        sol::stack::push(lua_state, result.get<sol::object>(i));
+
+        std::size_t length = 0;
+        const char* text = luaL_tolstring(lua_state, -1, &length);
+
+        line += ' ';
+        line.append(text, length);
+        lua_pop(lua_state, 2);
+    }
+
+    event_bus.publish(LogMessage{ std::move(line) });
+}
+
 int main() {
     std::cout << "Hello, world!!!\n";
 
@@ -267,13 +315,42 @@ int main() {
     //        \ \__\ \ \_______\____\_\  \   \ \__\
     //         \|__|  \|_______|\_________\   \|__|
     //                         \|_________|
+    EventBus event_bus;
+    event_bus.subscribe(print_log_message);
+
+    Console console(event_bus);
+
     sol::state lua;
     lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table);
+
+    lua_State* lua_state = lua.lua_state();
+
+    lua.set_function("print", [&event_bus, lua_state](sol::variadic_args args) {
+        std::string line;
+
+        for (auto arg : args) {
+            if (!line.empty()) {
+                line += ' ';
+            }
+
+            std::size_t length = 0;
+            const char* text = luaL_tolstring(lua_state, arg.stack_index(), &length);
+
+            line.append(text, length);
+            lua_pop(lua_state, 1);
+        }
+
+        event_bus.publish(LogMessage{ std::move(line) });
+    });
 
     int x = 0;
     lua.set_function("beep", [&x]{ ++x; });
     lua.script("beep()");
     assert(x == 1);
+
+    event_bus.subscribe([&lua, &event_bus](const Event& event) {
+        run_lua_command(lua, event_bus, event);
+    });
 
     lua.script(R"(
         print("hello from LUA!!")
@@ -507,15 +584,27 @@ int main() {
 
     const Uint64 start_time = SDL_GetTicks();
 
-    Console console;
-
-    EventBus event_bus;
-    event_bus.subscribe(print_log_message);
-
     while (running)
     {
         while (SDL_PollEvent(&event))
         {
+            // Console toggle lives outside of ImGui so it works even when
+            // ImGui is not capturing the keyboard. The grave key and its
+            // text input are consumed so they never reach the game.
+            if ((event.type == SDL_EVENT_KEY_DOWN ||
+                 event.type == SDL_EVENT_KEY_UP) &&
+                event.key.scancode == SDL_SCANCODE_GRAVE) {
+                if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                    console.toggle();
+                }
+                continue;
+            }
+
+            if (event.type == SDL_EVENT_TEXT_INPUT &&
+                std::strcmp(event.text.text, "`") == 0) {
+                continue;
+            }
+
             ImGui_ImplSDL3_ProcessEvent(&event);
 
             if (event.type == SDL_EVENT_QUIT) {
@@ -523,7 +612,8 @@ int main() {
             }
             else if (event.type == SDL_EVENT_KEY_DOWN &&
                      event.key.scancode == SDL_SCANCODE_SPACE &&
-                     !event.key.repeat) {
+                     !event.key.repeat &&
+                     !console.isOpen()) {
                 event_bus.publish(LogMessage{ "test event from spacebar" });
             }
         }
@@ -565,9 +655,9 @@ int main() {
                 5.0f
             );
 
-            console.draw();
-
             ImGui::End();
+
+            console.draw();
 
             ImGui::Render();
 
@@ -633,9 +723,9 @@ int main() {
 
             SDL_EndGPURenderPass(pass);
 
-             ImGui_ImplSDLGPU3_PrepareDrawData(draw_data, cmd);
+            ImGui_ImplSDLGPU3_PrepareDrawData(draw_data, cmd);
 
-              SDL_GPUColorTargetInfo gui_target{};
+            SDL_GPUColorTargetInfo gui_target{};
             gui_target.texture = swapchain;
             gui_target.load_op = SDL_GPU_LOADOP_LOAD;
             gui_target.store_op = SDL_GPU_STOREOP_STORE;
