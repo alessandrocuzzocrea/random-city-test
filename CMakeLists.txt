@@ -17,6 +17,7 @@ add_executable(random_city
     src/events/event_bus.cpp
     src/game/game_state.cpp
     src/gfx/gfx.cpp
+    src/gfx/mesh.cpp
     src/ui/console.cpp
 )
 
