@@ -1,4 +1,5 @@
 build/
+build-*/
 external/
 vcpkg_installed/
 *.user
