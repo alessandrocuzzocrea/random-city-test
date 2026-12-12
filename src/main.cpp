@@ -429,10 +429,7 @@ int main() {
 
     Uint32 kTerrainCells = 16;
     float kTerrainCellSize = 1.0f;
-
-    meshAssets.push_back(
-        makeTerrain(kTerrainCells, kTerrainCellSize)
-    );
+    float kTerrainLineHeight = 0.01f;
 
     // ________  ________          _________  _______   ________  _________
     // |\_____  \|\   ___ \        |\___   ___\\  ___ \ |\   ____\|\___   ___\
@@ -713,8 +710,25 @@ int main() {
     bool looking = false;
     Uint64 last_ticks = SDL_GetTicks();
 
-    while (running)
     {
+        Terrain terrain(
+            gfx,
+            kTerrainCells,
+            kTerrainCellSize,
+            kTerrainLineHeight,
+            SDL_GetGPUSwapchainTextureFormat(gpu, window),
+            scene_depth_format
+        );
+
+        if (!terrain.valid()) {
+            std::cerr << "Terrain creation failed\n";
+            return 1;
+        }
+
+        std::cout << "Terrain ready!\n";
+
+        while (running)
+        {
         while (SDL_PollEvent(&event))
         {
             // Console toggle lives outside of ImGui so it works even when
@@ -959,6 +973,8 @@ int main() {
                 );
             }
 
+            terrain.draw(pass, pipeline);
+
             SDL_EndGPURenderPass(pass);
 
             if (engineState.visualize_depth) {
@@ -1009,7 +1025,9 @@ int main() {
         }
     }
 
-    SDL_WaitForGPUIdle(gpu);
+        SDL_WaitForGPUIdle(gpu);
+    }
+
     meshes.clear();
 
     if (depth_texture) {
