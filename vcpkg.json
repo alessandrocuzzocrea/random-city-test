@@ -12,6 +12,7 @@
     "sol2",
     "assimp",
     "glm",
+    "catch2",
     {
       "name": "imgui",
       "features": [
@@ -24,6 +25,7 @@
     { "name": "sdl3",   "version": "3.4.22" },
     { "name": "sol2",   "version": "3.5.0", "port-version": 1 },
     { "name": "assimp", "version": "6.0.6" },
-    { "name": "glm",    "version": "1.0.3" }
+    { "name": "glm",    "version": "1.0.3" },
+    { "name": "catch2", "version-semver": "3.16.1" }
   ]
 }

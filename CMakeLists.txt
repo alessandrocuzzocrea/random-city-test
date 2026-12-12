@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.24)
 project(random_city LANGUAGES C CXX)
 
+include(CTest)
+
 option(RANDOM_CITY_WERROR "Treat compiler warnings as errors" ON)
 option(RANDOM_CITY_MSVC_ANALYZE "Run MSVC code analysis (/analyze)" OFF)
 option(RANDOM_CITY_MSVC_SPECTRE "Build with Spectre mitigation (/Qspectre)" OFF)
@@ -89,3 +91,31 @@ target_link_libraries(random_city PRIVATE
 )
 
 random_city_apply_compiler_flags(random_city)
+
+if(BUILD_TESTING)
+    find_package(Catch2 3 CONFIG REQUIRED)
+
+    add_executable(random_city_tests
+        tests/test_main.cpp
+        src/events/event_bus.cpp
+        src/game/game_state.cpp
+    )
+
+    target_include_directories(random_city_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(random_city_tests PRIVATE Catch2::Catch2WithMain)
+
+    random_city_apply_compiler_flags(random_city_tests)
+
+    if(RANDOM_CITY_ASAN)
+        target_compile_definitions(random_city_tests PRIVATE
+            _DISABLE_STRING_ANNOTATION
+            _DISABLE_VECTOR_ANNOTATION
+        )
+    endif()
+
+    include(Catch)
+    catch_discover_tests(random_city_tests)
+endif()
