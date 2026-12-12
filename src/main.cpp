@@ -797,6 +797,12 @@ int main() {
             dt = 0.1f;
         }
 
+        // quick and dirty fps counter
+        float fps = 0.0f;
+        if (dt > 0.0f) {
+            fps = 1.0f / dt;
+        }
+
         if (!console.isOpen()) {
             const bool* keys = SDL_GetKeyboardState(nullptr);
             float move_speed = 3.0f;
@@ -883,7 +889,7 @@ int main() {
             ImGui::NewFrame();
             ImGui::Begin("Loller City");
 
-            ImGui::Text("ui test");
+            ImGui::Text("FPS: %.1f", fps);
 
             ImGui::End();
 
@@ -1044,7 +1050,6 @@ int main() {
         SDL_ReleaseGPUGraphicsPipeline(gpu, depth_viz_pipeline);
         depth_viz_pipeline = nullptr;
     }
-
     SDL_ReleaseGPUGraphicsPipeline(gpu, pipeline);
     SDL_ReleaseWindowFromGPUDevice(gpu, window);
 
