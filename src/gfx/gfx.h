@@ -15,7 +15,8 @@ public:
     SDL_GPUShader* load_shader(
         const char* path,
         SDL_GPUShaderStage stage,
-        Uint32 num_uniform_buffers
+        Uint32 num_uniform_buffers,
+        Uint32 num_samplers = 0
     );
 
     static MeshData extractMesh(const aiMesh* mesh);
