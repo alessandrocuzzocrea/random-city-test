@@ -954,6 +954,29 @@ int main() {
 
             SDL_EndGPURenderPass(pass);
 
+            if (engineState.visualize_depth) {
+                SDL_GPUColorTargetInfo viz_target{};
+                viz_target.texture = swapchain;
+                viz_target.load_op = SDL_GPU_LOADOP_LOAD;
+                viz_target.store_op = SDL_GPU_STOREOP_STORE;
+
+                SDL_GPURenderPass* viz_pass = SDL_BeginGPURenderPass(
+                    cmd, &viz_target, 1, nullptr
+                );
+
+                SDL_BindGPUGraphicsPipeline(viz_pass, depth_viz_pipeline);
+
+                SDL_GPUTextureSamplerBinding depth_binding{};
+                depth_binding.texture = depth_texture;
+                depth_binding.sampler = depth_sampler;
+
+                SDL_BindGPUFragmentSamplers(viz_pass, 0, &depth_binding, 1);
+
+                SDL_DrawGPUPrimitives(viz_pass, 3, 1, 0, 0);
+
+                SDL_EndGPURenderPass(viz_pass);
+            }
+
             ImGui_ImplSDLGPU3_PrepareDrawData(draw_data, cmd);
 
             SDL_GPUColorTargetInfo gui_target{};
