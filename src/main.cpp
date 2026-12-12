@@ -625,6 +625,69 @@ int main() {
     SDL_ReleaseGPUShader(gpu, vertex_shader);
     SDL_ReleaseGPUShader(gpu, fragment_shader);
 
+    SDL_GPUSamplerCreateInfo depth_sampler_info{};
+    depth_sampler_info.min_filter = SDL_GPU_FILTER_NEAREST;
+    depth_sampler_info.mag_filter = SDL_GPU_FILTER_NEAREST;
+    depth_sampler_info.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+    depth_sampler_info.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    depth_sampler_info.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    depth_sampler_info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+
+    SDL_GPUSampler* depth_sampler =
+        SDL_CreateGPUSampler(gpu, &depth_sampler_info);
+
+    if (!depth_sampler) {
+        std::cerr << "Depth sampler creation failed: "
+                  << SDL_GetError() << '\n';
+        return 1;
+    }
+
+    SDL_GPUShader* depth_viz_vertex_shader = gfx.load_shader(
+        "shaders/depth_visualize.vert.spv",
+        SDL_GPU_SHADERSTAGE_VERTEX,
+        0
+    );
+
+    SDL_GPUShader* depth_viz_fragment_shader = gfx.load_shader(
+        "shaders/depth_visualize.frag.spv",
+        SDL_GPU_SHADERSTAGE_FRAGMENT,
+        0,
+        1
+    );
+
+    if (!depth_viz_vertex_shader || !depth_viz_fragment_shader) {
+        return 1;
+    }
+
+    SDL_GPUColorTargetDescription depth_viz_color_target{};
+    depth_viz_color_target.format =
+        SDL_GetGPUSwapchainTextureFormat(gpu, window);
+
+    SDL_GPUGraphicsPipelineCreateInfo depth_viz_pipeline_info{};
+    depth_viz_pipeline_info.vertex_shader = depth_viz_vertex_shader;
+    depth_viz_pipeline_info.fragment_shader = depth_viz_fragment_shader;
+    depth_viz_pipeline_info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    depth_viz_pipeline_info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    depth_viz_pipeline_info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    depth_viz_pipeline_info.multisample_state.sample_count =
+        SDL_GPU_SAMPLECOUNT_1;
+    depth_viz_pipeline_info.target_info.color_target_descriptions =
+        &depth_viz_color_target;
+    depth_viz_pipeline_info.target_info.num_color_targets = 1;
+    depth_viz_pipeline_info.target_info.has_depth_stencil_target = false;
+
+    SDL_GPUGraphicsPipeline* depth_viz_pipeline =
+        SDL_CreateGPUGraphicsPipeline(gpu, &depth_viz_pipeline_info);
+
+    SDL_ReleaseGPUShader(gpu, depth_viz_vertex_shader);
+    SDL_ReleaseGPUShader(gpu, depth_viz_fragment_shader);
+
+    if (!depth_viz_pipeline) {
+        std::cerr << "Depth visualization pipeline creation failed: "
+                  << SDL_GetError() << '\n';
+        return 1;
+    }
+
     //big loop
 
     // The 3D scene renders into this depth texture.
