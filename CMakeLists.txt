@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.24)
 project(random_city LANGUAGES C CXX)
 
+option(RANDOM_CITY_ASAN "Build with MSVC AddressSanitizer" OFF)
+
+if(RANDOM_CITY_ASAN)
+    string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -36,3 +42,22 @@ target_link_libraries(random_city PRIVATE
     imgui::imgui
     glm::glm
 )
+
+if(RANDOM_CITY_ASAN)
+    if(MSVC)
+        target_compile_options(random_city PRIVATE /fsanitize=address)
+        # The compiler emits /INFERASANLIBS in .drectve; passing
+        # /fsanitize=address to link.exe directly is rejected (LNK4044).
+        target_link_options(random_city PRIVATE /INCREMENTAL:NO)
+        # The runtime DLL lives next to cl.exe, which is not on PATH when
+        # launched from VS Code. Copy it beside the exe.
+        get_filename_component(msvc_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+        add_custom_command(TARGET random_city POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${msvc_bin_dir}/$<IF:$<CONFIG:Debug>,clang_rt.asan_dbg_dynamic-x86_64.dll,clang_rt.asan_dynamic-x86_64.dll>"
+                "$<TARGET_FILE_DIR:random_city>"
+            COMMENT "Copying AddressSanitizer runtime DLL")
+    else()
+        message(FATAL_ERROR "RANDOM_CITY_ASAN is currently only supported with MSVC")
+    endif()
+endif()
