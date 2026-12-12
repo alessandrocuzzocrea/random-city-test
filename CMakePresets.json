@@ -21,6 +21,15 @@
       "name": "dev",
       "displayName": "MSVC x64 (vcpkg manifest)",
       "inherits": "base"
+    },
+    {
+      "name": "asan",
+      "displayName": "MSVC x64 + AddressSanitizer",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-asan",
+      "cacheVariables": {
+        "RANDOM_CITY_ASAN": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -35,6 +44,12 @@
       "displayName": "Release",
       "configurePreset": "dev",
       "configuration": "Release"
+    },
+    {
+      "name": "asan-debug",
+      "displayName": "Debug + ASan",
+      "configurePreset": "asan",
+      "configuration": "Debug"
     }
   ]
 }

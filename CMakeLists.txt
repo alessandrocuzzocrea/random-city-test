@@ -1,6 +1,21 @@
 cmake_minimum_required(VERSION 3.24)
 project(random_city LANGUAGES C CXX)
 
+include(CTest)
+
+option(RANDOM_CITY_WERROR "Treat compiler warnings as errors" ON)
+option(RANDOM_CITY_MSVC_ANALYZE "Run MSVC code analysis (/analyze)" OFF)
+option(RANDOM_CITY_MSVC_SPECTRE "Build with Spectre mitigation (/Qspectre)" OFF)
+option(RANDOM_CITY_ASAN "Build with MSVC AddressSanitizer" OFF)
+
+if(RANDOM_CITY_WERROR)
+    set(CMAKE_COMPILE_WARNING_AS_ERROR ON)
+endif()
+
+if(RANDOM_CITY_ASAN)
+    string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -12,6 +27,44 @@ find_package(SDL3 CONFIG REQUIRED)
 find_package(assimp CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
+
+function(random_city_apply_compiler_flags target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE
+            /W4 /permissive- /sdl /utf-8
+            /Zc:__cplusplus /Zc:preprocessor
+            /GS /guard:cf)
+        target_link_options(${target} PRIVATE
+            /guard:cf /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA)
+
+        if(RANDOM_CITY_MSVC_ANALYZE)
+            target_compile_options(${target} PRIVATE /analyze /analyze:external-)
+        else()
+            target_compile_options(${target} PRIVATE /MP)
+        endif()
+
+        if(RANDOM_CITY_MSVC_SPECTRE)
+            get_filename_component(msvc_toolset_dir "${CMAKE_CXX_COMPILER}/../../.." ABSOLUTE)
+            if(NOT EXISTS "${msvc_toolset_dir}/lib/spectre/x64")
+                message(FATAL_ERROR
+                    "RANDOM_CITY_MSVC_SPECTRE=ON but the Spectre-mitigated "
+                    "libraries are not installed for this toolset.")
+            endif()
+            target_compile_options(${target} PRIVATE /Qspectre)
+        endif()
+
+        if(RANDOM_CITY_ASAN)
+            target_compile_options(${target} PRIVATE /fsanitize=address)
+            target_link_options(${target} PRIVATE /INCREMENTAL:NO)
+            get_filename_component(msvc_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${msvc_bin_dir}/$<IF:$<CONFIG:Debug>,clang_rt.asan_dbg_dynamic-x86_64.dll,clang_rt.asan_dynamic-x86_64.dll>"
+                    "$<TARGET_FILE_DIR:${target}>"
+                COMMENT "Copying AddressSanitizer runtime DLL")
+        endif()
+    endif()
+endfunction()
 
 add_executable(random_city
     src/main.cpp
@@ -36,3 +89,33 @@ target_link_libraries(random_city PRIVATE
     imgui::imgui
     glm::glm
 )
+
+random_city_apply_compiler_flags(random_city)
+
+if(BUILD_TESTING)
+    find_package(Catch2 3 CONFIG REQUIRED)
+
+    add_executable(random_city_tests
+        tests/test_main.cpp
+        src/events/event_bus.cpp
+        src/game/game_state.cpp
+    )
+
+    target_include_directories(random_city_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+
+    target_link_libraries(random_city_tests PRIVATE Catch2::Catch2WithMain)
+
+    random_city_apply_compiler_flags(random_city_tests)
+
+    if(RANDOM_CITY_ASAN)
+        target_compile_definitions(random_city_tests PRIVATE
+            _DISABLE_STRING_ANNOTATION
+            _DISABLE_VECTOR_ANNOTATION
+        )
+    endif()
+
+    include(Catch)
+    catch_discover_tests(random_city_tests)
+endif()
