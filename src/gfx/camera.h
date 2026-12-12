@@ -1,0 +1,23 @@
+#pragma once
+
+#include <glm/glm.hpp>
+
+class Camera {
+public:
+    Camera(const glm::vec3& position, const glm::vec3& target);
+
+    void look(float yaw_delta, float pitch_delta);
+    void moveForward(float distance);
+    void moveRight(float distance);
+    void moveUp(float distance);
+
+    glm::mat4 viewProjection(float aspect) const;
+
+private:
+    glm::vec3 getForward() const;
+    glm::vec3 getRight() const;
+
+    glm::vec3 position;
+    float yaw = 0.0f;
+    float pitch = 0.0f;
+};
