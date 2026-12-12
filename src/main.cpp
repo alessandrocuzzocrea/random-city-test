@@ -1010,6 +1010,16 @@ int main() {
         depth_texture = nullptr;
     }
 
+    if (depth_sampler) {
+        SDL_ReleaseGPUSampler(gpu, depth_sampler);
+        depth_sampler = nullptr;
+    }
+
+    if (depth_viz_pipeline) {
+        SDL_ReleaseGPUGraphicsPipeline(gpu, depth_viz_pipeline);
+        depth_viz_pipeline = nullptr;
+    }
+
     SDL_ReleaseGPUGraphicsPipeline(gpu, pipeline);
     SDL_ReleaseWindowFromGPUDevice(gpu, window);
 
