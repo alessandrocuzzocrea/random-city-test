@@ -9,7 +9,8 @@
 SDL_GPUShader* GFX::load_shader(
     const char* path,
     SDL_GPUShaderStage stage,
-    Uint32 num_uniform_buffers
+    Uint32 num_uniform_buffers,
+    Uint32 num_samplers
 ) {
     size_t code_size = 0;
     void* code = SDL_LoadFile(path, &code_size);
@@ -27,6 +28,7 @@ SDL_GPUShader* GFX::load_shader(
     info.format = SDL_GPU_SHADERFORMAT_SPIRV;
     info.stage = stage;
     info.num_uniform_buffers = num_uniform_buffers;
+    info.num_samplers = num_samplers;
 
     SDL_GPUShader* shader = SDL_CreateGPUShader(gpu, &info);
 

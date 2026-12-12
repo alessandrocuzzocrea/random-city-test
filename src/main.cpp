@@ -32,6 +32,10 @@
 #include "gfx/mesh_data.h"
 #include "gfx/vertex.h"
 
+struct EngineState {
+    bool visualize_depth = false;
+};
+
 void print_log_message(const Event& event)
 {
     const auto* log_message = dynamic_cast<const LogMessage*>(&event);
@@ -195,7 +199,8 @@ void loadLuaDirectory(
 void registerGameApi(
     sol::state& lua,
     EventBus& eventBus,
-    GameState& gameState
+    GameState& gameState,
+    EngineState& engineState
 )
 {
     sol::table game = lua.create_named_table("game");
@@ -233,9 +238,28 @@ void registerGameApi(
             return static_cast<lua_Integer>(gameState.resourceAmount(name));
         }
     );
+
+    sol::table engine = lua.create_named_table("engine");
+
+    engine.set_function(
+        "visualizeDepthBuffer",
+        [&engineState, &eventBus](sol::optional<bool> enabled) {
+            engineState.visualize_depth =
+                enabled.value_or(!engineState.visualize_depth);
+
+            eventBus.publish(LogMessage{
+                engineState.visualize_depth
+                    ? "depth buffer visualization: on"
+                    : "depth buffer visualization: off"
+            });
+
+            return engineState.visualize_depth;
+        }
+    );
 }
 
-int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState)
+int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
+            EngineState& engineState)
 {
     //  ___       ___  ___  ________
     // |\  \     |\  \|\  \|\   __  \
@@ -279,7 +303,7 @@ int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState)
         run_lua_command(lua, eventBus, event);
     });
 
-    registerGameApi(lua, eventBus, gameState);
+    registerGameApi(lua, eventBus, gameState, engineState);
 
     loadLuaDirectory(lua, eventBus, kScriptsRoot, ".lua", "lua scripts");
     loadLuaDirectory(lua, eventBus, kMapsRoot, ".map", "maps");
@@ -288,11 +312,60 @@ int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState)
 }
 
 
-int initGame(sol::state& lua, EventBus& eventBus, GameState& gameState)
+int initGame(sol::state& lua, EventBus& eventBus, GameState& gameState,
+             EngineState& engineState)
 {
-    initLua(lua, eventBus, gameState);
+    initLua(lua, eventBus, gameState, engineState);
 
     return 0;
+}
+
+SDL_GPUTextureFormat chooseSceneDepthFormat(SDL_GPUDevice* gpu)
+{
+    const SDL_GPUTextureUsageFlags usage =
+        SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET |
+        SDL_GPU_TEXTUREUSAGE_SAMPLER;
+
+    if (SDL_GPUTextureSupportsFormat(
+            gpu,
+            SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
+            SDL_GPU_TEXTURETYPE_2D,
+            usage)) {
+        return SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+    }
+
+    std::cerr << "D32_FLOAT depth sampling unsupported; "
+                 "falling back to D16_UNORM\n";
+
+    return SDL_GPU_TEXTUREFORMAT_D16_UNORM;
+}
+
+SDL_GPUTexture* createDepthTexture(
+    SDL_GPUDevice* gpu,
+    Uint32 width,
+    Uint32 height,
+    SDL_GPUTextureFormat format
+)
+{
+    SDL_GPUTextureCreateInfo info{};
+    info.type = SDL_GPU_TEXTURETYPE_2D;
+    info.format = format;
+    info.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET
+               | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    info.width = width;
+    info.height = height;
+    info.layer_count_or_depth = 1;
+    info.num_levels = 1;
+    info.sample_count = SDL_GPU_SAMPLECOUNT_1;
+
+    SDL_GPUTexture* texture = SDL_CreateGPUTexture(gpu, &info);
+
+    if (!texture) {
+        std::cerr << "Depth texture creation failed: "
+                  << SDL_GetError() << '\n';
+    }
+
+    return texture;
 }
 
 int main() {
@@ -306,8 +379,9 @@ int main() {
     Console console(eventBus);
 
     GameState gameState;
+    EngineState engineState;
 
-    initGame(lua, eventBus, gameState);
+    initGame(lua, eventBus, gameState, engineState);
 
     // ASSimp test
     const char* kModelPaths[] = {
@@ -408,6 +482,9 @@ int main() {
         SDL_Quit();
         return 1;
     }
+
+    const SDL_GPUTextureFormat scene_depth_format =
+        chooseSceneDepthFormat(gpu);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -524,8 +601,15 @@ int main() {
 
     pipeline_info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
 
+    pipeline_info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
+    pipeline_info.depth_stencil_state.enable_depth_test = true;
+    pipeline_info.depth_stencil_state.enable_depth_write = true;
+
     pipeline_info.target_info.color_target_descriptions = &color_target;
     pipeline_info.target_info.num_color_targets = 1;
+
+    pipeline_info.target_info.depth_stencil_format = scene_depth_format;
+    pipeline_info.target_info.has_depth_stencil_target = true; //depth stencil?
 
     SDL_GPUGraphicsPipeline* pipeline =
         SDL_CreateGPUGraphicsPipeline(gpu, &pipeline_info);
@@ -541,7 +625,76 @@ int main() {
     SDL_ReleaseGPUShader(gpu, vertex_shader);
     SDL_ReleaseGPUShader(gpu, fragment_shader);
 
+    SDL_GPUSamplerCreateInfo depth_sampler_info{};
+    depth_sampler_info.min_filter = SDL_GPU_FILTER_NEAREST;
+    depth_sampler_info.mag_filter = SDL_GPU_FILTER_NEAREST;
+    depth_sampler_info.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+    depth_sampler_info.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    depth_sampler_info.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    depth_sampler_info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+
+    SDL_GPUSampler* depth_sampler =
+        SDL_CreateGPUSampler(gpu, &depth_sampler_info);
+
+    if (!depth_sampler) {
+        std::cerr << "Depth sampler creation failed: "
+                  << SDL_GetError() << '\n';
+        return 1;
+    }
+
+    SDL_GPUShader* depth_viz_vertex_shader = gfx.load_shader(
+        "shaders/depth_visualize.vert.spv",
+        SDL_GPU_SHADERSTAGE_VERTEX,
+        0
+    );
+
+    SDL_GPUShader* depth_viz_fragment_shader = gfx.load_shader(
+        "shaders/depth_visualize.frag.spv",
+        SDL_GPU_SHADERSTAGE_FRAGMENT,
+        0,
+        1
+    );
+
+    if (!depth_viz_vertex_shader || !depth_viz_fragment_shader) {
+        return 1;
+    }
+
+    SDL_GPUColorTargetDescription depth_viz_color_target{};
+    depth_viz_color_target.format =
+        SDL_GetGPUSwapchainTextureFormat(gpu, window);
+
+    SDL_GPUGraphicsPipelineCreateInfo depth_viz_pipeline_info{};
+    depth_viz_pipeline_info.vertex_shader = depth_viz_vertex_shader;
+    depth_viz_pipeline_info.fragment_shader = depth_viz_fragment_shader;
+    depth_viz_pipeline_info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    depth_viz_pipeline_info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    depth_viz_pipeline_info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    depth_viz_pipeline_info.multisample_state.sample_count =
+        SDL_GPU_SAMPLECOUNT_1;
+    depth_viz_pipeline_info.target_info.color_target_descriptions =
+        &depth_viz_color_target;
+    depth_viz_pipeline_info.target_info.num_color_targets = 1;
+    depth_viz_pipeline_info.target_info.has_depth_stencil_target = false;
+
+    SDL_GPUGraphicsPipeline* depth_viz_pipeline =
+        SDL_CreateGPUGraphicsPipeline(gpu, &depth_viz_pipeline_info);
+
+    SDL_ReleaseGPUShader(gpu, depth_viz_vertex_shader);
+    SDL_ReleaseGPUShader(gpu, depth_viz_fragment_shader);
+
+    if (!depth_viz_pipeline) {
+        std::cerr << "Depth visualization pipeline creation failed: "
+                  << SDL_GetError() << '\n';
+        return 1;
+    }
+
     //big loop
+
+    // The 3D scene renders into this depth texture.
+    // It must match the size of the swapchain image we draw into.
+    SDL_GPUTexture* depth_texture = nullptr;
+    Uint32 depth_width = 0;
+    Uint32 depth_height = 0;
 
     bool running = true;
     SDL_Event event;
@@ -656,9 +809,11 @@ int main() {
         }
 
         SDL_GPUTexture* swapchain = nullptr;
+        Uint32 swapchain_width = 0;
+        Uint32 swapchain_height = 0;
 
         if (!SDL_WaitAndAcquireGPUSwapchainTexture(
-            cmd, window, &swapchain, nullptr, nullptr
+            cmd, window, &swapchain, &swapchain_width, &swapchain_height
         )) {
             std::cerr << SDL_GetError() << '\n';
             SDL_CancelGPUCommandBuffer(cmd);
@@ -667,6 +822,40 @@ int main() {
 
         if (swapchain)
         {
+            // if minimized window
+            if (swapchain_width == 0 || swapchain_height == 0) {
+                SDL_CancelGPUCommandBuffer(cmd);
+                continue;
+            }
+
+            // if resized window
+            if (swapchain_width != depth_width ||
+                swapchain_height != depth_height) {
+
+                // wait for gpu
+                SDL_WaitForGPUIdle(gpu);
+
+                if (depth_texture) {
+                    SDL_ReleaseGPUTexture(gpu, depth_texture);
+                    depth_texture = nullptr;
+                }
+
+                depth_texture = createDepthTexture(
+                    gpu,
+                    swapchain_width,
+                    swapchain_height,
+                    scene_depth_format
+                );
+
+                if (!depth_texture) {
+                    SDL_CancelGPUCommandBuffer(cmd);
+                    break;
+                }
+
+                depth_width = swapchain_width;
+                depth_height = swapchain_height;
+            }
+
             //imgui frame --------------------------------------------
             ImGui_ImplSDLGPU3_NewFrame();
             ImGui_ImplSDL3_NewFrame();
@@ -690,8 +879,27 @@ int main() {
             target.load_op = SDL_GPU_LOADOP_CLEAR;
             target.store_op = SDL_GPU_STOREOP_STORE;
 
-            SDL_GPURenderPass* pass =
-                SDL_BeginGPURenderPass(cmd, &target, 1, nullptr);
+            SDL_GPUDepthStencilTargetInfo depth_target{};
+            depth_target.texture = depth_texture;
+            depth_target.clear_depth = 1.0f;
+            depth_target.load_op = SDL_GPU_LOADOP_CLEAR;
+            depth_target.store_op = engineState.visualize_depth
+                ? SDL_GPU_STOREOP_STORE
+                : SDL_GPU_STOREOP_DONT_CARE;
+            depth_target.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+            depth_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+
+            SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(
+                cmd, &target, 1, &depth_target
+            );
+
+            // draw on the swapchain
+            SDL_GPUViewport viewport{};
+            viewport.w = static_cast<float>(swapchain_width);
+            viewport.h = static_cast<float>(swapchain_height);
+            viewport.min_depth = 0.0f;
+            viewport.max_depth = 1.0f;
+            SDL_SetGPUViewport(pass, &viewport);
 
             SDL_BindGPUGraphicsPipeline(pass, pipeline);
 
@@ -746,6 +954,29 @@ int main() {
 
             SDL_EndGPURenderPass(pass);
 
+            if (engineState.visualize_depth) {
+                SDL_GPUColorTargetInfo viz_target{};
+                viz_target.texture = swapchain;
+                viz_target.load_op = SDL_GPU_LOADOP_LOAD;
+                viz_target.store_op = SDL_GPU_STOREOP_STORE;
+
+                SDL_GPURenderPass* viz_pass = SDL_BeginGPURenderPass(
+                    cmd, &viz_target, 1, nullptr
+                );
+
+                SDL_BindGPUGraphicsPipeline(viz_pass, depth_viz_pipeline);
+
+                SDL_GPUTextureSamplerBinding depth_binding{};
+                depth_binding.texture = depth_texture;
+                depth_binding.sampler = depth_sampler;
+
+                SDL_BindGPUFragmentSamplers(viz_pass, 0, &depth_binding, 1);
+
+                SDL_DrawGPUPrimitives(viz_pass, 3, 1, 0, 0);
+
+                SDL_EndGPURenderPass(viz_pass);
+            }
+
             ImGui_ImplSDLGPU3_PrepareDrawData(draw_data, cmd);
 
             SDL_GPUColorTargetInfo gui_target{};
@@ -773,6 +1004,22 @@ int main() {
 
     SDL_WaitForGPUIdle(gpu);
     meshes.clear();
+
+    if (depth_texture) {
+        SDL_ReleaseGPUTexture(gpu, depth_texture);
+        depth_texture = nullptr;
+    }
+
+    if (depth_sampler) {
+        SDL_ReleaseGPUSampler(gpu, depth_sampler);
+        depth_sampler = nullptr;
+    }
+
+    if (depth_viz_pipeline) {
+        SDL_ReleaseGPUGraphicsPipeline(gpu, depth_viz_pipeline);
+        depth_viz_pipeline = nullptr;
+    }
+
     SDL_ReleaseGPUGraphicsPipeline(gpu, pipeline);
     SDL_ReleaseWindowFromGPUDevice(gpu, window);
 
