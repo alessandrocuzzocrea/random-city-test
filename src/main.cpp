@@ -29,6 +29,7 @@
 #include "gfx/camera_uniform.h"
 #include "gfx/gfx.h"
 #include "gfx/mesh.h"
+#include "gfx/terrain.h"
 #include "gfx/mesh_data.h"
 #include "gfx/vertex.h"
 
@@ -426,6 +427,10 @@ int main() {
         }
     }
 
+    Uint32 kTerrainCells = 16;
+    float kTerrainCellSize = 1.0f;
+    float kTerrainLineHeight = 0.01f;
+
     // ________  ________          _________  _______   ________  _________
     // |\_____  \|\   ___ \        |\___   ___\\  ___ \ |\   ____\|\___   ___\
     // \|____|\ /\ \  \_|\ \       \|___ \  \_\ \   __/|\ \  \___|\|___ \  \_|
@@ -699,15 +704,31 @@ int main() {
     bool running = true;
     SDL_Event event;
 
-    // look at the origin.
-    Camera camera(glm::vec3(3.0f, 2.0f, 5.0f), glm::vec3(0.0f, 0.0f, 0.0f));
+    Camera camera(glm::vec3(20.0f, 14.0f, 20.0f), glm::vec3(8.0f, 0.0f, 8.0f));
 
     // only while the right mouse button is pressed
     bool looking = false;
     Uint64 last_ticks = SDL_GetTicks();
 
-    while (running)
     {
+        Terrain terrain(
+            gfx,
+            kTerrainCells,
+            kTerrainCellSize,
+            kTerrainLineHeight,
+            SDL_GetGPUSwapchainTextureFormat(gpu, window),
+            scene_depth_format
+        );
+
+        if (!terrain.valid()) {
+            std::cerr << "Terrain creation failed\n";
+            return 1;
+        }
+
+        std::cout << "Terrain ready!\n";
+
+        while (running)
+        {
         while (SDL_PollEvent(&event))
         {
             // Console toggle lives outside of ImGui so it works even when
@@ -952,6 +973,8 @@ int main() {
                 );
             }
 
+            terrain.draw(pass);
+
             SDL_EndGPURenderPass(pass);
 
             if (engineState.visualize_depth) {
@@ -1002,7 +1025,9 @@ int main() {
         }
     }
 
-    SDL_WaitForGPUIdle(gpu);
+        SDL_WaitForGPUIdle(gpu);
+    }
+
     meshes.clear();
 
     if (depth_texture) {
