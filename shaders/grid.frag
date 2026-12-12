@@ -3,5 +3,6 @@
 layout(location = 0) out vec4 outColor;
 
 void main() {
-    outColor = vec4(0.95, 0.95, 0.85, 1.0);
+    // color stolen from sc2k lol
+    outColor = vec4(125.0 / 255.0, 103.0 / 255.0, 40.0 / 255.0, 1.0);
 }

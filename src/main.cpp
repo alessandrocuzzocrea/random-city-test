@@ -973,7 +973,7 @@ int main() {
                 );
             }
 
-            terrain.draw(pass, pipeline);
+            terrain.draw(pass);
 
             SDL_EndGPURenderPass(pass);
 
