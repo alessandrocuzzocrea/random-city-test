@@ -29,6 +29,7 @@
 #include "gfx/camera_uniform.h"
 #include "gfx/gfx.h"
 #include "gfx/mesh.h"
+#include "gfx/terrain.h"
 #include "gfx/mesh_data.h"
 #include "gfx/vertex.h"
 
@@ -426,6 +427,13 @@ int main() {
         }
     }
 
+    Uint32 kTerrainCells = 16;
+    float kTerrainCellSize = 1.0f;
+
+    meshAssets.push_back(
+        makeTerrain(kTerrainCells, kTerrainCellSize)
+    );
+
     // ________  ________          _________  _______   ________  _________
     // |\_____  \|\   ___ \        |\___   ___\\  ___ \ |\   ____\|\___   ___\
     // \|____|\ /\ \  \_|\ \       \|___ \  \_\ \   __/|\ \  \___|\|___ \  \_|
@@ -699,8 +707,7 @@ int main() {
     bool running = true;
     SDL_Event event;
 
-    // look at the origin.
-    Camera camera(glm::vec3(3.0f, 2.0f, 5.0f), glm::vec3(0.0f, 0.0f, 0.0f));
+    Camera camera(glm::vec3(20.0f, 14.0f, 20.0f), glm::vec3(8.0f, 0.0f, 8.0f));
 
     // only while the right mouse button is pressed
     bool looking = false;
