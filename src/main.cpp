@@ -32,6 +32,10 @@
 #include "gfx/mesh_data.h"
 #include "gfx/vertex.h"
 
+struct EngineState {
+    bool visualize_depth = false;
+};
+
 void print_log_message(const Event& event)
 {
     const auto* log_message = dynamic_cast<const LogMessage*>(&event);
@@ -195,7 +199,8 @@ void loadLuaDirectory(
 void registerGameApi(
     sol::state& lua,
     EventBus& eventBus,
-    GameState& gameState
+    GameState& gameState,
+    EngineState& engineState
 )
 {
     sol::table game = lua.create_named_table("game");
@@ -233,9 +238,28 @@ void registerGameApi(
             return static_cast<lua_Integer>(gameState.resourceAmount(name));
         }
     );
+
+    sol::table engine = lua.create_named_table("engine");
+
+    engine.set_function(
+        "visualizeDepthBuffer",
+        [&engineState, &eventBus](sol::optional<bool> enabled) {
+            engineState.visualize_depth =
+                enabled.value_or(!engineState.visualize_depth);
+
+            eventBus.publish(LogMessage{
+                engineState.visualize_depth
+                    ? "depth buffer visualization: on"
+                    : "depth buffer visualization: off"
+            });
+
+            return engineState.visualize_depth;
+        }
+    );
 }
 
-int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState)
+int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
+            EngineState& engineState)
 {
     //  ___       ___  ___  ________
     // |\  \     |\  \|\  \|\   __  \
@@ -279,7 +303,7 @@ int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState)
         run_lua_command(lua, eventBus, event);
     });
 
-    registerGameApi(lua, eventBus, gameState);
+    registerGameApi(lua, eventBus, gameState, engineState);
 
     loadLuaDirectory(lua, eventBus, kScriptsRoot, ".lua", "lua scripts");
     loadLuaDirectory(lua, eventBus, kMapsRoot, ".map", "maps");
@@ -288,9 +312,10 @@ int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState)
 }
 
 
-int initGame(sol::state& lua, EventBus& eventBus, GameState& gameState)
+int initGame(sol::state& lua, EventBus& eventBus, GameState& gameState,
+             EngineState& engineState)
 {
-    initLua(lua, eventBus, gameState);
+    initLua(lua, eventBus, gameState, engineState);
 
     return 0;
 }
@@ -332,8 +357,9 @@ int main() {
     Console console(eventBus);
 
     GameState gameState;
+    EngineState engineState;
 
-    initGame(lua, eventBus, gameState);
+    initGame(lua, eventBus, gameState, engineState);
 
     // ASSimp test
     const char* kModelPaths[] = {
