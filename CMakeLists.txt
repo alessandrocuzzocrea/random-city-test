@@ -1,7 +1,14 @@
 cmake_minimum_required(VERSION 3.24)
 project(random_city LANGUAGES C CXX)
 
+option(RANDOM_CITY_WERROR "Treat compiler warnings as errors" ON)
+option(RANDOM_CITY_MSVC_ANALYZE "Run MSVC code analysis (/analyze)" OFF)
+option(RANDOM_CITY_MSVC_SPECTRE "Build with Spectre mitigation (/Qspectre)" OFF)
 option(RANDOM_CITY_ASAN "Build with MSVC AddressSanitizer" OFF)
+
+if(RANDOM_CITY_WERROR)
+    set(CMAKE_COMPILE_WARNING_AS_ERROR ON)
+endif()
 
 if(RANDOM_CITY_ASAN)
     string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
@@ -18,6 +25,44 @@ find_package(SDL3 CONFIG REQUIRED)
 find_package(assimp CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
+
+function(random_city_apply_compiler_flags target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE
+            /W4 /permissive- /sdl /utf-8
+            /Zc:__cplusplus /Zc:preprocessor
+            /GS /guard:cf)
+        target_link_options(${target} PRIVATE
+            /guard:cf /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA)
+
+        if(RANDOM_CITY_MSVC_ANALYZE)
+            target_compile_options(${target} PRIVATE /analyze /analyze:external-)
+        else()
+            target_compile_options(${target} PRIVATE /MP)
+        endif()
+
+        if(RANDOM_CITY_MSVC_SPECTRE)
+            get_filename_component(msvc_toolset_dir "${CMAKE_CXX_COMPILER}/../../.." ABSOLUTE)
+            if(NOT EXISTS "${msvc_toolset_dir}/lib/spectre/x64")
+                message(FATAL_ERROR
+                    "RANDOM_CITY_MSVC_SPECTRE=ON but the Spectre-mitigated "
+                    "libraries are not installed for this toolset.")
+            endif()
+            target_compile_options(${target} PRIVATE /Qspectre)
+        endif()
+
+        if(RANDOM_CITY_ASAN)
+            target_compile_options(${target} PRIVATE /fsanitize=address)
+            target_link_options(${target} PRIVATE /INCREMENTAL:NO)
+            get_filename_component(msvc_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${msvc_bin_dir}/$<IF:$<CONFIG:Debug>,clang_rt.asan_dbg_dynamic-x86_64.dll,clang_rt.asan_dynamic-x86_64.dll>"
+                    "$<TARGET_FILE_DIR:${target}>"
+                COMMENT "Copying AddressSanitizer runtime DLL")
+        endif()
+    endif()
+endfunction()
 
 add_executable(random_city
     src/main.cpp
@@ -43,21 +88,4 @@ target_link_libraries(random_city PRIVATE
     glm::glm
 )
 
-if(RANDOM_CITY_ASAN)
-    if(MSVC)
-        target_compile_options(random_city PRIVATE /fsanitize=address)
-        # The compiler emits /INFERASANLIBS in .drectve; passing
-        # /fsanitize=address to link.exe directly is rejected (LNK4044).
-        target_link_options(random_city PRIVATE /INCREMENTAL:NO)
-        # The runtime DLL lives next to cl.exe, which is not on PATH when
-        # launched from VS Code. Copy it beside the exe.
-        get_filename_component(msvc_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
-        add_custom_command(TARGET random_city POST_BUILD
-            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                "${msvc_bin_dir}/$<IF:$<CONFIG:Debug>,clang_rt.asan_dbg_dynamic-x86_64.dll,clang_rt.asan_dynamic-x86_64.dll>"
-                "$<TARGET_FILE_DIR:random_city>"
-            COMMENT "Copying AddressSanitizer runtime DLL")
-    else()
-        message(FATAL_ERROR "RANDOM_CITY_ASAN is currently only supported with MSVC")
-    endif()
-endif()
+random_city_apply_compiler_flags(random_city)
