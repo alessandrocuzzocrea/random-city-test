@@ -320,16 +320,38 @@ int initGame(sol::state& lua, EventBus& eventBus, GameState& gameState,
     return 0;
 }
 
+SDL_GPUTextureFormat chooseSceneDepthFormat(SDL_GPUDevice* gpu)
+{
+    const SDL_GPUTextureUsageFlags usage =
+        SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET |
+        SDL_GPU_TEXTUREUSAGE_SAMPLER;
+
+    if (SDL_GPUTextureSupportsFormat(
+            gpu,
+            SDL_GPU_TEXTUREFORMAT_D32_FLOAT,
+            SDL_GPU_TEXTURETYPE_2D,
+            usage)) {
+        return SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+    }
+
+    std::cerr << "D32_FLOAT depth sampling unsupported; "
+                 "falling back to D16_UNORM\n";
+
+    return SDL_GPU_TEXTUREFORMAT_D16_UNORM;
+}
+
 SDL_GPUTexture* createDepthTexture(
     SDL_GPUDevice* gpu,
     Uint32 width,
-    Uint32 height
+    Uint32 height,
+    SDL_GPUTextureFormat format
 )
 {
     SDL_GPUTextureCreateInfo info{};
     info.type = SDL_GPU_TEXTURETYPE_2D;
-    info.format = SDL_GPU_TEXTUREFORMAT_D24_UNORM;
-    info.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    info.format = format;
+    info.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET
+               | SDL_GPU_TEXTUREUSAGE_SAMPLER;
     info.width = width;
     info.height = height;
     info.layer_count_or_depth = 1;
@@ -461,6 +483,9 @@ int main() {
         return 1;
     }
 
+    const SDL_GPUTextureFormat scene_depth_format =
+        chooseSceneDepthFormat(gpu);
+
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
 
@@ -583,8 +608,7 @@ int main() {
     pipeline_info.target_info.color_target_descriptions = &color_target;
     pipeline_info.target_info.num_color_targets = 1;
 
-    pipeline_info.target_info.depth_stencil_format =
-        SDL_GPU_TEXTUREFORMAT_D24_UNORM;
+    pipeline_info.target_info.depth_stencil_format = scene_depth_format;
     pipeline_info.target_info.has_depth_stencil_target = true; //depth stencil?
 
     SDL_GPUGraphicsPipeline* pipeline =
@@ -756,7 +780,8 @@ int main() {
                 depth_texture = createDepthTexture(
                     gpu,
                     swapchain_width,
-                    swapchain_height
+                    swapchain_height,
+                    scene_depth_format
                 );
 
                 if (!depth_texture) {
@@ -795,7 +820,9 @@ int main() {
             depth_target.texture = depth_texture;
             depth_target.clear_depth = 1.0f;
             depth_target.load_op = SDL_GPU_LOADOP_CLEAR;
-            depth_target.store_op = SDL_GPU_STOREOP_DONT_CARE;
+            depth_target.store_op = engineState.visualize_depth
+                ? SDL_GPU_STOREOP_STORE
+                : SDL_GPU_STOREOP_DONT_CARE;
             depth_target.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
             depth_target.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
 
