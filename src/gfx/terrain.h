@@ -27,10 +27,7 @@ public:
 
     bool valid() const;
 
-    void draw(
-        SDL_GPURenderPass* pass,
-        SDL_GPUGraphicsPipeline* triangle_pipeline
-    ) const;
+    void draw(SDL_GPURenderPass* pass) const;
 
 private:
     static MeshData buildTerrainMesh(
@@ -46,8 +43,12 @@ private:
         SDL_GPURenderPass* pass,
         const Mesh& mesh
     );
-    static SDL_GPUGraphicsPipeline* createGridPipeline(
+    static SDL_GPUGraphicsPipeline* createPipeline(
         GFX& gfx,
+        const char* fragment_path,
+        SDL_GPUPrimitiveType primitive_type,
+        SDL_GPUCullMode cull_mode,
+        bool depth_write,
         SDL_GPUTextureFormat color_format,
         SDL_GPUTextureFormat depth_format
     );
@@ -55,5 +56,6 @@ private:
     SDL_GPUDevice* gpu = nullptr;
     Mesh plane;
     Mesh grid;
+    SDL_GPUGraphicsPipeline* plane_pipeline = nullptr;
     SDL_GPUGraphicsPipeline* grid_pipeline = nullptr;
 };

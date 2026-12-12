@@ -155,8 +155,12 @@ void Terrain::bindMesh(
     );
 }
 
-SDL_GPUGraphicsPipeline* Terrain::createGridPipeline(
+SDL_GPUGraphicsPipeline* Terrain::createPipeline(
     GFX& gfx,
+    const char* fragment_path,
+    SDL_GPUPrimitiveType primitive_type,
+    SDL_GPUCullMode cull_mode,
+    bool depth_write,
     SDL_GPUTextureFormat color_format,
     SDL_GPUTextureFormat depth_format
 )
@@ -168,7 +172,7 @@ SDL_GPUGraphicsPipeline* Terrain::createGridPipeline(
     );
 
     SDL_GPUShader* fragment_shader = gfx.load_shader(
-        "shaders/grid.frag.spv",
+        fragment_path,
         SDL_GPU_SHADERSTAGE_FRAGMENT,
         0
     );
@@ -214,7 +218,7 @@ SDL_GPUGraphicsPipeline* Terrain::createGridPipeline(
     info.vertex_shader = vertex_shader;
     info.fragment_shader = fragment_shader;
 
-    info.primitive_type = SDL_GPU_PRIMITIVETYPE_LINELIST;
+    info.primitive_type = primitive_type;
 
     info.vertex_input_state.vertex_buffer_descriptions =
         &vertex_buffer_description;
@@ -223,7 +227,7 @@ SDL_GPUGraphicsPipeline* Terrain::createGridPipeline(
     info.vertex_input_state.num_vertex_attributes = 3;
 
     info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-    info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    info.rasterizer_state.cull_mode = cull_mode;
     info.rasterizer_state.front_face =
         SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
 
@@ -231,7 +235,7 @@ SDL_GPUGraphicsPipeline* Terrain::createGridPipeline(
 
     info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
     info.depth_stencil_state.enable_depth_test = true;
-    info.depth_stencil_state.enable_depth_write = false;
+    info.depth_stencil_state.enable_depth_write = depth_write;
 
     info.target_info.color_target_descriptions = &color_target;
     info.target_info.num_color_targets = 1;
@@ -263,11 +267,34 @@ Terrain::Terrain(
         return;
     }
 
-    grid_pipeline = createGridPipeline(gfx, color_format, depth_format);
+    plane_pipeline = createPipeline(
+        gfx,
+        "shaders/terrain.frag.spv",
+        SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
+        SDL_GPU_CULLMODE_BACK,
+        true,
+        color_format,
+        depth_format
+    );
+
+    grid_pipeline = createPipeline(
+        gfx,
+        "shaders/grid.frag.spv",
+        SDL_GPU_PRIMITIVETYPE_LINELIST,
+        SDL_GPU_CULLMODE_NONE,
+        false,
+        color_format,
+        depth_format
+    );
 }
 
 Terrain::~Terrain()
 {
+    if (plane_pipeline) {
+        SDL_ReleaseGPUGraphicsPipeline(gpu, plane_pipeline);
+        plane_pipeline = nullptr;
+    }
+
     if (grid_pipeline) {
         SDL_ReleaseGPUGraphicsPipeline(gpu, grid_pipeline);
         grid_pipeline = nullptr;
@@ -276,19 +303,20 @@ Terrain::~Terrain()
 
 bool Terrain::valid() const
 {
-    return gpu && plane.valid() && grid.valid() && grid_pipeline;
+    return gpu
+        && plane.valid()
+        && grid.valid()
+        && plane_pipeline
+        && grid_pipeline;
 }
 
-void Terrain::draw(
-    SDL_GPURenderPass* pass,
-    SDL_GPUGraphicsPipeline* triangle_pipeline
-) const
+void Terrain::draw(SDL_GPURenderPass* pass) const
 {
-    if (!valid() || !triangle_pipeline) {
+    if (!valid()) {
         return;
     }
 
-    SDL_BindGPUGraphicsPipeline(pass, triangle_pipeline);
+    SDL_BindGPUGraphicsPipeline(pass, plane_pipeline);
     bindMesh(pass, plane);
     SDL_DrawGPUIndexedPrimitives(
         pass,
