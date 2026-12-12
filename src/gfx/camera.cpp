@@ -1,0 +1,91 @@
+#include "gfx/camera.h"
+
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+
+const float FOV = 60.0f;
+const float NEAR_PLANE = 0.1f;
+const float FAR_PLANE = 1000.0f;
+const float MAX_PITCH = 89.0f;
+
+Camera::Camera(const glm::vec3& position, const glm::vec3& target)
+{
+    this->position = position;
+
+    glm::vec3 direction = glm::normalize(target - position);
+    pitch = glm::degrees(asin(direction.y));
+    yaw = glm::degrees(atan2(-direction.x, -direction.z));
+}
+
+void Camera::look(float yaw_delta, float pitch_delta)
+{
+    yaw = yaw + yaw_delta;
+
+    while (yaw > 180.0f) {
+        yaw = yaw - 360.0f;
+    }
+    while (yaw < -180.0f) {
+        yaw = yaw + 360.0f;
+    }
+
+    pitch = pitch + pitch_delta;
+    if (pitch > MAX_PITCH) {
+        pitch = MAX_PITCH;
+    }
+    if (pitch < -MAX_PITCH) {
+        pitch = -MAX_PITCH;
+    }
+}
+
+void Camera::moveForward(float distance)
+{
+    position = position + getForward() * distance;
+}
+
+void Camera::moveRight(float distance)
+{
+    position = position + getRight() * distance;
+}
+
+void Camera::moveUp(float distance)
+{
+    position.y = position.y + distance;
+}
+
+glm::mat4 Camera::viewProjection(float aspect) const
+{
+    if (aspect <= 0.0f) {
+        aspect = 1.0f;
+    }
+
+    glm::vec3 up(0.0f, 1.0f, 0.0f);
+    glm::mat4 view = glm::lookAtRH(position, position + getForward(), up);
+
+    glm::mat4 projection = glm::perspectiveRH_ZO(
+        glm::radians(FOV),
+        aspect,
+        NEAR_PLANE,
+        FAR_PLANE
+    );
+
+    return projection * view;
+}
+
+glm::vec3 Camera::getForward() const
+{
+    float yaw_radians = glm::radians(yaw);
+    float pitch_radians = glm::radians(pitch);
+    float cos_pitch = cos(pitch_radians);
+
+    return glm::vec3(
+        -sin(yaw_radians) * cos_pitch,
+        sin(pitch_radians),
+        -cos(yaw_radians) * cos_pitch
+    );
+}
+
+glm::vec3 Camera::getRight() const
+{
+    glm::vec3 up(0.0f, 1.0f, 0.0f);
+    return glm::normalize(glm::cross(getForward(), up));
+}

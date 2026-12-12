@@ -11,12 +11,14 @@ find_package(sol2 CONFIG REQUIRED)
 find_package(SDL3 CONFIG REQUIRED)
 find_package(assimp CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
+find_package(glm CONFIG REQUIRED)
 
 add_executable(random_city
     src/main.cpp
     src/events/event_bus.cpp
     src/game/game_state.cpp
     src/gfx/gfx.cpp
+    src/gfx/camera.cpp
     src/gfx/mesh.cpp
     src/ui/console.cpp
 )
@@ -32,4 +34,5 @@ target_link_libraries(random_city PRIVATE
     sol2::sol2
     assimp::assimp
     imgui::imgui
+    glm::glm
 )
