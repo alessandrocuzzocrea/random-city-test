@@ -52,11 +52,6 @@ void UiStateMachine::cancel()
     active().on_cancel();
 }
 
-void UiStateMachine::space_pressed()
-{
-    active().on_space_pressed();
-}
-
 void UiStateMachine::mouse_look_begin()
 {
     active().on_mouse_look_begin();

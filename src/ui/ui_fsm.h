@@ -19,7 +19,6 @@ public:
     const char* mode_name() const;
 
     void cancel();
-    void space_pressed();
     void mouse_look_begin();
     void mouse_look_end();
     void mouse_moved(float dx, float dy);
