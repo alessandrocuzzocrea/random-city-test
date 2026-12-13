@@ -15,9 +15,16 @@ static std::filesystem::path testHelperMakeTempDir(const std::string& name)
         std::filesystem::temp_directory_path() / ("random_city_test_" + name);
 
     std::filesystem::remove_all(path);
-    std::filesystem::create_directories(path);
+    std::filesystem::create_directories(path / "base" / "models");
 
     return path;
+}
+
+static std::filesystem::path testHelperModelsDir(
+    const std::filesystem::path& data_root
+)
+{
+    return data_root / "base" / "models";
 }
 
 static void testHelperWriteTextFile(
@@ -59,9 +66,9 @@ TEST_CASE("loads footprint and display name", "[building_definitions]")
 {
     const std::filesystem::path dir = testHelperMakeTempDir("load");
 
-    testHelperWriteTextFile(dir / "house_1.glb", "");
+    testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
     testHelperWriteTextFile(
-        dir / "house_1.lua",
+        testHelperModelsDir(dir) / "house_1.lua",
         "return { display_name = \"House 1\", "
         "footprint = { width = 10, depth = 6 } }"
     );
@@ -77,13 +84,14 @@ TEST_CASE("loads footprint and display name", "[building_definitions]")
 
     const BuildingDefinition& definition = definitions.definitions()[0];
 
-    CHECK(definition.name == "house_1");
+    CHECK(definition.name == "base:house_1");
     CHECK(definition.display_name == "House 1");
     CHECK(definition.width_m == 10);
     CHECK(definition.depth_m == 6);
     CHECK(definition.model_path
-        == (dir / "house_1.glb").generic_string());
-    CHECK(definitions.find("house_1") != nullptr);
+        == (testHelperModelsDir(dir) / "house_1.glb").generic_string());
+    CHECK(definitions.find("base:house_1") != nullptr);
+    CHECK(definitions.find("house_1") == nullptr);
     CHECK(definitions.find("House 1") == nullptr);
 }
 
@@ -91,9 +99,9 @@ TEST_CASE("display name falls back to the file name", "[building_definitions]")
 {
     const std::filesystem::path dir = testHelperMakeTempDir("display_name_fallback");
 
-    testHelperWriteTextFile(dir / "house_2.glb", "");
+    testHelperWriteTextFile(testHelperModelsDir(dir) / "house_2.glb", "");
     testHelperWriteTextFile(
-        dir / "house_2.lua",
+        testHelperModelsDir(dir) / "house_2.lua",
         "return { footprint = { width = 4, depth = 4 } }"
     );
 
@@ -108,11 +116,51 @@ TEST_CASE("display name falls back to the file name", "[building_definitions]")
     CHECK(definitions.definitions()[0].display_name == "house_2");
 }
 
+TEST_CASE("namespaces buildings by mod", "[building_definitions]")
+{
+    const std::filesystem::path dir = testHelperMakeTempDir("mods");
+    const std::filesystem::path mod_models = dir / "mods" / "models";
+
+    std::filesystem::create_directories(mod_models);
+
+    testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
+    testHelperWriteTextFile(
+        testHelperModelsDir(dir) / "house_1.lua",
+        "return { footprint = { width = 10, depth = 10 } }"
+    );
+
+    testHelperWriteTextFile(mod_models / "house_1.glb", "");
+    testHelperWriteTextFile(
+        mod_models / "house_1.lua",
+        "return { footprint = { width = 6, depth = 4 } }"
+    );
+
+    EventBus event_bus;
+    sol::state lua;
+    lua.open_libraries(sol::lib::base);
+
+    BuildingDefinitions definitions;
+
+    CHECK(definitions.load(lua, event_bus, dir));
+    REQUIRE(definitions.definitions().size() == 2);
+
+    const BuildingDefinition* base_house = definitions.find("base:house_1");
+    const BuildingDefinition* mod_house = definitions.find("mods:house_1");
+
+    REQUIRE(base_house != nullptr);
+    REQUIRE(mod_house != nullptr);
+    CHECK(base_house->width_m == 10);
+    CHECK(mod_house->width_m == 6);
+    CHECK(base_house->model_path
+        == (testHelperModelsDir(dir) / "house_1.glb").generic_string());
+    CHECK(definitions.find("house_1") == nullptr);
+}
+
 TEST_CASE("skips models without a companion lua file", "[building_definitions]")
 {
     const std::filesystem::path dir = testHelperMakeTempDir("no_lua");
 
-    testHelperWriteTextFile(dir / "sphere.glb", "");
+    testHelperWriteTextFile(testHelperModelsDir(dir) / "sphere.glb", "");
 
     EventBus event_bus;
     sol::state lua;
@@ -128,9 +176,9 @@ TEST_CASE("ignores unknown keys", "[building_definitions]")
 {
     const std::filesystem::path dir = testHelperMakeTempDir("unknown_keys");
 
-    testHelperWriteTextFile(dir / "house_3.glb", "");
+    testHelperWriteTextFile(testHelperModelsDir(dir) / "house_3.glb", "");
     testHelperWriteTextFile(
-        dir / "house_3.lua",
+        testHelperModelsDir(dir) / "house_3.lua",
         "return { color = \"red\", footprint = { width = 3, depth = 3 } }"
     );
 
@@ -151,9 +199,9 @@ TEST_CASE("rejects invalid footprints", "[building_definitions]")
     {
         const std::filesystem::path dir = testHelperMakeTempDir("invalid_zero");
 
-        testHelperWriteTextFile(dir / "house_1.glb", "");
+        testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
         testHelperWriteTextFile(
-            dir / "house_1.lua",
+            testHelperModelsDir(dir) / "house_1.lua",
             "return { footprint = { width = 0, depth = 10 } }"
         );
 
@@ -170,7 +218,7 @@ TEST_CASE("rejects invalid footprints", "[building_definitions]")
         CHECK(definitions.definitions().empty());
         CHECK(testHelperContainsText(
             logs,
-            "building house_1: footprint.width must be a positive integer"
+            "building base:house_1: footprint.width must be a positive integer"
         ));
     }
 
@@ -178,9 +226,9 @@ TEST_CASE("rejects invalid footprints", "[building_definitions]")
     {
         const std::filesystem::path dir = testHelperMakeTempDir("invalid_fractional");
 
-        testHelperWriteTextFile(dir / "house_1.glb", "");
+        testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
         testHelperWriteTextFile(
-            dir / "house_1.lua",
+            testHelperModelsDir(dir) / "house_1.lua",
             "return { footprint = { width = 7.5, depth = 10 } }"
         );
 
@@ -197,7 +245,7 @@ TEST_CASE("rejects invalid footprints", "[building_definitions]")
         CHECK(definitions.definitions().empty());
         CHECK(testHelperContainsText(
             logs,
-            "building house_1: footprint.width must be a positive integer"
+            "building base:house_1: footprint.width must be a positive integer"
         ));
     }
 
@@ -205,9 +253,9 @@ TEST_CASE("rejects invalid footprints", "[building_definitions]")
     {
         const std::filesystem::path dir = testHelperMakeTempDir("invalid_depth_missing");
 
-        testHelperWriteTextFile(dir / "house_1.glb", "");
+        testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
         testHelperWriteTextFile(
-            dir / "house_1.lua",
+            testHelperModelsDir(dir) / "house_1.lua",
             "return { footprint = { width = 10 } }"
         );
 
@@ -224,7 +272,7 @@ TEST_CASE("rejects invalid footprints", "[building_definitions]")
         CHECK(definitions.definitions().empty());
         CHECK(testHelperContainsText(
             logs,
-            "building house_1: footprint.depth must be a positive integer"
+            "building base:house_1: footprint.depth must be a positive integer"
         ));
     }
 }
@@ -233,8 +281,8 @@ TEST_CASE("rejects a lua file that does not return a table", "[building_definiti
 {
     const std::filesystem::path dir = testHelperMakeTempDir("not_a_table");
 
-    testHelperWriteTextFile(dir / "house_1.glb", "");
-    testHelperWriteTextFile(dir / "house_1.lua", "return 42");
+    testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
+    testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.lua", "return 42");
 
     EventBus event_bus;
     std::vector<std::string> logs;

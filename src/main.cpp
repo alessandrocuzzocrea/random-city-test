@@ -93,9 +93,10 @@ void run_lua_command(sol::state& lua, EventBus& event_bus, const Event& event)
     event_bus.publish(LogMessage{ std::move(line) });
 }
 
-const char* kScriptsRoot = "resources/scripts";
 const char* kMapsRoot = "resources/maps";
-const char* kModelsRoot = "data/base/models";
+// Each immediate subdirectory is a mod: data/<mod>/main.lua and
+// data/<mod>/models/*.glb.
+const char* kDataRoot = "data";
 
 std::vector<std::filesystem::path> collectLuaFiles(
     const std::filesystem::path& root,
@@ -196,36 +197,104 @@ void loadLuaDirectory(
     });
 }
 
+void loadModScripts(
+    sol::state& lua,
+    EventBus& eventBus,
+    const std::filesystem::path& data_root,
+    std::string& currentMod
+)
+{
+    const std::vector<std::filesystem::path> mods =
+        collectMods(data_root);
+
+    std::size_t loaded = 0;
+
+    for (const std::filesystem::path& mod : mods) {
+        const std::filesystem::path script = mod / "main.lua";
+
+        std::error_code error;
+
+        if (!std::filesystem::is_regular_file(script, error)) {
+            continue;
+        }
+
+        currentMod = mod.filename().string();
+
+        if (runLuaFile(lua, eventBus, script)) {
+            ++loaded;
+        }
+    }
+
+    currentMod.clear();
+
+    eventBus.publish(LogMessage{
+        "loaded " + std::to_string(loaded) + " mod script(s) from "
+            + data_root.generic_string()
+    });
+}
+
+std::string mod_qualified_name(
+    const std::string& mod,
+    const std::string& name
+)
+{
+    if (mod.empty() || name.find(':') != std::string::npos) {
+        return name;
+    }
+
+    return mod + ":" + name;
+}
+
 void registerGameApi(
     sol::state& lua,
     EventBus& eventBus,
     GameState& gameState,
     EngineState& engineState,
-    BuildingDefinitions& definitions
+    BuildingDefinitions& definitions,
+    std::string& currentMod
 )
 {
     sol::table game = lua.create_named_table("game");
 
     game.set_function(
         "createResource",
-        [&gameState, &eventBus](
+        [&gameState, &eventBus, &currentMod](
             const std::string& name,
             sol::optional<lua_Integer> amount
         ) {
+            if (name.empty()) {
+                eventBus.publish(LogMessage{
+                    "createResource: name must not be empty"
+                });
+
+                return false;
+            }
+
+            if (!currentMod.empty()
+                && name.find(':') != std::string::npos) {
+                eventBus.publish(LogMessage{
+                    "createResource: '" + name + "' is not relative to mod '"
+                        + currentMod + "'"
+                });
+
+                return false;
+            }
+
+            const std::string key = mod_qualified_name(currentMod, name);
             const lua_Integer initialAmount = amount.value_or(0);
 
             if (!gameState.createResource(
-                    name,
+                    key,
                     static_cast<std::int64_t>(initialAmount))) {
                 eventBus.publish(LogMessage{
-                    "resource already exists: " + name
+                    "resource already exists: " + key
                 });
 
                 return false;
             }
 
             eventBus.publish(LogMessage{
-                "created resource " + name + " = "
+                "created resource " + key + " = "
                     + std::to_string(initialAmount)
             });
 
@@ -235,29 +304,32 @@ void registerGameApi(
 
     game.set_function(
         "getResource",
-        [&gameState](const std::string& name) {
-            return static_cast<lua_Integer>(gameState.resourceAmount(name));
+        [&gameState, &currentMod](const std::string& name) {
+            return static_cast<lua_Integer>(
+                gameState.resourceAmount(
+                    mod_qualified_name(currentMod, name)));
         }
     );
 
     game.set_function(
         "placeBuilding",
-        [&gameState, &engineState, &definitions, &eventBus](
+        [&gameState, &engineState, &definitions, &eventBus, &currentMod](
             const std::string& name,
             lua_Integer cell_x,
             lua_Integer cell_z
         ) {
-            const BuildingDefinition* definition = definitions.find(name);
+            const std::string key = mod_qualified_name(currentMod, name);
+            const BuildingDefinition* definition = definitions.find(key);
 
             if (definition == nullptr) {
                 eventBus.publish(LogMessage{
-                    "placeBuilding: unknown building '" + name + "'"
+                    "placeBuilding: unknown building '" + key + "'"
                 });
                 return false;
             }
 
             return gameState.placeBuilding(
-                name,
+                key,
                 definition->width_m,
                 definition->depth_m,
                 static_cast<std::int64_t>(cell_x),
@@ -337,7 +409,8 @@ void registerGameApi(
 }
 
 int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
-            EngineState& engineState, BuildingDefinitions& definitions)
+            EngineState& engineState, BuildingDefinitions& definitions,
+            std::string& currentMod)
 {
     //  ___       ___  ___  ________
     // |\  \     |\  \|\  \|\   __  \
@@ -381,11 +454,18 @@ int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
         run_lua_command(lua, eventBus, event);
     });
 
-    registerGameApi(lua, eventBus, gameState, engineState, definitions);
+    registerGameApi(
+        lua,
+        eventBus,
+        gameState,
+        engineState,
+        definitions,
+        currentMod);
 
-    definitions.load(lua, eventBus, kModelsRoot);
+    definitions.load(lua, eventBus, kDataRoot);
 
-    loadLuaDirectory(lua, eventBus, kScriptsRoot, ".lua", "lua scripts");
+    loadModScripts(lua, eventBus, kDataRoot, currentMod);
+
     loadLuaDirectory(lua, eventBus, kMapsRoot, ".map", "maps");
 
     return 0;
@@ -393,9 +473,10 @@ int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
 
 
 int initGame(sol::state& lua, EventBus& eventBus, GameState& gameState,
-             EngineState& engineState, BuildingDefinitions& definitions)
+             EngineState& engineState, BuildingDefinitions& definitions,
+             std::string& currentMod)
 {
-    initLua(lua, eventBus, gameState, engineState, definitions);
+    initLua(lua, eventBus, gameState, engineState, definitions, currentMod);
 
     return 0;
 }
@@ -462,12 +543,13 @@ int main() {
     GameState gameState;
     EngineState engineState;
     BuildingDefinitions definitions;
+    std::string scriptMod;
 
-    initGame(lua, eventBus, gameState, engineState, definitions);
+    initGame(lua, eventBus, gameState, engineState, definitions, scriptMod);
 
     if (engineState.terrain_cells == 0) {
         std::cerr << "Terrain size not set. "
-                     "Call game.setTerrainSize(...) in main.lua\n";
+                     "Call game.setTerrainSize(...) in a mod main.lua\n";
         return 1;
     }
 

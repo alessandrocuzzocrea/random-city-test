@@ -87,132 +87,213 @@ static bool read_footprint_integer(
     return true;
 }
 
+std::vector<std::filesystem::path> collectMods(
+    const std::filesystem::path& data_root
+)
+{
+    std::vector<std::filesystem::path> mods;
+
+    std::error_code error;
+
+    std::filesystem::directory_iterator entry(
+        data_root,
+        std::filesystem::directory_options::skip_permission_denied,
+        error
+    );
+
+    if (error) {
+        return mods;
+    }
+
+    const std::filesystem::directory_iterator end;
+
+    while (entry != end) {
+        std::error_code directory_error;
+
+        if (entry->is_directory(directory_error)) {
+            mods.push_back(entry->path());
+        }
+
+        entry.increment(error);
+
+        if (error) {
+            break;
+        }
+    }
+
+    std::sort(mods.begin(), mods.end());
+
+    return mods;
+}
+
+static bool read_definition(
+    sol::state& lua,
+    EventBus& event_bus,
+    const std::filesystem::path& model_path,
+    const std::string& mod_name,
+    BuildingDefinition& definition
+)
+{
+    const std::string stem = model_path.stem().string();
+    const std::string name = mod_name + ":" + stem;
+
+    std::filesystem::path lua_path = model_path;
+    lua_path.replace_extension(".lua");
+
+    if (!std::filesystem::exists(lua_path)) {
+        return false;
+    }
+
+    const std::string lua_path_text = lua_path.generic_string();
+
+    sol::protected_function_result result =
+        lua.safe_script_file(lua_path_text, sol::script_pass_on_error);
+
+    if (!result.valid()) {
+        const sol::error error = result;
+
+        std::ostringstream stream;
+        stream << "building " << name << ": lua error in " << lua_path_text
+               << ": " << error.what();
+        publish_log(event_bus, stream.str());
+
+        return false;
+    }
+
+    if (result.return_count() < 1) {
+        std::ostringstream stream;
+        stream << "building " << name << ": " << lua_path_text
+               << " must return a table";
+        publish_log(event_bus, stream.str());
+
+        return false;
+    }
+
+    sol::object value = result.get<sol::object>(0);
+
+    if (value.get_type() != sol::type::table) {
+        std::ostringstream stream;
+        stream << "building " << name << ": " << lua_path_text
+               << " must return a table";
+        publish_log(event_bus, stream.str());
+
+        return false;
+    }
+
+    sol::table props = value.as<sol::table>();
+
+    sol::object footprint_object = props["footprint"];
+
+    if (footprint_object.get_type() != sol::type::table) {
+        std::ostringstream stream;
+        stream << "building " << name << ": footprint must be a table";
+        publish_log(event_bus, stream.str());
+
+        return false;
+    }
+
+    sol::table footprint = footprint_object.as<sol::table>();
+
+    int width = 0;
+
+    if (!read_footprint_integer(footprint, "width", width)) {
+        std::ostringstream stream;
+        stream << "building " << name
+               << ": footprint.width must be a positive integer";
+        publish_log(event_bus, stream.str());
+
+        return false;
+    }
+
+    int depth = 0;
+
+    if (!read_footprint_integer(footprint, "depth", depth)) {
+        std::ostringstream stream;
+        stream << "building " << name
+               << ": footprint.depth must be a positive integer";
+        publish_log(event_bus, stream.str());
+
+        return false;
+    }
+
+    std::string display_name = stem;
+
+    sol::object display_name_object = props["display_name"];
+
+    if (display_name_object.get_type() == sol::type::string) {
+        std::string lua_name = display_name_object.as<std::string>();
+
+        if (!lua_name.empty()) {
+            display_name = lua_name;
+        }
+    }
+
+    definition.name = name;
+    definition.display_name = display_name;
+    definition.model_path = model_path.generic_string();
+    definition.width_m = width;
+    definition.depth_m = depth;
+
+    return true;
+}
+
 bool BuildingDefinitions::load(
     sol::state& lua,
     EventBus& event_bus,
-    const std::filesystem::path& models_root
+    const std::filesystem::path& data_root
 )
 {
-    std::vector<std::filesystem::path> model_paths =
-        collect_model_files(models_root);
+    const std::vector<std::filesystem::path> mods =
+        collectMods(data_root);
 
-    for (std::size_t i = 0; i < model_paths.size(); ++i) {
-        const std::filesystem::path& model_path = model_paths[i];
+    std::size_t mod_count = 0;
 
-        std::string name = model_path.stem().string();
+    for (std::size_t i = 0; i < mods.size(); ++i) {
+        const std::filesystem::path& mod = mods[i];
+        const std::filesystem::path models_root = mod / "models";
 
-        std::filesystem::path lua_path = model_path;
-        lua_path.replace_extension(".lua");
+        std::error_code error;
 
-        if (!std::filesystem::exists(lua_path)) {
+        if (!std::filesystem::is_directory(models_root, error)) {
             continue;
         }
 
-        std::string lua_path_text = lua_path.generic_string();
+        ++mod_count;
 
-        sol::protected_function_result result =
-            lua.safe_script_file(lua_path_text, sol::script_pass_on_error);
+        const std::string mod_name = mod.filename().string();
+        const std::vector<std::filesystem::path> model_paths =
+            collect_model_files(models_root);
 
-        if (!result.valid()) {
-            const sol::error error = result;
+        for (std::size_t j = 0; j < model_paths.size(); ++j) {
+            BuildingDefinition definition;
 
-            std::ostringstream stream;
-            stream << "building " << name << ": lua error in " << lua_path_text
-                   << ": " << error.what();
-            publish_log(event_bus, stream.str());
-
-            continue;
-        }
-
-        if (result.return_count() < 1) {
-            std::ostringstream stream;
-            stream << "building " << name << ": " << lua_path_text
-                   << " must return a table";
-            publish_log(event_bus, stream.str());
-
-            continue;
-        }
-
-        sol::object value = result.get<sol::object>(0);
-
-        if (value.get_type() != sol::type::table) {
-            std::ostringstream stream;
-            stream << "building " << name << ": " << lua_path_text
-                   << " must return a table";
-            publish_log(event_bus, stream.str());
-
-            continue;
-        }
-
-        sol::table props = value.as<sol::table>();
-
-        sol::object footprint_object = props["footprint"];
-
-        if (footprint_object.get_type() != sol::type::table) {
-            std::ostringstream stream;
-            stream << "building " << name << ": footprint must be a table";
-            publish_log(event_bus, stream.str());
-
-            continue;
-        }
-
-        sol::table footprint = footprint_object.as<sol::table>();
-
-        int width = 0;
-
-        if (!read_footprint_integer(footprint, "width", width)) {
-            std::ostringstream stream;
-            stream << "building " << name
-                   << ": footprint.width must be a positive integer";
-            publish_log(event_bus, stream.str());
-
-            continue;
-        }
-
-        int depth = 0;
-
-        if (!read_footprint_integer(footprint, "depth", depth)) {
-            std::ostringstream stream;
-            stream << "building " << name
-                   << ": footprint.depth must be a positive integer";
-            publish_log(event_bus, stream.str());
-
-            continue;
-        }
-
-        std::string display_name = name;
-
-        sol::object display_name_object = props["display_name"];
-
-        if (display_name_object.get_type() == sol::type::string) {
-            std::string lua_name = display_name_object.as<std::string>();
-
-            if (!lua_name.empty()) {
-                display_name = lua_name;
+            if (!read_definition(
+                    lua,
+                    event_bus,
+                    model_paths[j],
+                    mod_name,
+                    definition)) {
+                continue;
             }
+
+            const std::size_t index = defs.size();
+
+            defs.push_back(definition);
+            by_name.emplace(definition.name, index);
+
+            std::ostringstream stream;
+            stream << "loaded building " << definition.name << " (\""
+                   << definition.display_name << "\", "
+                   << definition.width_m << " x " << definition.depth_m
+                   << " m)";
+            publish_log(event_bus, stream.str());
         }
-
-        BuildingDefinition definition;
-        definition.name = name;
-        definition.display_name = display_name;
-        definition.model_path = model_path.generic_string();
-        definition.width_m = width;
-        definition.depth_m = depth;
-
-        std::size_t index = defs.size();
-
-        defs.push_back(definition);
-        by_name.emplace(name, index);
-
-        std::ostringstream stream;
-        stream << "loaded building " << name << " (\"" << display_name
-               << "\", " << width << " x " << depth << " m)";
-        publish_log(event_bus, stream.str());
     }
 
     std::ostringstream stream;
     stream << "building definitions: loaded " << defs.size()
-           << " building(s) from " << models_root.generic_string();
+           << " building(s) from " << mod_count << " mod(s) in "
+           << data_root.generic_string();
     publish_log(event_bus, stream.str());
 
     return true;
