@@ -5,3 +5,16 @@ print("hello from LUA!!")
 game.createResource("currency", 0)
 game.createResource("gold", 0)
 game.createResource("diamond", 0)
+
+game.setTerrainSize(1024)
+
+game.placeBuilding("house_1", 8, 8)
+game.placeBuilding("house_2", 20, 20)
+
+-- -- stress test
+-- game.setTerrainSize(2048)
+-- for x = 0, 31 do
+--     for z = 0, 31 do
+--         game.placeBuilding("house_1", x * 10, z * 10)
+--     end
+-- end

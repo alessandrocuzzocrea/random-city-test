@@ -10,11 +10,11 @@ class GFX;
 
 class Terrain {
 public:
+    static const float kCellSize;
+
     Terrain(
         GFX& gfx,
         std::uint32_t cells,
-        float cell_size,
-        float line_height,
         SDL_GPUTextureFormat color_format,
         SDL_GPUTextureFormat depth_format
     );
@@ -30,28 +30,10 @@ public:
     void draw(SDL_GPURenderPass* pass) const;
 
 private:
-    static MeshData buildTerrainMesh(
-        std::uint32_t cells,
-        float cell_size
-    );
-    static MeshData buildGridLineMesh(
-        std::uint32_t cells,
-        float cell_size,
-        float height
-    );
-    static void bindMesh(
-        SDL_GPURenderPass* pass,
-        const Mesh& mesh
-    );
-    static SDL_GPUGraphicsPipeline* createPipeline(
-        GFX& gfx,
-        const char* fragment_path,
-        SDL_GPUPrimitiveType primitive_type,
-        SDL_GPUCullMode cull_mode,
-        bool depth_write,
-        SDL_GPUTextureFormat color_format,
-        SDL_GPUTextureFormat depth_format
-    );
+    static const float kLineHeight;
+
+    static MeshData buildTerrainMesh(std::uint32_t cells);
+    static MeshData buildGridLineMesh(std::uint32_t cells);
 
     SDL_GPUDevice* gpu = nullptr;
     Mesh plane;

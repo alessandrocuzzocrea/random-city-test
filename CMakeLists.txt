@@ -69,10 +69,13 @@ endfunction()
 add_executable(random_city
     src/main.cpp
     src/events/event_bus.cpp
+    src/game/building_definitions.cpp
     src/game/game_state.cpp
+    src/gfx/buildings.cpp
     src/gfx/gfx.cpp
     src/gfx/camera.cpp
     src/gfx/mesh.cpp
+    src/gfx/render_pipeline.cpp
     src/gfx/terrain.cpp
     src/ui/console.cpp
 )
@@ -98,15 +101,22 @@ if(BUILD_TESTING)
 
     add_executable(random_city_tests
         tests/test_main.cpp
+        tests/test_building_definitions.cpp
+        tests/test_game_state.cpp
         src/events/event_bus.cpp
+        src/game/building_definitions.cpp
         src/game/game_state.cpp
     )
 
     target_include_directories(random_city_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${LUA_INCLUDE_DIR}
     )
 
-    target_link_libraries(random_city_tests PRIVATE Catch2::Catch2WithMain)
+    target_link_libraries(random_city_tests PRIVATE
+        Catch2::Catch2WithMain
+        ${LUA_LIBRARIES}
+        sol2::sol2)
 
     random_city_apply_compiler_flags(random_city_tests)
 

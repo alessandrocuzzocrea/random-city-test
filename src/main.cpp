@@ -5,10 +5,6 @@
 
 #include <sol/sol.hpp>
 
-#include <assimp/Importer.hpp>
-#include <assimp/scene.h>
-#include <assimp/postprocess.h>
-
 #include <algorithm>
 #include <filesystem>
 #include <string>
@@ -21,21 +17,17 @@
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
+#include "engine_state.h"
 #include "ui/console.h"
 #include "events/event_bus.h"
 #include "events/events.h"
+#include "game/building_definitions.h"
 #include "game/game_state.h"
 #include "gfx/camera.h"
-#include "gfx/camera_uniform.h"
+#include "gfx/buildings.h"
 #include "gfx/gfx.h"
-#include "gfx/mesh.h"
+#include "gfx/scene_uniform.h"
 #include "gfx/terrain.h"
-#include "gfx/mesh_data.h"
-#include "gfx/vertex.h"
-
-struct EngineState {
-    bool visualize_depth = false;
-};
 
 void print_log_message(const Event& event)
 {
@@ -97,6 +89,7 @@ void run_lua_command(sol::state& lua, EventBus& event_bus, const Event& event)
 
 const char* kScriptsRoot = "resources/scripts";
 const char* kMapsRoot = "resources/maps";
+const char* kModelsRoot = "data/base/models";
 
 std::vector<std::filesystem::path> collectLuaFiles(
     const std::filesystem::path& root,
@@ -201,7 +194,8 @@ void registerGameApi(
     sol::state& lua,
     EventBus& eventBus,
     GameState& gameState,
-    EngineState& engineState
+    EngineState& engineState,
+    BuildingDefinitions& definitions
 )
 {
     sol::table game = lua.create_named_table("game");
@@ -240,6 +234,83 @@ void registerGameApi(
         }
     );
 
+    game.set_function(
+        "placeBuilding",
+        [&gameState, &engineState, &definitions, &eventBus](
+            const std::string& name,
+            lua_Integer cell_x,
+            lua_Integer cell_z
+        ) {
+            const BuildingDefinition* definition = definitions.find(name);
+
+            if (definition == nullptr) {
+                eventBus.publish(LogMessage{
+                    "placeBuilding: unknown building '" + name + "'"
+                });
+                return false;
+            }
+
+            return gameState.placeBuilding(
+                name,
+                definition->width_m,
+                definition->depth_m,
+                static_cast<std::int64_t>(cell_x),
+                static_cast<std::int64_t>(cell_z),
+                engineState.terrain_cells,
+                eventBus
+            );
+        }
+    );
+
+    game.set_function(
+        "buildings",
+        [&lua, &gameState]() {
+            sol::table result = lua.create_table();
+            const std::vector<BuildingPlacement>& placements =
+                gameState.buildingPlacements();
+
+            for (std::size_t i = 0; i < placements.size(); ++i) {
+                sol::table entry = lua.create_table();
+                entry["name"] = placements[i].name;
+                entry["cell_x"] = placements[i].cell_x;
+                entry["cell_z"] = placements[i].cell_z;
+                result[i + 1] = entry;
+            }
+
+            return result;
+        }
+    );
+
+    game.set_function(
+        "setTerrainSize",
+        [&engineState, &eventBus](lua_Integer cells) {
+            if (cells <= 0) {
+                eventBus.publish(LogMessage{
+                    "setTerrainSize: terrain size must be greater than 0"
+                });
+
+                return false;
+            }
+
+            if (cells > static_cast<lua_Integer>(
+                    std::numeric_limits<std::uint32_t>::max())) {
+                eventBus.publish(LogMessage{
+                    "setTerrainSize: terrain size is too large"
+                });
+
+                return false;
+            }
+
+            engineState.terrain_cells = static_cast<std::uint32_t>(cells);
+
+            eventBus.publish(LogMessage{
+                "terrain size set to " + std::to_string(cells) + " cells"
+            });
+
+            return true;
+        }
+    );
+
     sol::table engine = lua.create_named_table("engine");
 
     engine.set_function(
@@ -260,7 +331,7 @@ void registerGameApi(
 }
 
 int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
-            EngineState& engineState)
+            EngineState& engineState, BuildingDefinitions& definitions)
 {
     //  ___       ___  ___  ________
     // |\  \     |\  \|\  \|\   __  \
@@ -304,7 +375,9 @@ int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
         run_lua_command(lua, eventBus, event);
     });
 
-    registerGameApi(lua, eventBus, gameState, engineState);
+    registerGameApi(lua, eventBus, gameState, engineState, definitions);
+
+    definitions.load(lua, eventBus, kModelsRoot);
 
     loadLuaDirectory(lua, eventBus, kScriptsRoot, ".lua", "lua scripts");
     loadLuaDirectory(lua, eventBus, kMapsRoot, ".map", "maps");
@@ -314,9 +387,9 @@ int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
 
 
 int initGame(sol::state& lua, EventBus& eventBus, GameState& gameState,
-             EngineState& engineState)
+             EngineState& engineState, BuildingDefinitions& definitions)
 {
-    initLua(lua, eventBus, gameState, engineState);
+    initLua(lua, eventBus, gameState, engineState, definitions);
 
     return 0;
 }
@@ -381,55 +454,17 @@ int main() {
 
     GameState gameState;
     EngineState engineState;
+    BuildingDefinitions definitions;
 
-    initGame(lua, eventBus, gameState, engineState);
+    initGame(lua, eventBus, gameState, engineState, definitions);
 
-    // ASSimp test
-    const char* kModelPaths[] = {
-        "models/house.glb",
-        "models/sphere.glb",
-    };
-
-    Assimp::Importer importer;
-    std::vector<MeshData> meshAssets;
-
-    for (const char* path : kModelPaths) {
-        const aiScene* scene = importer.ReadFile(
-            path,
-            aiProcess_Triangulate
-        );
-
-        if (!scene) {
-            std::cerr << path << ": "
-                      << importer.GetErrorString() << '\n';
-            return 1;
-        }
-
-        std::cout << "\nModel: " << path << '\n';
-
-        for (unsigned int i = 0; i < scene->mNumMeshes; i++) {
-            const aiMesh* mesh = scene->mMeshes[i];
-
-            std::cout << "Mesh: " << mesh->mName.C_Str() << '\n';
-            std::cout << "Vertices: " << mesh->mNumVertices << '\n';
-            std::cout << "Faces: " << mesh->mNumFaces << '\n';
-            std::cout << "Has normals: " << mesh->HasNormals() << '\n';
-            std::cout << "Has UVs: " << mesh->HasTextureCoords(0) << '\n';
-
-            MeshData data = GFX::extractMesh(mesh);
-
-            std::cout << "Extracted vertices: "
-                      << data.vertices.size() << '\n';
-            std::cout << "Extracted indices: "
-                      << data.indices.size() << '\n';
-
-            meshAssets.push_back(std::move(data));
-        }
+    if (engineState.terrain_cells == 0) {
+        std::cerr << "Terrain size not set. "
+                     "Call game.setTerrainSize(...) in main.lua\n";
+        return 1;
     }
 
-    Uint32 kTerrainCells = 16;
-    float kTerrainCellSize = 1.0f;
-    float kTerrainLineHeight = 0.01f;
+    const std::uint32_t kTerrainCells = engineState.terrain_cells;
 
     // ________  ________          _________  _______   ________  _________
     // |\_____  \|\   ___ \        |\___   ___\\  ___ \ |\   ____\|\___   ___\
@@ -518,118 +553,6 @@ int main() {
 
     GFX gfx(gpu);
 
-    std::vector<Mesh> meshes;
-    meshes.reserve(meshAssets.size());
-
-    for (const MeshData& data : meshAssets) {
-        meshes.emplace_back(gfx, data);
-    }
-
-    meshAssets.clear();
-
-    if (meshes.empty()) {
-        std::cerr << "No meshes loaded\n";
-        return 1;
-    }
-
-    for (const Mesh& mesh : meshes) {
-        if (!mesh.valid()) {
-            return 1;
-        }
-    }
-
-    std::cout << "Uploaded " << meshes.size()
-              << " mesh(es) to GPU!\n";
-
-    SDL_GPUShader* vertex_shader = gfx.load_shader(
-        "shaders/triangle.vert.spv",
-        SDL_GPU_SHADERSTAGE_VERTEX,
-        1
-    );
-
-    SDL_GPUShader* fragment_shader = gfx.load_shader(
-        "shaders/triangle.frag.spv",
-        SDL_GPU_SHADERSTAGE_FRAGMENT,
-        0
-    );
-
-    if (!vertex_shader || !fragment_shader) {
-        return 1;
-    }
-
-    SDL_GPUColorTargetDescription color_target{};
-    color_target.format = SDL_GetGPUSwapchainTextureFormat(gpu, window);
-
-    SDL_GPUGraphicsPipelineCreateInfo pipeline_info{};
-
-    pipeline_info.vertex_shader = vertex_shader;
-    pipeline_info.fragment_shader = fragment_shader;
-
-    pipeline_info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-
-    SDL_GPUVertexBufferDescription vertex_buffer_description{};
-    vertex_buffer_description.slot = 0;
-    vertex_buffer_description.pitch = sizeof(Vertex);
-    vertex_buffer_description.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
-
-    SDL_GPUVertexAttribute attributes[3]{};
-
-    // Position
-    attributes[0].location = 0;
-    attributes[0].buffer_slot = 0;
-    attributes[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
-    attributes[0].offset = offsetof(Vertex, x);
-
-    // Normal
-    attributes[1].location = 1;
-    attributes[1].buffer_slot = 0;
-    attributes[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
-    attributes[1].offset = offsetof(Vertex, nx);
-
-    // UV
-    attributes[2].location = 2;
-    attributes[2].buffer_slot = 0;
-    attributes[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
-    attributes[2].offset = offsetof(Vertex, u);
-
-    pipeline_info.vertex_input_state.vertex_buffer_descriptions =
-        &vertex_buffer_description;
-
-    pipeline_info.vertex_input_state.num_vertex_buffers = 1;
-
-    pipeline_info.vertex_input_state.vertex_attributes = attributes;
-    pipeline_info.vertex_input_state.num_vertex_attributes = 3;
-
-    pipeline_info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
-    pipeline_info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_BACK;
-    pipeline_info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
-
-    pipeline_info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
-
-    pipeline_info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS;
-    pipeline_info.depth_stencil_state.enable_depth_test = true;
-    pipeline_info.depth_stencil_state.enable_depth_write = true;
-
-    pipeline_info.target_info.color_target_descriptions = &color_target;
-    pipeline_info.target_info.num_color_targets = 1;
-
-    pipeline_info.target_info.depth_stencil_format = scene_depth_format;
-    pipeline_info.target_info.has_depth_stencil_target = true; //depth stencil?
-
-    SDL_GPUGraphicsPipeline* pipeline =
-        SDL_CreateGPUGraphicsPipeline(gpu, &pipeline_info);
-
-    if (!pipeline) {
-        std::cerr << "Pipeline creation failed: "
-                << SDL_GetError() << '\n';
-        return 1;
-    }
-
-    std::cout << "Graphics pipeline created!\n";
-
-    SDL_ReleaseGPUShader(gpu, vertex_shader);
-    SDL_ReleaseGPUShader(gpu, fragment_shader);
-
     SDL_GPUSamplerCreateInfo depth_sampler_info{};
     depth_sampler_info.min_filter = SDL_GPU_FILTER_NEAREST;
     depth_sampler_info.mag_filter = SDL_GPU_FILTER_NEAREST;
@@ -714,8 +637,6 @@ int main() {
         Terrain terrain(
             gfx,
             kTerrainCells,
-            kTerrainCellSize,
-            kTerrainLineHeight,
             SDL_GetGPUSwapchainTextureFormat(gpu, window),
             scene_depth_format
         );
@@ -726,6 +647,19 @@ int main() {
         }
 
         std::cout << "Terrain ready!\n";
+
+        Buildings buildings(
+            gfx,
+            SDL_GetGPUSwapchainTextureFormat(gpu, window),
+            scene_depth_format
+        );
+
+        if (!buildings.valid()) {
+            std::cerr << "Buildings pipeline creation failed\n";
+            return 1;
+        }
+
+        buildings.load(eventBus, definitions);
 
         while (running)
         {
@@ -928,8 +862,6 @@ int main() {
             viewport.max_depth = 1.0f;
             SDL_SetGPUViewport(pass, &viewport);
 
-            SDL_BindGPUGraphicsPipeline(pass, pipeline);
-
             int pixel_width = 0;
             int pixel_height = 0;
             SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height);
@@ -940,44 +872,24 @@ int main() {
                          static_cast<float>(pixel_height);
             }
 
-            CameraUniform camera_uniform = {};
-            camera_uniform.view_projection = camera.viewProjection(aspect);
+            const glm::mat4 view_projection = camera.viewProjection(aspect);
 
-            SDL_PushGPUVertexUniformData(
-                cmd, 0, &camera_uniform, sizeof(camera_uniform)
+            buildings.draw(
+                cmd,
+                pass,
+                view_projection,
+                gameState.buildingPlacements()
             );
 
-            for (const Mesh& mesh : meshes) {
-                SDL_GPUBufferBinding vertex_binding{};
-                vertex_binding.buffer = mesh.vertexBuffer();
-                vertex_binding.offset = 0;
+            // The terrain and grid also use the mesh shader. Give them an
+            // identity model matrix so they stay where they are.
+            SceneUniform scene_uniform = {};
+            scene_uniform.view_projection = view_projection;
+            scene_uniform.model = glm::mat4(1.0f);
 
-                SDL_BindGPUVertexBuffers(
-                    pass,
-                    0,
-                    &vertex_binding,
-                    1
-                );
-
-                SDL_GPUBufferBinding index_binding{};
-                index_binding.buffer = mesh.indexBuffer();
-                index_binding.offset = 0;
-
-                SDL_BindGPUIndexBuffer(
-                    pass,
-                    &index_binding,
-                    SDL_GPU_INDEXELEMENTSIZE_32BIT
-                );
-
-                SDL_DrawGPUIndexedPrimitives(
-                    pass,
-                    mesh.indexCount(),
-                    1,
-                    0,
-                    0,
-                    0
-                );
-            }
+            SDL_PushGPUVertexUniformData(
+                cmd, 0, &scene_uniform, sizeof(scene_uniform)
+            );
 
             terrain.draw(pass);
 
@@ -1034,8 +946,6 @@ int main() {
         SDL_WaitForGPUIdle(gpu);
     }
 
-    meshes.clear();
-
     if (depth_texture) {
         SDL_ReleaseGPUTexture(gpu, depth_texture);
         depth_texture = nullptr;
@@ -1050,7 +960,7 @@ int main() {
         SDL_ReleaseGPUGraphicsPipeline(gpu, depth_viz_pipeline);
         depth_viz_pipeline = nullptr;
     }
-    SDL_ReleaseGPUGraphicsPipeline(gpu, pipeline);
+
     SDL_ReleaseWindowFromGPUDevice(gpu, window);
 
     ImGui_ImplSDLGPU3_Shutdown();
