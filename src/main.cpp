@@ -24,6 +24,7 @@
 #include "ui/console.h"
 #include "events/event_bus.h"
 #include "events/events.h"
+#include "game/building_definitions.h"
 #include "game/game_state.h"
 #include "gfx/camera.h"
 #include "gfx/camera_uniform.h"
@@ -97,6 +98,7 @@ void run_lua_command(sol::state& lua, EventBus& event_bus, const Event& event)
 
 const char* kScriptsRoot = "resources/scripts";
 const char* kMapsRoot = "resources/maps";
+const char* kModelsRoot = "data/base/models";
 
 std::vector<std::filesystem::path> collectLuaFiles(
     const std::filesystem::path& root,
@@ -260,7 +262,7 @@ void registerGameApi(
 }
 
 int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
-            EngineState& engineState)
+            EngineState& engineState, BuildingDefinitions& definitions)
 {
     //  ___       ___  ___  ________
     // |\  \     |\  \|\  \|\   __  \
@@ -306,6 +308,8 @@ int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
 
     registerGameApi(lua, eventBus, gameState, engineState);
 
+    definitions.load(lua, eventBus, kModelsRoot);
+
     loadLuaDirectory(lua, eventBus, kScriptsRoot, ".lua", "lua scripts");
     loadLuaDirectory(lua, eventBus, kMapsRoot, ".map", "maps");
 
@@ -314,9 +318,9 @@ int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
 
 
 int initGame(sol::state& lua, EventBus& eventBus, GameState& gameState,
-             EngineState& engineState)
+             EngineState& engineState, BuildingDefinitions& definitions)
 {
-    initLua(lua, eventBus, gameState, engineState);
+    initLua(lua, eventBus, gameState, engineState, definitions);
 
     return 0;
 }
@@ -381,8 +385,9 @@ int main() {
 
     GameState gameState;
     EngineState engineState;
+    BuildingDefinitions definitions;
 
-    initGame(lua, eventBus, gameState, engineState);
+    initGame(lua, eventBus, gameState, engineState, definitions);
 
     // ASSimp test
     const char* kModelPaths[] = {
