@@ -627,13 +627,13 @@ int main() {
               << " mesh(es) to GPU!\n";
 
     SDL_GPUShader* vertex_shader = gfx.load_shader(
-        "shaders/triangle.vert.spv",
+        "shaders/mesh.vert.spv",
         SDL_GPU_SHADERSTAGE_VERTEX,
         1
     );
 
     SDL_GPUShader* fragment_shader = gfx.load_shader(
-        "shaders/triangle.frag.spv",
+        "shaders/mesh.frag.spv",
         SDL_GPU_SHADERSTAGE_FRAGMENT,
         0
     );
