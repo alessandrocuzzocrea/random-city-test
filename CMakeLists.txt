@@ -80,6 +80,7 @@ add_executable(random_city
     src/gfx/terrain.cpp
     src/ui/building_palette.cpp
     src/ui/console.cpp
+    src/ui/ui_state.cpp
 )
 
 target_include_directories(random_city PRIVATE
@@ -112,6 +113,7 @@ if(BUILD_TESTING)
         src/game/building_definitions.cpp
         src/game/game_state.cpp
         src/gfx/camera.cpp
+        src/ui/ui_state.cpp
     )
 
     target_include_directories(random_city_tests PRIVATE
