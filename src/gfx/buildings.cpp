@@ -39,6 +39,18 @@ Buildings::Buildings(
         color_format,
         depth_format
     );
+
+    preview_pipeline = createRenderPipeline(
+        gfx,
+        "shaders/mesh.vert.spv",
+        "shaders/mesh_preview.frag.spv",
+        SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
+        SDL_GPU_CULLMODE_BACK,
+        false,
+        color_format,
+        depth_format,
+        true
+    );
 }
 
 Buildings::~Buildings()
@@ -48,11 +60,17 @@ Buildings::~Buildings()
         SDL_ReleaseGPUGraphicsPipeline(gfx.device(), pipeline);
         pipeline = nullptr;
     }
+
+    if (preview_pipeline)
+    {
+        SDL_ReleaseGPUGraphicsPipeline(gfx.device(), preview_pipeline);
+        preview_pipeline = nullptr;
+    }
 }
 
 bool Buildings::valid() const
 {
-    return pipeline != nullptr;
+    return pipeline != nullptr && preview_pipeline != nullptr;
 }
 
 bool Buildings::load(
@@ -154,10 +172,11 @@ void Buildings::draw(
     SDL_GPUCommandBuffer* cmd,
     SDL_GPURenderPass* pass,
     const glm::mat4& view_projection,
-    const std::vector<BuildingPlacement>& placements
+    const std::vector<BuildingPlacement>& placements,
+    const BuildingPlacement* preview
 ) const
 {
-    if (!pipeline || models.empty())
+    if (!pipeline || !preview_pipeline || models.empty())
     {
         return;
     }
@@ -166,44 +185,60 @@ void Buildings::draw(
 
     for (const BuildingPlacement& placement : placements)
     {
-        const auto found = by_name.find(placement.name);
-
-        if (found == by_name.end())
-        {
-            continue;
-        }
-
-        const Model& model = models[found->second];
-
-        const float world_x =
-            static_cast<float>(placement.cell_x) * Terrain::kCellSize;
-        const float world_z =
-            static_cast<float>(placement.cell_z) * Terrain::kCellSize;
-
-        SceneUniform scene_uniform = {};
-        scene_uniform.view_projection = view_projection;
-        scene_uniform.model = glm::translate(
-            glm::mat4(1.0f),
-            glm::vec3(
-                world_x - model.bounds_min.x,
-                -model.bounds_min.y,
-                world_z - model.bounds_min.z
-            )
-        );
-
-        SDL_PushGPUVertexUniformData(
-            cmd, 0, &scene_uniform, sizeof(scene_uniform)
-        );
-
-        bindMesh(pass, model.mesh);
-
-        SDL_DrawGPUIndexedPrimitives(
-            pass,
-            model.mesh.indexCount(),
-            1,
-            0,
-            0,
-            0
-        );
+        drawPlacement(cmd, pass, view_projection, placement);
     }
+
+    if (preview)
+    {
+        SDL_BindGPUGraphicsPipeline(pass, preview_pipeline);
+        drawPlacement(cmd, pass, view_projection, *preview);
+    }
+}
+
+void Buildings::drawPlacement(
+    SDL_GPUCommandBuffer* cmd,
+    SDL_GPURenderPass* pass,
+    const glm::mat4& view_projection,
+    const BuildingPlacement& placement
+) const
+{
+    const auto found = by_name.find(placement.name);
+
+    if (found == by_name.end())
+    {
+        return;
+    }
+
+    const Model& model = models[found->second];
+
+    const float world_x =
+        static_cast<float>(placement.cell_x) * Terrain::kCellSize;
+    const float world_z =
+        static_cast<float>(placement.cell_z) * Terrain::kCellSize;
+
+    SceneUniform scene_uniform = {};
+    scene_uniform.view_projection = view_projection;
+    scene_uniform.model = glm::translate(
+        glm::mat4(1.0f),
+        glm::vec3(
+            world_x - model.bounds_min.x,
+            -model.bounds_min.y,
+            world_z - model.bounds_min.z
+        )
+    );
+
+    SDL_PushGPUVertexUniformData(
+        cmd, 0, &scene_uniform, sizeof(scene_uniform)
+    );
+
+    bindMesh(pass, model.mesh);
+
+    SDL_DrawGPUIndexedPrimitives(
+        pass,
+        model.mesh.indexCount(),
+        1,
+        0,
+        0,
+        0
+    );
 }

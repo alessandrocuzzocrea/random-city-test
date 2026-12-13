@@ -37,7 +37,8 @@ SDL_GPUGraphicsPipeline* createRenderPipeline(
     SDL_GPUCullMode cull_mode,
     bool depth_write,
     SDL_GPUTextureFormat color_format,
-    SDL_GPUTextureFormat depth_format
+    SDL_GPUTextureFormat depth_format,
+    bool alpha_blend
 )
 {
     SDL_GPUShader* vertex_shader = gfx.load_shader(
@@ -64,6 +65,20 @@ SDL_GPUGraphicsPipeline* createRenderPipeline(
 
     SDL_GPUColorTargetDescription color_target{};
     color_target.format = color_format;
+
+    if (alpha_blend) {
+        color_target.blend_state.src_color_blendfactor =
+            SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+        color_target.blend_state.dst_color_blendfactor =
+            SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        color_target.blend_state.color_blend_op = SDL_GPU_BLENDOP_ADD;
+        color_target.blend_state.src_alpha_blendfactor =
+            SDL_GPU_BLENDFACTOR_ONE;
+        color_target.blend_state.dst_alpha_blendfactor =
+            SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        color_target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+        color_target.blend_state.enable_blend = true;
+    }
 
     SDL_GPUVertexBufferDescription vertex_buffer_description{};
     vertex_buffer_description.slot = 0;
