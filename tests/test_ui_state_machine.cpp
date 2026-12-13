@@ -132,3 +132,25 @@ TEST_CASE("UI machine Esc only cancels placing", "[ui_fsm]")
     CHECK(fixture.ui.top_is(StateKind::Placing));
 }
 
+TEST_CASE("UI machine camera moves only in ground modes", "[ui_fsm]")
+{
+    UiFixture fixture;
+
+    const glm::vec4 probe(1.0f, 2.0f, 3.0f, 1.0f);
+    const glm::vec4 before = fixture.camera.viewProjection(1.0f) * probe;
+
+    ScreenInput move;
+    move.move.forward = 1.0f;
+    fixture.ui.update(1.0f, move);
+
+    const glm::vec4 moved = fixture.camera.viewProjection(1.0f) * probe;
+    CHECK(glm::any(glm::notEqual(before, moved)));
+
+    fixture.ui.toggle_console();
+    fixture.ui.update(1.0f, move);
+
+    const glm::vec4 after_console =
+        fixture.camera.viewProjection(1.0f) * probe;
+    CHECK_FALSE(glm::any(glm::notEqual(moved, after_console)));
+}
+
