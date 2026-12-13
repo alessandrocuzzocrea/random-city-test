@@ -71,6 +71,49 @@ glm::mat4 Camera::viewProjection(float aspect) const
     return projection * view;
 }
 
+bool Camera::intersectGroundPlane(
+    float screen_x,
+    float screen_y,
+    float screen_width,
+    float screen_height,
+    glm::vec3& ground
+) const
+{
+    if (screen_width <= 0.0f || screen_height <= 0.0f) {
+        return false;
+    }
+
+    float aspect = screen_width / screen_height;
+    float ndc_x = (2.0f * screen_x / screen_width) - 1.0f;
+    float ndc_y = 1.0f - (2.0f * screen_y / screen_height);
+
+    glm::mat4 inverse_view_projection = glm::inverse(viewProjection(aspect));
+
+    glm::vec4 near_point = inverse_view_projection
+        * glm::vec4(ndc_x, ndc_y, 0.0f, 1.0f);
+
+    if (near_point.w == 0.0f) {
+        return false;
+    }
+
+    glm::vec3 near_world = glm::vec3(near_point) / near_point.w;
+
+    glm::vec3 ray = near_world - position;
+
+    if (std::abs(ray.y) < 0.000001f) {
+        return false;
+    }
+
+    float t = -near_world.y / ray.y;
+    if (t < 0.0f) {
+        return false;
+    }
+
+    ground = near_world + ray * t;
+    ground.y = 0.0f;
+    return true;
+}
+
 glm::vec3 Camera::getForward() const
 {
     float yaw_radians = glm::radians(yaw);
