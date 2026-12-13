@@ -428,7 +428,7 @@ int main() {
         }
     }
 
-    Uint32 kTerrainCells = 16;
+    Uint32 kTerrainCells = 1024;
     float kTerrainCellSize = 1.0f;
     float kTerrainLineHeight = 0.01f;
 
