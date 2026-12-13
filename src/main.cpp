@@ -28,11 +28,11 @@
 #include "game/building_definitions.h"
 #include "game/game_state.h"
 #include "gfx/camera.h"
-#include "gfx/camera_uniform.h"
 #include "gfx/gfx.h"
 #include "gfx/mesh.h"
 #include "gfx/terrain.h"
 #include "gfx/mesh_data.h"
+#include "gfx/scene_uniform.h"
 #include "gfx/vertex.h"
 
 void print_log_message(const Event& event)
@@ -1023,12 +1023,12 @@ int main() {
                          static_cast<float>(pixel_height);
             }
 
-            CameraUniform camera_uniform = {};
-            camera_uniform.view_projection = camera.viewProjection(aspect);
-            camera_uniform.model = glm::mat4(1.0f);
+            SceneUniform scene_uniform = {};
+            scene_uniform.view_projection = camera.viewProjection(aspect);
+            scene_uniform.model = glm::mat4(1.0f);
 
             SDL_PushGPUVertexUniformData(
-                cmd, 0, &camera_uniform, sizeof(camera_uniform)
+                cmd, 0, &scene_uniform, sizeof(scene_uniform)
             );
 
             for (const Mesh& mesh : meshes) {
