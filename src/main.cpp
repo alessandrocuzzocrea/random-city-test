@@ -6,6 +6,7 @@
 #include <sol/sol.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <utility>
@@ -18,6 +19,7 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
 #include "engine_state.h"
+#include "ui/building_palette.h"
 #include "ui/console.h"
 #include "events/event_bus.h"
 #include "events/events.h"
@@ -451,6 +453,7 @@ int main() {
     eventBus.subscribe(print_log_message);
 
     Console console(eventBus);
+    BuildingPalette building_palette;
 
     GameState gameState;
     EngineState engineState;
@@ -689,6 +692,12 @@ int main() {
 
             ImGui_ImplSDL3_ProcessEvent(&event);
 
+            if (event.type == SDL_EVENT_KEY_DOWN &&
+                event.key.scancode == SDL_SCANCODE_ESCAPE &&
+                building_palette.isPlacing()) {
+                building_palette.clearSelection();
+            }
+
             if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                 event.button.button == SDL_BUTTON_RIGHT &&
                 !console.isOpen()) {
@@ -827,7 +836,45 @@ int main() {
 
             ImGui::End();
 
+            building_palette.draw(definitions);
             console.draw();
+
+            if (building_palette.isPlacing()
+                && !console.isOpen()
+                && !looking
+                && !ImGui::GetIO().WantCaptureMouse
+                && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            {
+                const ImVec2 mouse = ImGui::GetIO().MousePos;
+                const ImVec2 display = ImGui::GetIO().DisplaySize;
+
+                glm::vec3 ground;
+                if (camera.intersectGroundPlane(
+                        mouse.x,
+                        mouse.y,
+                        display.x,
+                        display.y,
+                        ground))
+                {
+                    const std::int64_t cell_x = static_cast<std::int64_t>(
+                        std::floor(ground.x / Terrain::kCellSize));
+                    const std::int64_t cell_z = static_cast<std::int64_t>(
+                        std::floor(ground.z / Terrain::kCellSize));
+
+                    const BuildingDefinition* definition =
+                        building_palette.selected();
+
+                    gameState.placeBuilding(
+                        definition->name,
+                        definition->width_m,
+                        definition->depth_m,
+                        cell_x,
+                        cell_z,
+                        engineState.terrain_cells,
+                        eventBus
+                    );
+                }
+            }
 
             ImGui::Render();
 
