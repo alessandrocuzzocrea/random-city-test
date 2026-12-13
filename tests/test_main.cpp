@@ -6,6 +6,8 @@
 #include "events/event_bus.h"
 #include "events/events.h"
 
+#include "game/game_state.h"
+
 TEST_CASE("loller", "simple simple")
 {
     bool lol = true;
@@ -49,4 +51,24 @@ TEST_CASE("EventBus publish without subscribers and doens't blow up", "[event_bu
 {
     EventBus bus;
     CHECK_NOTHROW(bus.publish(LogMessage{ "nobody" }));
+}
+
+TEST_CASE("GameState creates a resource once", "[game_state]")
+{
+    GameState state;
+
+    CHECK(state.createResource("wood", 5));
+    CHECK(state.resourceAmount("wood") == 5);
+
+    CHECK_FALSE(state.createResource("wood", 9));
+    CHECK(state.resourceAmount("wood") == 5);
+}
+
+TEST_CASE("GameState rejects empty names and missing lookups", "[game_state]")
+{
+    GameState state;
+
+    CHECK_FALSE(state.createResource("", 1));
+    CHECK(state.resourceAmount("") == 0);
+    CHECK(state.resourceAmount("missing") == 0);
 }
