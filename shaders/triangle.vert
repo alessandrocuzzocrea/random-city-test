@@ -6,13 +6,14 @@ layout(location = 2) in vec2 inUV;
 
 layout(location = 0) out vec3 fragNormal;
 
-layout(set = 1, binding = 0) uniform Camera {
+layout(set = 1, binding = 0) uniform Scene {
     mat4 view_projection;
-} camera;
+    mat4 model;
+} scene;
 
 void main() {
-    gl_Position = camera.view_projection * vec4(inPosition, 1.0);
+    gl_Position = scene.view_projection * scene.model * vec4(inPosition, 1.0);
 
-    // pass the normals
-    fragNormal = inNormal;
+    // pass the normals (rotated by the model matrix so lighting still works)
+    fragNormal = mat3(scene.model) * inNormal;
 }

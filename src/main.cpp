@@ -1025,6 +1025,7 @@ int main() {
 
             CameraUniform camera_uniform = {};
             camera_uniform.view_projection = camera.viewProjection(aspect);
+            camera_uniform.model = glm::mat4(1.0f);
 
             SDL_PushGPUVertexUniformData(
                 cmd, 0, &camera_uniform, sizeof(camera_uniform)
