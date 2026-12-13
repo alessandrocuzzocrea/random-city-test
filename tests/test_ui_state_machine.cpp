@@ -74,3 +74,23 @@ TEST_CASE("UI machine look is a push, not a mode swap", "[ui_fsm]")
     REQUIRE(fixture.ui.top_is(StateKind::Placing));
     CHECK(fixture.ui.placing() == &house);
 }
+
+TEST_CASE("UI machine console restores placing", "[ui_fsm]")
+{
+    UiFixture fixture;
+    BuildingDefinition house = make_definition("house_1");
+
+    fixture.ui.begin_placing(&house);
+    fixture.ui.toggle_console();
+    REQUIRE(fixture.ui.console_open());
+    CHECK(fixture.ui.placing() == nullptr);
+
+    fixture.ui.cancel();
+    fixture.ui.mouse_look_begin();
+    CHECK(fixture.ui.console_open());
+
+    fixture.ui.toggle_console();
+    REQUIRE(fixture.ui.top_is(StateKind::Placing));
+    CHECK(fixture.ui.placing() == &house);
+}
+
