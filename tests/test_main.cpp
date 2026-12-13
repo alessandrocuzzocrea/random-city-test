@@ -8,13 +8,6 @@
 
 #include "game/game_state.h"
 
-TEST_CASE("loller", "simple simple")
-{
-    bool lol = true;
-    CHECK(lol);
-    CHECK_FALSE(!lol);
-}
-
 TEST_CASE("EventBus delivers events in order", "[event_bus]")
 {
     EventBus bus;
