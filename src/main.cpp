@@ -36,6 +36,7 @@
 
 struct EngineState {
     bool visualize_depth = false;
+    std::uint32_t terrain_cells = 0;
 };
 
 void print_log_message(const Event& event)
@@ -242,6 +243,36 @@ void registerGameApi(
         }
     );
 
+    game.set_function(
+        "setTerrainSize",
+        [&engineState, &eventBus](lua_Integer cells) {
+            if (cells <= 0) {
+                eventBus.publish(LogMessage{
+                    "setTerrainSize: terrain size must be greater than 0"
+                });
+
+                return false;
+            }
+
+            if (cells > static_cast<lua_Integer>(
+                    std::numeric_limits<std::uint32_t>::max())) {
+                eventBus.publish(LogMessage{
+                    "setTerrainSize: terrain size is too large"
+                });
+
+                return false;
+            }
+
+            engineState.terrain_cells = static_cast<std::uint32_t>(cells);
+
+            eventBus.publish(LogMessage{
+                "terrain size set to " + std::to_string(cells) + " cells"
+            });
+
+            return true;
+        }
+    );
+
     sol::table engine = lua.create_named_table("engine");
 
     engine.set_function(
@@ -389,6 +420,14 @@ int main() {
 
     initGame(lua, eventBus, gameState, engineState, definitions);
 
+    if (engineState.terrain_cells == 0) {
+        std::cerr << "Terrain size not set. "
+                     "Call game.setTerrainSize(...) in main.lua\n";
+        return 1;
+    }
+
+    const std::uint32_t kTerrainCells = engineState.terrain_cells;
+
     // ASSimp test
     const char* kModelPaths[] = {
         // "data/base/models/torus.glb",
@@ -432,8 +471,6 @@ int main() {
             meshAssets.push_back(std::move(data));
         }
     }
-
-    Uint32 kTerrainCells = 1024;
 
     // ________  ________          _________  _______   ________  _________
     // |\_____  \|\   ___ \        |\___   ___\\  ___ \ |\   ____\|\___   ___\
