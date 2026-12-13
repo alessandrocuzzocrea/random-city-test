@@ -81,6 +81,7 @@ add_executable(random_city
     src/ui/building_palette.cpp
     src/ui/console.cpp
     src/ui/ui_fsm.cpp
+    src/ui/ui_overlay.cpp
     src/ui/ui_state.cpp
     src/ui/states/console_state.cpp
     src/ui/states/explore_state.cpp
