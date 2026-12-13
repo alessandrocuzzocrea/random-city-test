@@ -100,7 +100,7 @@ TEST_CASE("loads base first then dependencies", "[mod_order]")
 
     testHelperWriteMod(dir, "base", "", "");
     testHelperWriteMod(dir, "alpha", "", "");
-    testHelperWriteMod(dir, "beta", "", "return { 'alpha' }");
+    testHelperWriteMod(dir, "beta", "", "return { 'alpha', 'gamma' }");
     testHelperWriteMod(dir, "gamma", "", "");
 
     EventBus event_bus;
@@ -112,7 +112,7 @@ TEST_CASE("loads base first then dependencies", "[mod_order]")
 
     REQUIRE(order.has_value());
     CHECK(testHelperModNames(*order) == std::vector<std::string>{
-        "base", "alpha", "beta", "gamma" });
+        "base", "alpha", "gamma", "beta" });
 }
 
 TEST_CASE("rejects a mod with a missing dependency", "[mod_order]")
@@ -194,7 +194,7 @@ TEST_CASE("rejects invalid require files", "[mod_order]")
             "base" });
         CHECK(testHelperContainsText(
             logs,
-            "must return a table of mod names"));
+            "must return an array of mod names"));
     }
 
     SECTION("require file has a lua error")

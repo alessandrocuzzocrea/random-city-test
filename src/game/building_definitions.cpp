@@ -280,7 +280,7 @@ static bool read_mod_requirements(
     if (result.return_count() < 1) {
         event_bus.publish(LogMessage{
             "mod " + mod_name + ": " + require_path_text
-                + " must return a table of mod names"
+                + " must return an array of mod names"
         });
 
         return false;
@@ -291,7 +291,7 @@ static bool read_mod_requirements(
     if (value.get_type() != sol::type::table) {
         event_bus.publish(LogMessage{
             "mod " + mod_name + ": " + require_path_text
-                + " must return a table of mod names"
+                + " must return an array of mod names"
         });
 
         return false;
