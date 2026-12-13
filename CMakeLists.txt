@@ -69,6 +69,7 @@ endfunction()
 add_executable(random_city
     src/main.cpp
     src/events/event_bus.cpp
+    src/fsm/state_machine.cpp
     src/game/building_definitions.cpp
     src/game/game_state.cpp
     src/gfx/buildings.cpp
