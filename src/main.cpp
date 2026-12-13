@@ -591,8 +591,8 @@ int main() {
      // Create window
     SDL_Window* window = SDL_CreateWindow(
         "Random City",
-        1280,
-        720,
+        1920,
+        1080,
         SDL_WINDOW_RESIZABLE
     );
 
