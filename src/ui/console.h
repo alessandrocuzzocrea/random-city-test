@@ -1,6 +1,5 @@
 #pragma once
 
-#include <imgui.h>
 #include <string>
 #include <vector>
 
@@ -10,10 +9,7 @@ class Console {
 public:
     explicit Console(EventBus& eventBus);
 
-    void draw();
-    void toggle();
-
-    bool isOpen() const { return is_open; }
+    void draw(bool open);
 
 private:
     EventBus& event_bus;

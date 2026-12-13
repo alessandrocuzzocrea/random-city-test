@@ -634,6 +634,8 @@ int main() {
 
     // only while the right mouse button is pressed
     bool looking = false;
+    bool console_open = false;
+    const BuildingDefinition* placing_definition = nullptr;
     Uint64 last_ticks = SDL_GetTicks();
 
     {
@@ -675,9 +677,9 @@ int main() {
                  event.type == SDL_EVENT_KEY_UP) &&
                 event.key.scancode == SDL_SCANCODE_GRAVE) {
                 if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-                    console.toggle();
+                    console_open = !console_open;
 
-                    if (console.isOpen() && looking) {
+                    if (console_open && looking) {
                         looking = false;
                         SDL_SetWindowRelativeMouseMode(window, false);
                     }
@@ -694,13 +696,13 @@ int main() {
 
             if (event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_ESCAPE &&
-                building_palette.isPlacing()) {
-                building_palette.clearSelection();
+                placing_definition != nullptr) {
+                placing_definition = nullptr;
             }
 
             if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                 event.button.button == SDL_BUTTON_RIGHT &&
-                !console.isOpen()) {
+                !console_open) {
                 looking = true;
                 SDL_SetWindowRelativeMouseMode(window, true);
             }
@@ -727,7 +729,7 @@ int main() {
             else if (event.type == SDL_EVENT_KEY_DOWN &&
                      event.key.scancode == SDL_SCANCODE_SPACE &&
                      !event.key.repeat &&
-                     !console.isOpen()) {
+                     !console_open) {
                 eventBus.publish(LogMessage{ "test event from spacebar" });
             }
         }
@@ -746,7 +748,7 @@ int main() {
             fps = 1.0f / dt;
         }
 
-        if (!console.isOpen()) {
+        if (!console_open) {
             const bool* keys = SDL_GetKeyboardState(nullptr);
             float move_speed = 3.0f;
 
@@ -835,7 +837,7 @@ int main() {
             std::int64_t hover_cell_x = 0;
             std::int64_t hover_cell_z = 0;
 
-            if (!console.isOpen()
+            if (!console_open
                 && !looking
                 && !ImGui::GetIO().WantCaptureMouse)
             {
@@ -864,8 +866,18 @@ int main() {
 
             ImGui::End();
 
-            building_palette.draw(definitions);
-            console.draw();
+            const PaletteAction palette_action =
+                building_palette.draw(definitions, placing_definition);
+
+            if (palette_action.select != nullptr) {
+                placing_definition = palette_action.select;
+            }
+
+            if (palette_action.cancel) {
+                placing_definition = nullptr;
+            }
+
+            console.draw(console_open);
 
             if (has_hover) {
                 const BuildingDefinition* hovered_building = nullptr;
@@ -931,10 +943,10 @@ int main() {
             BuildingPlacement preview_placement;
             bool show_preview = false;
 
-            if (building_palette.isPlacing() && has_hover)
+            if (placing_definition != nullptr && has_hover)
             {
                 const BuildingDefinition* definition =
-                    building_palette.selected();
+                    placing_definition;
 
                 const std::int64_t terrain_cells =
                     static_cast<std::int64_t>(
