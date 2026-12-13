@@ -1,3 +1,28 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+#include <vector>
+
+#include <glm/glm.hpp>
+
+#include "engine_state.h"
+#include "events/event_bus.h"
+#include "events/events.h"
+#include "game/building_definitions.h"
+#include "game/game_state.h"
+#include "gfx/camera.h"
+#include "ui/ui_context.h"
+#include "ui/ui_fsm.h"
+
+BuildingDefinition make_definition(const std::string& name)
+{
+    BuildingDefinition definition;
+    definition.name = name;
+    definition.display_name = name;
+    definition.width_m = 4;
+    definition.depth_m = 4;
+    return definition;
+}
 
 struct UiFixture {
     UiFixture()
@@ -33,4 +58,19 @@ TEST_CASE("UI machine root and look cycle", "[ui_fsm]")
     fixture.ui.mouse_look_end();
     CHECK(fixture.ui.top_is(StateKind::Explore));
     CHECK(std::string(fixture.ui.mode_name()) == "explore");
+}
+
+TEST_CASE("UI machine look is a push, not a mode swap", "[ui_fsm]")
+{
+    UiFixture fixture;
+    BuildingDefinition house = make_definition("house_1");
+
+    fixture.ui.begin_placing(&house);
+
+    fixture.ui.mouse_look_begin();
+    REQUIRE(fixture.ui.top_is(StateKind::Looking));
+
+    fixture.ui.mouse_look_end();
+    REQUIRE(fixture.ui.top_is(StateKind::Placing));
+    CHECK(fixture.ui.placing() == &house);
 }
