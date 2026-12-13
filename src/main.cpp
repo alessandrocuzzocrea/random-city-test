@@ -386,7 +386,7 @@ int main() {
 
     // ASSimp test
     const char* kModelPaths[] = {
-        "data/base/models/house.glb",
+        "data/base/models/torus.glb",
         "data/base/models/sphere.glb",
     };
 
