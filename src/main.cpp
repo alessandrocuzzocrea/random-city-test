@@ -839,11 +839,13 @@ int main() {
             building_palette.draw(definitions);
             console.draw();
 
+            BuildingPlacement preview_placement;
+            bool show_preview = false;
+
             if (building_palette.isPlacing()
                 && !console.isOpen()
                 && !looking
-                && !ImGui::GetIO().WantCaptureMouse
-                && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+                && !ImGui::GetIO().WantCaptureMouse)
             {
                 const ImVec2 mouse = ImGui::GetIO().MousePos;
                 const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -864,15 +866,36 @@ int main() {
                     const BuildingDefinition* definition =
                         building_palette.selected();
 
-                    gameState.placeBuilding(
-                        definition->name,
-                        definition->width_m,
-                        definition->depth_m,
-                        cell_x,
-                        cell_z,
-                        engineState.terrain_cells,
-                        eventBus
-                    );
+                    const std::int64_t terrain_cells =
+                        static_cast<std::int64_t>(
+                            engineState.terrain_cells);
+
+                    const bool fits =
+                        cell_x >= 0 &&
+                        cell_z >= 0 &&
+                        cell_x + definition->width_m <= terrain_cells &&
+                        cell_z + definition->depth_m <= terrain_cells;
+
+                    if (fits) {
+                        preview_placement.name = definition->name;
+                        preview_placement.cell_x =
+                            static_cast<std::uint32_t>(cell_x);
+                        preview_placement.cell_z =
+                            static_cast<std::uint32_t>(cell_z);
+                        show_preview = true;
+                    }
+
+                    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                        gameState.placeBuilding(
+                            definition->name,
+                            definition->width_m,
+                            definition->depth_m,
+                            cell_x,
+                            cell_z,
+                            engineState.terrain_cells,
+                            eventBus
+                        );
+                    }
                 }
             }
 
@@ -921,13 +944,6 @@ int main() {
 
             const glm::mat4 view_projection = camera.viewProjection(aspect);
 
-            buildings.draw(
-                cmd,
-                pass,
-                view_projection,
-                gameState.buildingPlacements()
-            );
-
             // The terrain and grid also use the mesh shader. Give them an
             // identity model matrix so they stay where they are.
             SceneUniform scene_uniform = {};
@@ -939,6 +955,14 @@ int main() {
             );
 
             terrain.draw(pass);
+
+            buildings.draw(
+                cmd,
+                pass,
+                view_projection,
+                gameState.buildingPlacements(),
+                show_preview ? &preview_placement : nullptr
+            );
 
             SDL_EndGPURenderPass(pass);
 
