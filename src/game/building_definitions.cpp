@@ -180,8 +180,21 @@ bool BuildingDefinitions::load(
             continue;
         }
 
+        std::string display_name = name;
+
+        sol::object display_name_object = props["display_name"];
+
+        if (display_name_object.get_type() == sol::type::string) {
+            std::string lua_name = display_name_object.as<std::string>();
+
+            if (!lua_name.empty()) {
+                display_name = lua_name;
+            }
+        }
+
         BuildingDefinition definition;
         definition.name = name;
+        definition.display_name = display_name;
         definition.model_path = model_path.generic_string();
         definition.width_m = width;
         definition.depth_m = depth;
@@ -192,8 +205,8 @@ bool BuildingDefinitions::load(
         by_name.emplace(name, index);
 
         std::ostringstream stream;
-        stream << "loaded building " << name << " (" << width << " x " << depth
-               << " m)";
+        stream << "loaded building " << name << " (\"" << display_name
+               << "\", " << width << " x " << depth << " m)";
         publish_log(event_bus, stream.str());
     }
 
