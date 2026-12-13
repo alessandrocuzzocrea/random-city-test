@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cstddef>
+#include <optional>
 
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
@@ -21,6 +22,9 @@
 #include "engine_state.h"
 #include "ui/building_palette.h"
 #include "ui/console.h"
+#include "ui/ui_context.h"
+#include "ui/ui_fsm.h"
+#include "ui/ui_overlay.h"
 #include "events/event_bus.h"
 #include "events/events.h"
 #include "game/building_definitions.h"
@@ -632,10 +636,21 @@ int main() {
 
     Camera camera(glm::vec3(20.0f, 14.0f, 20.0f), glm::vec3(8.0f, 0.0f, 8.0f));
 
-    // only while the right mouse button is pressed
-    bool looking = false;
-    bool console_open = false;
-    const BuildingDefinition* placing_definition = nullptr;
+    bool relative_mouse = false;
+
+    UiContext ui_context{ camera, gameState, engineState, eventBus };
+    ui_context.cell_size = Terrain::kCellSize;
+    UiStateMachine ui(ui_context);
+
+    auto sync_relative_mouse = [&]() {
+        const bool want = ui.top_is(StateKind::Looking);
+        if (want == relative_mouse) {
+            return;
+        }
+        relative_mouse = want;
+        SDL_SetWindowRelativeMouseMode(window, want);
+    };
+
     Uint64 last_ticks = SDL_GetTicks();
 
     {
@@ -677,12 +692,7 @@ int main() {
                  event.type == SDL_EVENT_KEY_UP) &&
                 event.key.scancode == SDL_SCANCODE_GRAVE) {
                 if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-                    console_open = !console_open;
-
-                    if (console_open && looking) {
-                        looking = false;
-                        SDL_SetWindowRelativeMouseMode(window, false);
-                    }
+                    ui.toggle_console();
                 }
                 continue;
             }
@@ -694,45 +704,32 @@ int main() {
 
             ImGui_ImplSDL3_ProcessEvent(&event);
 
-            if (event.type == SDL_EVENT_KEY_DOWN &&
-                event.key.scancode == SDL_SCANCODE_ESCAPE &&
-                placing_definition != nullptr) {
-                placing_definition = nullptr;
+            if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                if (event.key.scancode == SDL_SCANCODE_ESCAPE) {
+                    ui.cancel();
+                } else if (event.key.scancode == SDL_SCANCODE_SPACE) {
+                    ui.space_pressed();
+                }
             }
 
             if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-                event.button.button == SDL_BUTTON_RIGHT &&
-                !console_open) {
-                looking = true;
-                SDL_SetWindowRelativeMouseMode(window, true);
-            }
-            else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
-                     event.button.button == SDL_BUTTON_RIGHT) {
-                looking = false;
-                SDL_SetWindowRelativeMouseMode(window, false);
-            }
-            else if (event.type == SDL_EVENT_MOUSE_MOTION && looking) {
-                float sensitivity = 0.1f;
-                camera.look(
-                    -event.motion.xrel * sensitivity,
-                    -event.motion.yrel * sensitivity
-                );
-            }
-            else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST && looking) {
-                looking = false;
-                SDL_SetWindowRelativeMouseMode(window, false);
+                event.button.button == SDL_BUTTON_RIGHT) {
+                ui.mouse_look_begin();
+            } else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
+                       event.button.button == SDL_BUTTON_RIGHT) {
+                ui.mouse_look_end();
+            } else if (event.type == SDL_EVENT_MOUSE_MOTION) {
+                ui.mouse_moved(event.motion.xrel, event.motion.yrel);
+            } else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+                ui.mouse_look_end();
             }
 
             if (event.type == SDL_EVENT_QUIT) {
                 running = false;
             }
-            else if (event.type == SDL_EVENT_KEY_DOWN &&
-                     event.key.scancode == SDL_SCANCODE_SPACE &&
-                     !event.key.repeat &&
-                     !console_open) {
-                eventBus.publish(LogMessage{ "test event from spacebar" });
-            }
         }
+
+        sync_relative_mouse();
 
         Uint64 now = SDL_GetTicks();
         float dt = (now - last_ticks) / 1000.0f;
@@ -746,30 +743,6 @@ int main() {
         float fps = 0.0f;
         if (dt > 0.0f) {
             fps = 1.0f / dt;
-        }
-
-        if (!console_open) {
-            const bool* keys = SDL_GetKeyboardState(nullptr);
-            float move_speed = 3.0f;
-
-            if (keys[SDL_SCANCODE_W]) {
-                camera.moveForward(move_speed * dt);
-            }
-            if (keys[SDL_SCANCODE_S]) {
-                camera.moveForward(-move_speed * dt);
-            }
-            if (keys[SDL_SCANCODE_A]) {
-                camera.moveRight(-move_speed * dt);
-            }
-            if (keys[SDL_SCANCODE_D]) {
-                camera.moveRight(move_speed * dt);
-            }
-            if (keys[SDL_SCANCODE_Q]) {
-                camera.moveUp(-move_speed * dt);
-            }
-            if (keys[SDL_SCANCODE_E]) {
-                camera.moveUp(move_speed * dt);
-            }
         }
 
         SDL_GPUCommandBuffer* cmd =
@@ -833,151 +806,51 @@ int main() {
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
 
-            bool has_hover = false;
-            std::int64_t hover_cell_x = 0;
-            std::int64_t hover_cell_z = 0;
+            ScreenInput screen_input;
+            const bool* keys = SDL_GetKeyboardState(nullptr);
+            screen_input.move.forward =
+                (keys[SDL_SCANCODE_W] ? 1.0f : 0.0f) -
+                (keys[SDL_SCANCODE_S] ? 1.0f : 0.0f);
+            screen_input.move.right =
+                (keys[SDL_SCANCODE_D] ? 1.0f : 0.0f) -
+                (keys[SDL_SCANCODE_A] ? 1.0f : 0.0f);
+            screen_input.move.up =
+                (keys[SDL_SCANCODE_E] ? 1.0f : 0.0f) -
+                (keys[SDL_SCANCODE_Q] ? 1.0f : 0.0f);
 
-            if (!console_open
-                && !looking
-                && !ImGui::GetIO().WantCaptureMouse)
-            {
-                const ImVec2 mouse = ImGui::GetIO().MousePos;
-                const ImVec2 display = ImGui::GetIO().DisplaySize;
+            const ImGuiIO& io_now = ImGui::GetIO();
+            screen_input.mouse_x = io_now.MousePos.x;
+            screen_input.mouse_y = io_now.MousePos.y;
+            screen_input.display_w = io_now.DisplaySize.x;
+            screen_input.display_h = io_now.DisplaySize.y;
+            screen_input.mouse_over_ui = io_now.WantCaptureMouse;
+            screen_input.confirm_clicked =
+                ImGui::IsMouseClicked(ImGuiMouseButton_Left);
 
-                glm::vec3 ground;
-                if (camera.intersectGroundPlane(
-                        mouse.x,
-                        mouse.y,
-                        display.x,
-                        display.y,
-                        ground))
-                {
-                    hover_cell_x = static_cast<std::int64_t>(
-                        std::floor(ground.x / Terrain::kCellSize));
-                    hover_cell_z = static_cast<std::int64_t>(
-                        std::floor(ground.z / Terrain::kCellSize));
-                    has_hover = true;
-                }
-            }
+            ui.update(dt, screen_input);
 
             ImGui::Begin("Loller City");
 
             ImGui::Text("FPS: %.1f", fps);
+            ImGui::Text("mode: %s", ui.mode_name());
 
             ImGui::End();
 
             const PaletteAction palette_action =
-                building_palette.draw(definitions, placing_definition);
+                building_palette.draw(definitions, ui.placing());
 
             if (palette_action.select != nullptr) {
-                placing_definition = palette_action.select;
+                ui.begin_placing(palette_action.select);
             }
 
             if (palette_action.cancel) {
-                placing_definition = nullptr;
+                ui.cancel_placing();
             }
 
-            console.draw(console_open);
+            console.draw(ui.console_open());
 
-            if (has_hover) {
-                const BuildingDefinition* hovered_building = nullptr;
-
-                for (const BuildingPlacement& placement :
-                     gameState.buildingPlacements())
-                {
-                    const BuildingDefinition* definition =
-                        definitions.find(placement.name);
-
-                    if (!definition) {
-                        continue;
-                    }
-
-                    const std::int64_t building_x =
-                        static_cast<std::int64_t>(placement.cell_x);
-                    const std::int64_t building_z =
-                        static_cast<std::int64_t>(placement.cell_z);
-
-                    if (hover_cell_x >= building_x &&
-                        hover_cell_x < building_x + definition->width_m &&
-                        hover_cell_z >= building_z &&
-                        hover_cell_z < building_z + definition->depth_m)
-                    {
-                        hovered_building = definition;
-                        break;
-                    }
-                }
-
-                ImGui::SetNextWindowPos(
-                    ImVec2(12.0f, ImGui::GetIO().DisplaySize.y - 12.0f),
-                    ImGuiCond_Always,
-                    ImVec2(0.0f, 1.0f)
-                );
-                ImGui::SetNextWindowBgAlpha(0.75f);
-
-                ImGui::Begin(
-                    "##HoverLabel",
-                    nullptr,
-                    ImGuiWindowFlags_NoDecoration |
-                    ImGuiWindowFlags_AlwaysAutoResize |
-                    ImGuiWindowFlags_NoSavedSettings |
-                    ImGuiWindowFlags_NoFocusOnAppearing |
-                    ImGuiWindowFlags_NoNav |
-                    ImGuiWindowFlags_NoInputs
-                );
-
-                if (hovered_building) {
-                    ImGui::TextUnformatted(
-                        hovered_building->display_name.c_str()
-                    );
-                } else {
-                    ImGui::Text(
-                        "terrain(%lld, %lld)",
-                        static_cast<long long>(hover_cell_x),
-                        static_cast<long long>(hover_cell_z)
-                    );
-                }
-
-                ImGui::End();
-            }
-
-            BuildingPlacement preview_placement;
-            bool show_preview = false;
-
-            if (placing_definition != nullptr && has_hover)
-            {
-                const BuildingDefinition* definition =
-                    placing_definition;
-
-                const std::int64_t terrain_cells =
-                    static_cast<std::int64_t>(
-                        engineState.terrain_cells);
-
-                const bool fits =
-                    hover_cell_x >= 0 &&
-                    hover_cell_z >= 0 &&
-                    hover_cell_x + definition->width_m <= terrain_cells &&
-                    hover_cell_z + definition->depth_m <= terrain_cells;
-
-                if (fits) {
-                    preview_placement.name = definition->name;
-                    preview_placement.cell_x =
-                        static_cast<std::uint32_t>(hover_cell_x);
-                    preview_placement.cell_z =
-                        static_cast<std::uint32_t>(hover_cell_z);
-                    show_preview = true;
-                }
-
-                if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-                    gameState.placeBuilding(
-                        definition->name,
-                        definition->width_m,
-                        definition->depth_m,
-                        hover_cell_x,
-                        hover_cell_z,
-                        engineState.terrain_cells,
-                        eventBus
-                    );
-                }
+            if (const std::optional<HoverCell> hover = ui.hover()) {
+                draw_hover_label(*hover, gameState, definitions);
             }
 
             ImGui::Render();
@@ -1037,12 +910,14 @@ int main() {
 
             terrain.draw(pass);
 
+            const BuildingPlacement* preview = ui.preview();
+
             buildings.draw(
                 cmd,
                 pass,
                 view_projection,
                 gameState.buildingPlacements(),
-                show_preview ? &preview_placement : nullptr
+                preview
             );
 
             SDL_EndGPURenderPass(pass);
