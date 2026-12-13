@@ -318,7 +318,7 @@ static bool read_mod_requirements(
     return true;
 }
 
-std::vector<std::filesystem::path> resolveModOrder(
+std::optional<std::vector<std::filesystem::path>> resolveModOrder(
     sol::state& lua,
     EventBus& event_bus,
     const std::filesystem::path& data_root
@@ -444,12 +444,26 @@ std::vector<std::filesystem::path> resolveModOrder(
         order.push_back(mods[pick].path);
     }
 
+    std::string unresolved;
+
     for (std::size_t i = 0; i < mods.size(); ++i) {
-        if (mods[i].valid && !loaded[i]) {
-            event_bus.publish(LogMessage{
-                "mod " + mods[i].name + ": dependency cycle"
-            });
+        if (!mods[i].valid || loaded[i]) {
+            continue;
         }
+
+        if (!unresolved.empty()) {
+            unresolved += ", ";
+        }
+
+        unresolved += mods[i].name;
+    }
+
+    if (!unresolved.empty()) {
+        event_bus.publish(LogMessage{
+            "circular dependency between mods: " + unresolved
+        });
+
+        return std::nullopt;
     }
 
     return order;
@@ -461,10 +475,14 @@ bool BuildingDefinitions::load(
     const std::filesystem::path& data_root
 )
 {
-    const std::vector<std::filesystem::path> mods =
+    const std::optional<std::vector<std::filesystem::path>> mods =
         resolveModOrder(lua, event_bus, data_root);
 
-    return load(lua, event_bus, mods);
+    if (!mods) {
+        return false;
+    }
+
+    return load(lua, event_bus, *mods);
 }
 
 bool BuildingDefinitions::load(

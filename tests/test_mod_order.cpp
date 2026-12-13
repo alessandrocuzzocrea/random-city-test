@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -106,10 +107,11 @@ TEST_CASE("loads base first then dependencies", "[mod_order]")
     sol::state lua;
     lua.open_libraries(sol::lib::base);
 
-    const std::vector<std::filesystem::path> order =
+    const std::optional<std::vector<std::filesystem::path>> order =
         resolveModOrder(lua, event_bus, dir);
 
-    CHECK(testHelperModNames(order) == std::vector<std::string>{
+    REQUIRE(order.has_value());
+    CHECK(testHelperModNames(*order) == std::vector<std::string>{
         "base", "alpha", "beta", "gamma" });
 }
 
@@ -130,10 +132,11 @@ TEST_CASE("rejects a mod with a missing dependency", "[mod_order]")
     sol::state lua;
     lua.open_libraries(sol::lib::base);
 
-    const std::vector<std::filesystem::path> order =
+    const std::optional<std::vector<std::filesystem::path>> order =
         resolveModOrder(lua, event_bus, dir);
 
-    CHECK(testHelperModNames(order) == std::vector<std::string>{
+    REQUIRE(order.has_value());
+    CHECK(testHelperModNames(*order) == std::vector<std::string>{
         "base", "free" });
     CHECK(testHelperContainsText(logs, "requires unknown mod 'ghost'"));
     CHECK(testHelperContainsText(
@@ -157,13 +160,13 @@ TEST_CASE("rejects dependency cycles", "[mod_order]")
     sol::state lua;
     lua.open_libraries(sol::lib::base);
 
-    const std::vector<std::filesystem::path> order =
+    const std::optional<std::vector<std::filesystem::path>> order =
         resolveModOrder(lua, event_bus, dir);
 
-    CHECK(testHelperModNames(order) == std::vector<std::string>{
-        "base", "z" });
-    CHECK(testHelperContainsText(logs, "mod x: dependency cycle"));
-    CHECK(testHelperContainsText(logs, "mod y: dependency cycle"));
+    CHECK_FALSE(order.has_value());
+    CHECK(testHelperContainsText(
+        logs,
+        "circular dependency between mods: x, y"));
 }
 
 TEST_CASE("rejects invalid require files", "[mod_order]")
@@ -183,10 +186,11 @@ TEST_CASE("rejects invalid require files", "[mod_order]")
         sol::state lua;
         lua.open_libraries(sol::lib::base);
 
-        const std::vector<std::filesystem::path> order =
+        const std::optional<std::vector<std::filesystem::path>> order =
             resolveModOrder(lua, event_bus, dir);
 
-        CHECK(testHelperModNames(order) == std::vector<std::string>{
+        REQUIRE(order.has_value());
+        CHECK(testHelperModNames(*order) == std::vector<std::string>{
             "base" });
         CHECK(testHelperContainsText(
             logs,
@@ -208,10 +212,11 @@ TEST_CASE("rejects invalid require files", "[mod_order]")
         sol::state lua;
         lua.open_libraries(sol::lib::base);
 
-        const std::vector<std::filesystem::path> order =
+        const std::optional<std::vector<std::filesystem::path>> order =
             resolveModOrder(lua, event_bus, dir);
 
-        CHECK(testHelperModNames(order) == std::vector<std::string>{
+        REQUIRE(order.has_value());
+        CHECK(testHelperModNames(*order) == std::vector<std::string>{
             "base" });
         CHECK(testHelperContainsText(logs, "mod broken: lua error in"));
     }

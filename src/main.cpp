@@ -458,12 +458,16 @@ int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
         definitions,
         currentMod);
 
-    const std::vector<std::filesystem::path> mods =
+    const std::optional<std::vector<std::filesystem::path>> mods =
         resolveModOrder(lua, eventBus, kDataRoot);
 
-    definitions.load(lua, eventBus, mods);
+    if (!mods) {
+        return 1;
+    }
 
-    loadModScripts(lua, eventBus, mods, currentMod);
+    definitions.load(lua, eventBus, *mods);
+
+    loadModScripts(lua, eventBus, *mods, currentMod);
 
     loadLuaDirectory(lua, eventBus, kMapsRoot, ".map", "maps");
 
@@ -475,9 +479,13 @@ int initGame(sol::state& lua, EventBus& eventBus, GameState& gameState,
              EngineState& engineState, BuildingDefinitions& definitions,
              std::string& currentMod)
 {
-    initLua(lua, eventBus, gameState, engineState, definitions, currentMod);
-
-    return 0;
+    return initLua(
+        lua,
+        eventBus,
+        gameState,
+        engineState,
+        definitions,
+        currentMod);
 }
 
 SDL_GPUTextureFormat chooseSceneDepthFormat(SDL_GPUDevice* gpu)
@@ -544,7 +552,15 @@ int main() {
     BuildingDefinitions definitions;
     std::string scriptMod;
 
-    initGame(lua, eventBus, gameState, engineState, definitions, scriptMod);
+    if (initGame(
+            lua,
+            eventBus,
+            gameState,
+            engineState,
+            definitions,
+            scriptMod) != 0) {
+        return 1;
+    }
 
     if (engineState.terrain_cells == 0) {
         std::cerr << "Terrain size not set. "

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -22,7 +23,7 @@ std::vector<std::filesystem::path> collectMods(
     const std::filesystem::path& data_root
 );
 
-std::vector<std::filesystem::path> resolveModOrder(
+std::optional<std::vector<std::filesystem::path>> resolveModOrder(
     sol::state& lua,
     EventBus& event_bus,
     const std::filesystem::path& data_root
