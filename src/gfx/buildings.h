@@ -38,10 +38,18 @@ public:
         SDL_GPUCommandBuffer* cmd,
         SDL_GPURenderPass* pass,
         const glm::mat4& view_projection,
-        const std::vector<BuildingPlacement>& placements
+        const std::vector<BuildingPlacement>& placements,
+        const BuildingPlacement* preview = nullptr
     ) const;
 
 private:
+    void drawPlacement(
+        SDL_GPUCommandBuffer* cmd,
+        SDL_GPURenderPass* pass,
+        const glm::mat4& view_projection,
+        const BuildingPlacement& placement
+    ) const;
+
     struct Model {
         Model(Mesh&& mesh, const glm::vec3& bounds_min);
 
@@ -51,6 +59,7 @@ private:
 
     GFX& gfx;
     SDL_GPUGraphicsPipeline* pipeline = nullptr;
+    SDL_GPUGraphicsPipeline* preview_pipeline = nullptr;
 
     std::vector<Model> models;
 
