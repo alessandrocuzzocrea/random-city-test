@@ -228,3 +228,25 @@ TEST_CASE("UI machine preview and placement", "[ui_fsm]")
     CHECK(logs[0] == "placed house_1 at cell (7, 7), occupying 4 x 4 cells");
 }
 
+TEST_CASE("UI machine out-of-bounds click is still validated", "[ui_fsm]")
+{
+    UiFixture fixture;
+    BuildingDefinition house = make_definition("house_1");
+    fixture.engine.terrain_cells = 10;
+
+    std::vector<std::string> logs;
+    collect_logs(fixture.bus, logs);
+
+    fixture.ui.begin_placing(&house);
+
+    ScreenInput click = center_input();
+    click.confirm_clicked = true;
+    fixture.ui.update(0.0f, click);
+
+    CHECK(fixture.ui.preview() == nullptr);
+    CHECK(fixture.game.buildingPlacements().empty());
+
+    REQUIRE(logs.size() == 1);
+    CHECK(logs[0] == "placeBuilding: house_1 does not fit at cell (7, 7)");
+}
+
