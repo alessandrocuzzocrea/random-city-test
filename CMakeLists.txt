@@ -74,6 +74,7 @@ add_executable(random_city
     src/gfx/gfx.cpp
     src/gfx/camera.cpp
     src/gfx/mesh.cpp
+    src/gfx/render_pipeline.cpp
     src/gfx/terrain.cpp
     src/ui/console.cpp
 )
