@@ -386,8 +386,8 @@ int main() {
 
     // ASSimp test
     const char* kModelPaths[] = {
-        "models/house.glb",
-        "models/sphere.glb",
+        "data/base/models/house.glb",
+        "data/base/models/sphere.glb",
     };
 
     Assimp::Importer importer;
