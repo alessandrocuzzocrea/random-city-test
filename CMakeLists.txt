@@ -102,10 +102,12 @@ if(BUILD_TESTING)
     add_executable(random_city_tests
         tests/test_main.cpp
         tests/test_building_definitions.cpp
+        tests/test_camera.cpp
         tests/test_game_state.cpp
         src/events/event_bus.cpp
         src/game/building_definitions.cpp
         src/game/game_state.cpp
+        src/gfx/camera.cpp
     )
 
     target_include_directories(random_city_tests PRIVATE
@@ -116,7 +118,9 @@ if(BUILD_TESTING)
     target_link_libraries(random_city_tests PRIVATE
         Catch2::Catch2WithMain
         ${LUA_LIBRARIES}
-        sol2::sol2)
+        sol2::sol2
+        glm::glm
+    )
 
     random_city_apply_compiler_flags(random_city_tests)
 
