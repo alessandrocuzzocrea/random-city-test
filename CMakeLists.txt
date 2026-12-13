@@ -100,6 +100,7 @@ if(BUILD_TESTING)
     add_executable(random_city_tests
         tests/test_main.cpp
         tests/test_building_definitions.cpp
+        tests/test_game_state.cpp
         src/events/event_bus.cpp
         src/game/building_definitions.cpp
         src/game/game_state.cpp
