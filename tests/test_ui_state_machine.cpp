@@ -24,6 +24,16 @@ BuildingDefinition make_definition(const std::string& name)
     return definition;
 }
 
+ScreenInput center_input()
+{
+    ScreenInput input;
+    input.mouse_x = 400.0f;
+    input.mouse_y = 300.0f;
+    input.display_w = 800.0f;
+    input.display_h = 600.0f;
+    return input;
+}
+
 struct UiFixture {
     UiFixture()
         : camera(glm::vec3(20.0f, 14.0f, 20.0f), glm::vec3(8.0f, 0.0f, 8.0f)),
@@ -152,5 +162,30 @@ TEST_CASE("UI machine camera moves only in ground modes", "[ui_fsm]")
     const glm::vec4 after_console =
         fixture.camera.viewProjection(1.0f) * probe;
     CHECK_FALSE(glm::any(glm::notEqual(moved, after_console)));
+}
+
+TEST_CASE("UI machine hover only in ground modes", "[ui_fsm]")
+{
+    UiFixture fixture;
+    const ScreenInput input = center_input();
+
+    fixture.ui.update(0.0f, input);
+    REQUIRE(fixture.ui.hover().has_value());
+    CHECK(fixture.ui.hover()->x == 7);
+    CHECK(fixture.ui.hover()->z == 7);
+
+    ScreenInput over_ui = input;
+    over_ui.mouse_over_ui = true;
+    fixture.ui.update(0.0f, over_ui);
+    CHECK_FALSE(fixture.ui.hover().has_value());
+
+    fixture.ui.toggle_console();
+    fixture.ui.update(0.0f, input);
+    CHECK_FALSE(fixture.ui.hover().has_value());
+
+    fixture.ui.toggle_console();
+    fixture.ui.mouse_look_begin();
+    fixture.ui.update(0.0f, input);
+    CHECK_FALSE(fixture.ui.hover().has_value());
 }
 
