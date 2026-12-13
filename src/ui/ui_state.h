@@ -25,7 +25,6 @@ public:
     virtual StateKind kind() const = 0;
     virtual void on_update(float, const ScreenInput&) {}
     virtual void on_cancel() {}
-    virtual void on_space_pressed() {}
     virtual void on_mouse_look_begin() {}
     virtual void on_mouse_look_end() {}
     virtual void on_mouse_motion(float, float) {}
@@ -42,7 +41,6 @@ public:
     using UiState::UiState;
 
     void on_update(float dt, const ScreenInput& input) override;
-    void on_space_pressed() override;
 };
 
 void apply_camera_movement(Camera& camera, const MoveInput& move, float dt);

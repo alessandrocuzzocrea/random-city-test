@@ -2,8 +2,6 @@
 
 #include <cmath>
 
-#include "events/event_bus.h"
-#include "events/events.h"
 #include "gfx/camera.h"
 #include "ui/ui_context.h"
 
@@ -50,9 +48,4 @@ std::optional<HoverCell> compute_hover(
 void GroundState::on_update(float dt, const ScreenInput& input)
 {
     apply_camera_movement(ctx.camera, input.move, dt);
-}
-
-void GroundState::on_space_pressed()
-{
-    ctx.event_bus.publish(LogMessage{ "test event from spacebar" });
 }

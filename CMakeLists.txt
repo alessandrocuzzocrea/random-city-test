@@ -72,6 +72,7 @@ add_executable(random_city
     src/fsm/state_machine.cpp
     src/game/building_definitions.cpp
     src/game/game_state.cpp
+    src/game/simulation.cpp
     src/gfx/buildings.cpp
     src/gfx/gfx.cpp
     src/gfx/camera.cpp
@@ -80,6 +81,7 @@ add_executable(random_city
     src/gfx/terrain.cpp
     src/ui/building_palette.cpp
     src/ui/console.cpp
+    src/ui/time_controls.cpp
     src/ui/ui_fsm.cpp
     src/ui/ui_overlay.cpp
     src/ui/ui_state.cpp
@@ -115,11 +117,13 @@ if(BUILD_TESTING)
         tests/test_fsm.cpp
         tests/test_game_state.cpp
         tests/test_mod_order.cpp
+        tests/test_simulation.cpp
         tests/test_ui_state_machine.cpp
         src/events/event_bus.cpp
         src/fsm/state_machine.cpp
         src/game/building_definitions.cpp
         src/game/game_state.cpp
+        src/game/simulation.cpp
         src/gfx/camera.cpp
         src/ui/ui_fsm.cpp
         src/ui/ui_state.cpp

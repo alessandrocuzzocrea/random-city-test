@@ -22,6 +22,7 @@
 #include "engine_state.h"
 #include "ui/building_palette.h"
 #include "ui/console.h"
+#include "ui/time_controls.h"
 #include "ui/ui_context.h"
 #include "ui/ui_fsm.h"
 #include "ui/ui_overlay.h"
@@ -29,6 +30,7 @@
 #include "events/events.h"
 #include "game/building_definitions.h"
 #include "game/game_state.h"
+#include "game/simulation.h"
 #include "gfx/camera.h"
 #include "gfx/buildings.h"
 #include "gfx/gfx.h"
@@ -548,6 +550,7 @@ int main() {
     BuildingPalette building_palette;
 
     GameState gameState;
+    Simulation simulation;
     EngineState engineState;
     BuildingDefinitions definitions;
     std::string scriptMod;
@@ -588,8 +591,8 @@ int main() {
      // Create window
     SDL_Window* window = SDL_CreateWindow(
         "Random City",
-        1280,
-        720,
+        1920,
+        1080,
         SDL_WINDOW_RESIZABLE
     );
 
@@ -804,8 +807,14 @@ int main() {
             if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                 if (event.key.scancode == SDL_SCANCODE_ESCAPE) {
                     ui.cancel();
-                } else if (event.key.scancode == SDL_SCANCODE_SPACE) {
-                    ui.space_pressed();
+                } else if (!ui.console_open()) {
+                    if (event.key.scancode == SDL_SCANCODE_SPACE) {
+                        simulation.toggle_pause();
+                    } else if (event.key.scancode >= SDL_SCANCODE_1 &&
+                               event.key.scancode <= SDL_SCANCODE_4) {
+                        simulation.set_speed(
+                            static_cast<int>(event.key.scancode - SDL_SCANCODE_1) + 1);
+                    }
                 }
             }
 
@@ -835,6 +844,8 @@ int main() {
         if (dt > 0.1f) {
             dt = 0.1f;
         }
+
+        simulation.advance(dt);
 
         // quick and dirty fps counter
         float fps = 0.0f;
@@ -943,6 +954,8 @@ int main() {
             if (palette_action.cancel) {
                 ui.cancel_placing();
             }
+
+            draw_time_controls(simulation);
 
             console.draw(ui.console_open());
 
