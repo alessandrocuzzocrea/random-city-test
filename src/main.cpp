@@ -434,8 +434,6 @@ int main() {
     }
 
     Uint32 kTerrainCells = 1024;
-    float kTerrainCellSize = 1.0f;
-    float kTerrainLineHeight = 0.01f;
 
     // ________  ________          _________  _______   ________  _________
     // |\_____  \|\   ___ \        |\___   ___\\  ___ \ |\   ____\|\___   ___\
@@ -720,8 +718,6 @@ int main() {
         Terrain terrain(
             gfx,
             kTerrainCells,
-            kTerrainCellSize,
-            kTerrainLineHeight,
             SDL_GetGPUSwapchainTextureFormat(gpu, window),
             scene_depth_format
         );

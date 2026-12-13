@@ -13,8 +13,6 @@ public:
     Terrain(
         GFX& gfx,
         std::uint32_t cells,
-        float cell_size,
-        float line_height,
         SDL_GPUTextureFormat color_format,
         SDL_GPUTextureFormat depth_format
     );
@@ -30,15 +28,11 @@ public:
     void draw(SDL_GPURenderPass* pass) const;
 
 private:
-    static MeshData buildTerrainMesh(
-        std::uint32_t cells,
-        float cell_size
-    );
-    static MeshData buildGridLineMesh(
-        std::uint32_t cells,
-        float cell_size,
-        float height
-    );
+    static constexpr float kCellSize = 1.0f;
+    static constexpr float kLineHeight = 0.01f;
+
+    static MeshData buildTerrainMesh(std::uint32_t cells);
+    static MeshData buildGridLineMesh(std::uint32_t cells);
     static void bindMesh(
         SDL_GPURenderPass* pass,
         const Mesh& mesh
