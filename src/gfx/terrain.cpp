@@ -5,10 +5,7 @@
 #include "gfx/gfx.h"
 #include "gfx/vertex.h"
 
-MeshData Terrain::buildTerrainMesh(
-    std::uint32_t cells,
-    float cell_size
-)
+MeshData Terrain::buildTerrainMesh(std::uint32_t cells)
 {
     MeshData result;
 
@@ -31,9 +28,9 @@ MeshData Terrain::buildTerrainMesh(
     for (std::uint32_t z = 0; z < side; ++z) {
         for (std::uint32_t x = 0; x < side; ++x) {
             result.vertices.push_back(Vertex{
-                static_cast<float>(x) * cell_size,
+                static_cast<float>(x) * kCellSize,
                 0.0f,
-                static_cast<float>(z) * cell_size,
+                static_cast<float>(z) * kCellSize,
                 0.0f, 1.0f, 0.0f,
                 0.0f, 0.0f
             });
@@ -61,11 +58,7 @@ MeshData Terrain::buildTerrainMesh(
     return result;
 }
 
-MeshData Terrain::buildGridLineMesh(
-    std::uint32_t cells,
-    float cell_size,
-    float height
-)
+MeshData Terrain::buildGridLineMesh(std::uint32_t cells)
 {
     MeshData result;
 
@@ -75,7 +68,7 @@ MeshData Terrain::buildGridLineMesh(
 
     const std::uint32_t side = cells + 1;
 
-    const float size = static_cast<float>(cells) * cell_size;
+    const float size = static_cast<float>(cells) * kCellSize;
 
     const std::size_t vertex_count =
         static_cast<std::size_t>(side) * 4;
@@ -84,18 +77,18 @@ MeshData Terrain::buildGridLineMesh(
     result.indices.reserve(vertex_count);
 
     for (std::uint32_t z = 0; z < side; ++z) {
-        const float offset = static_cast<float>(z) * cell_size;
+        const float offset = static_cast<float>(z) * kCellSize;
 
         const std::uint32_t first =
             static_cast<std::uint32_t>(result.vertices.size());
 
         result.vertices.push_back(Vertex{
-            0.0f, height, offset,
+            0.0f, kLineHeight, offset,
             0.0f, 1.0f, 0.0f,
             0.0f, 0.0f
         });
         result.vertices.push_back(Vertex{
-            size, height, offset,
+            size, kLineHeight, offset,
             0.0f, 1.0f, 0.0f,
             0.0f, 0.0f
         });
@@ -105,18 +98,18 @@ MeshData Terrain::buildGridLineMesh(
     }
 
     for (std::uint32_t x = 0; x < side; ++x) {
-        const float offset = static_cast<float>(x) * cell_size;
+        const float offset = static_cast<float>(x) * kCellSize;
 
         const std::uint32_t first =
             static_cast<std::uint32_t>(result.vertices.size());
 
         result.vertices.push_back(Vertex{
-            offset, height, 0.0f,
+            offset, kLineHeight, 0.0f,
             0.0f, 1.0f, 0.0f,
             0.0f, 0.0f
         });
         result.vertices.push_back(Vertex{
-            offset, height, size,
+            offset, kLineHeight, size,
             0.0f, 1.0f, 0.0f,
             0.0f, 0.0f
         });
@@ -254,14 +247,12 @@ SDL_GPUGraphicsPipeline* Terrain::createPipeline(
 Terrain::Terrain(
     GFX& gfx,
     std::uint32_t cells,
-    float cell_size,
-    float line_height,
     SDL_GPUTextureFormat color_format,
     SDL_GPUTextureFormat depth_format
 )
     : gpu(gfx.device()),
-      plane(gfx, buildTerrainMesh(cells, cell_size)),
-      grid(gfx, buildGridLineMesh(cells, cell_size, line_height))
+      plane(gfx, buildTerrainMesh(cells)),
+      grid(gfx, buildGridLineMesh(cells))
 {
     if (!gpu || !plane.valid() || !grid.valid()) {
         return;
