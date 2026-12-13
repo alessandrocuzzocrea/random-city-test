@@ -200,7 +200,8 @@ void registerGameApi(
     sol::state& lua,
     EventBus& eventBus,
     GameState& gameState,
-    EngineState& engineState
+    EngineState& engineState,
+    BuildingDefinitions& definitions
 )
 {
     sol::table game = lua.create_named_table("game");
@@ -236,6 +237,53 @@ void registerGameApi(
         "getResource",
         [&gameState](const std::string& name) {
             return static_cast<lua_Integer>(gameState.resourceAmount(name));
+        }
+    );
+
+    game.set_function(
+        "placeBuilding",
+        [&gameState, &engineState, &definitions, &eventBus](
+            const std::string& name,
+            lua_Integer cell_x,
+            lua_Integer cell_z
+        ) {
+            const BuildingDefinition* definition = definitions.find(name);
+
+            if (definition == nullptr) {
+                eventBus.publish(LogMessage{
+                    "placeBuilding: unknown building '" + name + "'"
+                });
+                return false;
+            }
+
+            return gameState.placeBuilding(
+                name,
+                definition->width_m,
+                definition->depth_m,
+                static_cast<std::int64_t>(cell_x),
+                static_cast<std::int64_t>(cell_z),
+                engineState.terrain_cells,
+                eventBus
+            );
+        }
+    );
+
+    game.set_function(
+        "buildings",
+        [&lua, &gameState]() {
+            sol::table result = lua.create_table();
+            const std::vector<BuildingPlacement>& placements =
+                gameState.buildingPlacements();
+
+            for (std::size_t i = 0; i < placements.size(); ++i) {
+                sol::table entry = lua.create_table();
+                entry["name"] = placements[i].name;
+                entry["cell_x"] = placements[i].cell_x;
+                entry["cell_z"] = placements[i].cell_z;
+                result[i + 1] = entry;
+            }
+
+            return result;
         }
     );
 
@@ -333,7 +381,7 @@ int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
         run_lua_command(lua, eventBus, event);
     });
 
-    registerGameApi(lua, eventBus, gameState, engineState);
+    registerGameApi(lua, eventBus, gameState, engineState, definitions);
 
     definitions.load(lua, eventBus, kModelsRoot);
 
