@@ -250,3 +250,19 @@ TEST_CASE("UI machine out-of-bounds click is still validated", "[ui_fsm]")
     CHECK(logs[0] == "placeBuilding: house_1 does not fit at cell (7, 7)");
 }
 
+TEST_CASE("UI machine click without hover does nothing", "[ui_fsm]")
+{
+    UiFixture fixture;
+    BuildingDefinition house = make_definition("house_1");
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_placing(&house);
+
+    ScreenInput click = center_input();
+    click.mouse_over_ui = true;
+    click.confirm_clicked = true;
+    fixture.ui.update(0.0f, click);
+
+    CHECK_FALSE(fixture.ui.hover().has_value());
+    CHECK(fixture.game.buildingPlacements().empty());
+}
