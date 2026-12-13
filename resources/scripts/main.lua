@@ -9,5 +9,4 @@ game.createResource("diamond", 0)
 game.setTerrainSize(1024)
 
 game.placeBuilding("house_1", 8, 8)
--- game.placeBuilding("house_2", 20, 20)
-
+game.placeBuilding("house_2", 20, 20)
