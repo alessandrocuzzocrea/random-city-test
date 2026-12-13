@@ -3,16 +3,19 @@
 struct BuildingDefinition;
 class BuildingDefinitions;
 
+struct PaletteAction {
+    const BuildingDefinition* select = nullptr;
+    bool cancel = false;
+};
+
 class BuildingPalette
 {
 public:
-    void draw(const BuildingDefinitions& definitions);
-
-    bool isPlacing() const;
-    const BuildingDefinition* selected() const;
-    void clearSelection();
+    PaletteAction draw(
+        const BuildingDefinitions& definitions,
+        const BuildingDefinition* placing
+    );
 
 private:
     bool catalogue_open = false;
-    const BuildingDefinition* selected_definition = nullptr;
 };

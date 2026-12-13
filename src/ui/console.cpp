@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include <imgui.h>
+
 #include "events/event_bus.h"
 #include "events/events.h"
 
@@ -15,8 +17,13 @@ Console::Console(EventBus& eventBus)
     });
 }
 
-void Console::draw()
+void Console::draw(bool open)
 {
+    if (open && !is_open) {
+        request_focus = true;
+    }
+    is_open = open;
+
     const float dt = ImGui::GetIO().DeltaTime;
 
     const float target = is_open ? 1.0f : 0.0f;
@@ -87,15 +94,6 @@ void Console::draw()
     }
 
     ImGui::End();
-}
-
-void Console::toggle()
-{
-    is_open = !is_open;
-
-    if (is_open) {
-        request_focus = true;
-    }
 }
 
 void Console::execute(const char* command)

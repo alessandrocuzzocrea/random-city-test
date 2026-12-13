@@ -69,6 +69,7 @@ endfunction()
 add_executable(random_city
     src/main.cpp
     src/events/event_bus.cpp
+    src/fsm/state_machine.cpp
     src/game/building_definitions.cpp
     src/game/game_state.cpp
     src/gfx/buildings.cpp
@@ -79,6 +80,13 @@ add_executable(random_city
     src/gfx/terrain.cpp
     src/ui/building_palette.cpp
     src/ui/console.cpp
+    src/ui/ui_fsm.cpp
+    src/ui/ui_overlay.cpp
+    src/ui/ui_state.cpp
+    src/ui/states/console_state.cpp
+    src/ui/states/explore_state.cpp
+    src/ui/states/looking_state.cpp
+    src/ui/states/placing_state.cpp
 )
 
 target_include_directories(random_city PRIVATE
@@ -104,11 +112,20 @@ if(BUILD_TESTING)
         tests/test_main.cpp
         tests/test_building_definitions.cpp
         tests/test_camera.cpp
+        tests/test_fsm.cpp
         tests/test_game_state.cpp
+        tests/test_ui_state_machine.cpp
         src/events/event_bus.cpp
+        src/fsm/state_machine.cpp
         src/game/building_definitions.cpp
         src/game/game_state.cpp
         src/gfx/camera.cpp
+        src/ui/ui_fsm.cpp
+        src/ui/ui_state.cpp
+        src/ui/states/console_state.cpp
+        src/ui/states/explore_state.cpp
+        src/ui/states/looking_state.cpp
+        src/ui/states/placing_state.cpp
     )
 
     target_include_directories(random_city_tests PRIVATE
