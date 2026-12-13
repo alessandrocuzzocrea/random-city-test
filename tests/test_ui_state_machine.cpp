@@ -111,3 +111,24 @@ TEST_CASE("UI machine console discards looking but keeps placing", "[ui_fsm]")
     CHECK(fixture.ui.placing() == &house);
 }
 
+TEST_CASE("UI machine Esc only cancels placing", "[ui_fsm]")
+{
+    UiFixture fixture;
+    BuildingDefinition house = make_definition("house_1");
+
+    fixture.ui.cancel();
+    CHECK(fixture.ui.top_is(StateKind::Explore));
+
+    fixture.ui.begin_placing(&house);
+    fixture.ui.cancel();
+    CHECK(fixture.ui.top_is(StateKind::Explore));
+
+    fixture.ui.begin_placing(&house);
+    fixture.ui.toggle_console();
+    fixture.ui.cancel();
+    CHECK(fixture.ui.console_open());
+
+    fixture.ui.toggle_console();
+    CHECK(fixture.ui.top_is(StateKind::Placing));
+}
+
