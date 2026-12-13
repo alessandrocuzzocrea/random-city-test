@@ -50,6 +50,16 @@ struct UiFixture {
     UiStateMachine ui;
 };
 
+void collect_logs(EventBus& bus, std::vector<std::string>& logs)
+{
+    bus.subscribe([&logs](const Event& event) {
+        const auto* log = dynamic_cast<const LogMessage*>(&event);
+        if (log != nullptr) {
+            logs.push_back(log->message);
+        }
+    });
+}
+
 TEST_CASE("UI machine root and look cycle", "[ui_fsm]")
 {
     UiFixture fixture;
@@ -187,5 +197,34 @@ TEST_CASE("UI machine hover only in ground modes", "[ui_fsm]")
     fixture.ui.mouse_look_begin();
     fixture.ui.update(0.0f, input);
     CHECK_FALSE(fixture.ui.hover().has_value());
+}
+
+TEST_CASE("UI machine preview and placement", "[ui_fsm]")
+{
+    UiFixture fixture;
+    BuildingDefinition house = make_definition("house_1");
+    fixture.engine.terrain_cells = 16;
+
+    std::vector<std::string> logs;
+    collect_logs(fixture.bus, logs);
+
+    fixture.ui.begin_placing(&house);
+    fixture.ui.update(0.0f, center_input());
+
+    REQUIRE(fixture.ui.preview() != nullptr);
+    CHECK(fixture.ui.preview()->name == "house_1");
+    CHECK(fixture.ui.preview()->cell_x == 7);
+    CHECK(fixture.ui.preview()->cell_z == 7);
+
+    ScreenInput click = center_input();
+    click.confirm_clicked = true;
+    fixture.ui.update(0.0f, click);
+
+    REQUIRE(fixture.game.buildingPlacements().size() == 1);
+    CHECK(fixture.game.buildingPlacements()[0].cell_x == 7);
+    CHECK(fixture.ui.top_is(StateKind::Placing));
+
+    REQUIRE(logs.size() == 1);
+    CHECK(logs[0] == "placed house_1 at cell (7, 7), occupying 4 x 4 cells");
 }
 
