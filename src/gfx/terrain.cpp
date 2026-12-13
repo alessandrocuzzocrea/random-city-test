@@ -159,7 +159,7 @@ SDL_GPUGraphicsPipeline* Terrain::createPipeline(
 )
 {
     SDL_GPUShader* vertex_shader = gfx.load_shader(
-        "shaders/triangle.vert.spv",
+        "shaders/mesh.vert.spv",
         SDL_GPU_SHADERSTAGE_VERTEX,
         1
     );
