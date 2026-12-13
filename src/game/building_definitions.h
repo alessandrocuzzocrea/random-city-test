@@ -22,6 +22,12 @@ std::vector<std::filesystem::path> collectMods(
     const std::filesystem::path& data_root
 );
 
+std::vector<std::filesystem::path> resolveModOrder(
+    sol::state& lua,
+    EventBus& event_bus,
+    const std::filesystem::path& data_root
+);
+
 class BuildingDefinitions
 {
 public:
@@ -29,6 +35,12 @@ public:
         sol::state& lua,
         EventBus& event_bus,
         const std::filesystem::path& data_root
+    );
+
+    bool load(
+        sol::state& lua,
+        EventBus& event_bus,
+        const std::vector<std::filesystem::path>& mods
     );
 
     const BuildingDefinition* find(const std::string& name) const;

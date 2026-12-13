@@ -237,6 +237,224 @@ static bool read_definition(
     return true;
 }
 
+struct ModDependency
+{
+    std::filesystem::path path;
+    std::string name;
+    std::vector<std::string> dependencies;
+    bool valid = true;
+};
+
+static bool read_mod_requirements(
+    sol::state& lua,
+    EventBus& event_bus,
+    const std::filesystem::path& mod_path,
+    std::vector<std::string>& dependencies
+)
+{
+    const std::string mod_name = mod_path.filename().string();
+    const std::filesystem::path require_path = mod_path / "require.lua";
+
+    std::error_code error;
+
+    if (!std::filesystem::exists(require_path, error)) {
+        return true;
+    }
+
+    const std::string require_path_text = require_path.generic_string();
+
+    sol::protected_function_result result =
+        lua.safe_script_file(require_path_text, sol::script_pass_on_error);
+
+    if (!result.valid()) {
+        const sol::error lua_error = result;
+
+        event_bus.publish(LogMessage{
+            "mod " + mod_name + ": lua error in " + require_path_text
+                + ": " + lua_error.what()
+        });
+
+        return false;
+    }
+
+    if (result.return_count() < 1) {
+        event_bus.publish(LogMessage{
+            "mod " + mod_name + ": " + require_path_text
+                + " must return a table of mod names"
+        });
+
+        return false;
+    }
+
+    sol::object value = result.get<sol::object>(0);
+
+    if (value.get_type() != sol::type::table) {
+        event_bus.publish(LogMessage{
+            "mod " + mod_name + ": " + require_path_text
+                + " must return a table of mod names"
+        });
+
+        return false;
+    }
+
+    sol::table table = value.as<sol::table>();
+    const std::size_t count = table.size();
+
+    for (std::size_t i = 1; i <= count; ++i) {
+        sol::object entry = table[i];
+
+        if (entry.get_type() != sol::type::string) {
+            event_bus.publish(LogMessage{
+                "mod " + mod_name + ": " + require_path_text
+                    + " entries must be mod names"
+            });
+
+            return false;
+        }
+
+        dependencies.push_back(entry.as<std::string>());
+    }
+
+    return true;
+}
+
+std::vector<std::filesystem::path> resolveModOrder(
+    sol::state& lua,
+    EventBus& event_bus,
+    const std::filesystem::path& data_root
+)
+{
+    const std::vector<std::filesystem::path> mod_paths =
+        collectMods(data_root);
+
+    std::vector<ModDependency> mods;
+
+    for (std::size_t i = 0; i < mod_paths.size(); ++i) {
+        ModDependency mod;
+        mod.path = mod_paths[i];
+        mod.name = mod_paths[i].filename().string();
+        mods.push_back(mod);
+    }
+
+    std::unordered_map<std::string, std::size_t> by_name;
+
+    for (std::size_t i = 0; i < mods.size(); ++i) {
+        by_name.emplace(mods[i].name, i);
+    }
+
+    for (std::size_t i = 0; i < mods.size(); ++i) {
+        if (mods[i].name == "base") {
+            // Hardcoded first; base must not depend on other mods.
+            continue;
+        }
+
+        if (!read_mod_requirements(
+                lua,
+                event_bus,
+                mods[i].path,
+                mods[i].dependencies)) {
+            mods[i].valid = false;
+        }
+    }
+
+    bool changed = true;
+
+    while (changed) {
+        changed = false;
+
+        for (std::size_t i = 0; i < mods.size(); ++i) {
+            if (!mods[i].valid) {
+                continue;
+            }
+
+            for (std::size_t j = 0; j < mods[i].dependencies.size(); ++j) {
+                const std::string& dependency = mods[i].dependencies[j];
+                const std::unordered_map<std::string, std::size_t>::const_iterator
+                    position = by_name.find(dependency);
+
+                if (position == by_name.end()) {
+                    event_bus.publish(LogMessage{
+                        "mod " + mods[i].name + ": requires unknown mod '"
+                            + dependency + "'"
+                    });
+
+                    mods[i].valid = false;
+                    changed = true;
+                    break;
+                }
+
+                if (!mods[position->second].valid) {
+                    event_bus.publish(LogMessage{
+                        "mod " + mods[i].name + ": requires mod '"
+                            + dependency + "' which failed to load"
+                    });
+
+                    mods[i].valid = false;
+                    changed = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    std::vector<bool> loaded(mods.size(), false);
+    std::vector<std::filesystem::path> order;
+
+    while (true) {
+        std::size_t pick = mods.size();
+
+        for (std::size_t i = 0; i < mods.size(); ++i) {
+            if (!mods[i].valid || loaded[i]) {
+                continue;
+            }
+
+            bool ready = true;
+
+            for (std::size_t j = 0; j < mods[i].dependencies.size(); ++j) {
+                const std::unordered_map<std::string, std::size_t>::
+                    const_iterator position =
+                        by_name.find(mods[i].dependencies[j]);
+
+                if (position == by_name.end()
+                    || !loaded[position->second]) {
+                    ready = false;
+                    break;
+                }
+            }
+
+            if (!ready) {
+                continue;
+            }
+
+            if (mods[i].name == "base") {
+                pick = i;
+                break;
+            }
+
+            if (pick == mods.size()) {
+                pick = i;
+            }
+        }
+
+        if (pick == mods.size()) {
+            break;
+        }
+
+        loaded[pick] = true;
+        order.push_back(mods[pick].path);
+    }
+
+    for (std::size_t i = 0; i < mods.size(); ++i) {
+        if (mods[i].valid && !loaded[i]) {
+            event_bus.publish(LogMessage{
+                "mod " + mods[i].name + ": dependency cycle"
+            });
+        }
+    }
+
+    return order;
+}
+
 bool BuildingDefinitions::load(
     sol::state& lua,
     EventBus& event_bus,
@@ -244,8 +462,17 @@ bool BuildingDefinitions::load(
 )
 {
     const std::vector<std::filesystem::path> mods =
-        collectMods(data_root);
+        resolveModOrder(lua, event_bus, data_root);
 
+    return load(lua, event_bus, mods);
+}
+
+bool BuildingDefinitions::load(
+    sol::state& lua,
+    EventBus& event_bus,
+    const std::vector<std::filesystem::path>& mods
+)
+{
     std::size_t mod_count = 0;
 
     for (std::size_t i = 0; i < mods.size(); ++i) {
@@ -292,8 +519,7 @@ bool BuildingDefinitions::load(
 
     std::ostringstream stream;
     stream << "building definitions: loaded " << defs.size()
-           << " building(s) from " << mod_count << " mod(s) in "
-           << data_root.generic_string();
+           << " building(s) from " << mod_count << " mod(s)";
     publish_log(event_bus, stream.str());
 
     return true;

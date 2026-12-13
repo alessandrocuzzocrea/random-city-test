@@ -200,13 +200,10 @@ void loadLuaDirectory(
 void loadModScripts(
     sol::state& lua,
     EventBus& eventBus,
-    const std::filesystem::path& data_root,
+    const std::vector<std::filesystem::path>& mods,
     std::string& currentMod
 )
 {
-    const std::vector<std::filesystem::path> mods =
-        collectMods(data_root);
-
     std::size_t loaded = 0;
 
     for (const std::filesystem::path& mod : mods) {
@@ -228,8 +225,7 @@ void loadModScripts(
     currentMod.clear();
 
     eventBus.publish(LogMessage{
-        "loaded " + std::to_string(loaded) + " mod script(s) from "
-            + data_root.generic_string()
+        "loaded " + std::to_string(loaded) + " mod script(s)"
     });
 }
 
@@ -462,9 +458,12 @@ int initLua(sol::state& lua, EventBus& eventBus, GameState& gameState,
         definitions,
         currentMod);
 
-    definitions.load(lua, eventBus, kDataRoot);
+    const std::vector<std::filesystem::path> mods =
+        resolveModOrder(lua, eventBus, kDataRoot);
 
-    loadModScripts(lua, eventBus, kDataRoot, currentMod);
+    definitions.load(lua, eventBus, mods);
+
+    loadModScripts(lua, eventBus, mods, currentMod);
 
     loadLuaDirectory(lua, eventBus, kMapsRoot, ".map", "maps");
 
