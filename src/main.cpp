@@ -21,6 +21,7 @@
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
+#include "engine_state.h"
 #include "ui/console.h"
 #include "events/event_bus.h"
 #include "events/events.h"
@@ -33,11 +34,6 @@
 #include "gfx/terrain.h"
 #include "gfx/mesh_data.h"
 #include "gfx/vertex.h"
-
-struct EngineState {
-    bool visualize_depth = false;
-    std::uint32_t terrain_cells = 0;
-};
 
 void print_log_message(const Event& event)
 {
