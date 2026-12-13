@@ -12,6 +12,7 @@ class EventBus;
 struct BuildingDefinition
 {
     std::string name;
+    std::string display_name;
     std::string model_path;
     int width_m = 0;
     int depth_m = 0;
