@@ -114,6 +114,7 @@ if(BUILD_TESTING)
         tests/test_camera.cpp
         tests/test_fsm.cpp
         tests/test_game_state.cpp
+        tests/test_ui_state_machine.cpp
         src/events/event_bus.cpp
         src/fsm/state_machine.cpp
         src/game/building_definitions.cpp
