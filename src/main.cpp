@@ -830,20 +830,12 @@ int main() {
             ImGui_ImplSDLGPU3_NewFrame();
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
-            ImGui::Begin("Loller City");
 
-            ImGui::Text("FPS: %.1f", fps);
+            bool has_hover = false;
+            std::int64_t hover_cell_x = 0;
+            std::int64_t hover_cell_z = 0;
 
-            ImGui::End();
-
-            building_palette.draw(definitions);
-            console.draw();
-
-            BuildingPlacement preview_placement;
-            bool show_preview = false;
-
-            if (building_palette.isPlacing()
-                && !console.isOpen()
+            if (!console.isOpen()
                 && !looking
                 && !ImGui::GetIO().WantCaptureMouse)
             {
@@ -858,44 +850,121 @@ int main() {
                         display.y,
                         ground))
                 {
-                    const std::int64_t cell_x = static_cast<std::int64_t>(
+                    hover_cell_x = static_cast<std::int64_t>(
                         std::floor(ground.x / Terrain::kCellSize));
-                    const std::int64_t cell_z = static_cast<std::int64_t>(
+                    hover_cell_z = static_cast<std::int64_t>(
                         std::floor(ground.z / Terrain::kCellSize));
+                    has_hover = true;
+                }
+            }
 
+            ImGui::Begin("Loller City");
+
+            ImGui::Text("FPS: %.1f", fps);
+
+            ImGui::End();
+
+            building_palette.draw(definitions);
+            console.draw();
+
+            if (has_hover) {
+                const BuildingDefinition* hovered_building = nullptr;
+
+                for (const BuildingPlacement& placement :
+                     gameState.buildingPlacements())
+                {
                     const BuildingDefinition* definition =
-                        building_palette.selected();
+                        definitions.find(placement.name);
 
-                    const std::int64_t terrain_cells =
-                        static_cast<std::int64_t>(
-                            engineState.terrain_cells);
-
-                    const bool fits =
-                        cell_x >= 0 &&
-                        cell_z >= 0 &&
-                        cell_x + definition->width_m <= terrain_cells &&
-                        cell_z + definition->depth_m <= terrain_cells;
-
-                    if (fits) {
-                        preview_placement.name = definition->name;
-                        preview_placement.cell_x =
-                            static_cast<std::uint32_t>(cell_x);
-                        preview_placement.cell_z =
-                            static_cast<std::uint32_t>(cell_z);
-                        show_preview = true;
+                    if (!definition) {
+                        continue;
                     }
 
-                    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-                        gameState.placeBuilding(
-                            definition->name,
-                            definition->width_m,
-                            definition->depth_m,
-                            cell_x,
-                            cell_z,
-                            engineState.terrain_cells,
-                            eventBus
-                        );
+                    const std::int64_t building_x =
+                        static_cast<std::int64_t>(placement.cell_x);
+                    const std::int64_t building_z =
+                        static_cast<std::int64_t>(placement.cell_z);
+
+                    if (hover_cell_x >= building_x &&
+                        hover_cell_x < building_x + definition->width_m &&
+                        hover_cell_z >= building_z &&
+                        hover_cell_z < building_z + definition->depth_m)
+                    {
+                        hovered_building = definition;
+                        break;
                     }
+                }
+
+                ImGui::SetNextWindowPos(
+                    ImVec2(12.0f, ImGui::GetIO().DisplaySize.y - 12.0f),
+                    ImGuiCond_Always,
+                    ImVec2(0.0f, 1.0f)
+                );
+                ImGui::SetNextWindowBgAlpha(0.75f);
+
+                ImGui::Begin(
+                    "##HoverLabel",
+                    nullptr,
+                    ImGuiWindowFlags_NoDecoration |
+                    ImGuiWindowFlags_AlwaysAutoResize |
+                    ImGuiWindowFlags_NoSavedSettings |
+                    ImGuiWindowFlags_NoFocusOnAppearing |
+                    ImGuiWindowFlags_NoNav |
+                    ImGuiWindowFlags_NoInputs
+                );
+
+                if (hovered_building) {
+                    ImGui::TextUnformatted(
+                        hovered_building->display_name.c_str()
+                    );
+                } else {
+                    ImGui::Text(
+                        "terrain(%lld, %lld)",
+                        static_cast<long long>(hover_cell_x),
+                        static_cast<long long>(hover_cell_z)
+                    );
+                }
+
+                ImGui::End();
+            }
+
+            BuildingPlacement preview_placement;
+            bool show_preview = false;
+
+            if (building_palette.isPlacing() && has_hover)
+            {
+                const BuildingDefinition* definition =
+                    building_palette.selected();
+
+                const std::int64_t terrain_cells =
+                    static_cast<std::int64_t>(
+                        engineState.terrain_cells);
+
+                const bool fits =
+                    hover_cell_x >= 0 &&
+                    hover_cell_z >= 0 &&
+                    hover_cell_x + definition->width_m <= terrain_cells &&
+                    hover_cell_z + definition->depth_m <= terrain_cells;
+
+                if (fits) {
+                    preview_placement.name = definition->name;
+                    preview_placement.cell_x =
+                        static_cast<std::uint32_t>(hover_cell_x);
+                    preview_placement.cell_z =
+                        static_cast<std::uint32_t>(hover_cell_z);
+                    show_preview = true;
+                }
+
+                if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                    gameState.placeBuilding(
+                        definition->name,
+                        definition->width_m,
+                        definition->depth_m,
+                        hover_cell_x,
+                        hover_cell_z,
+                        engineState.terrain_cells,
+                        eventBus
+                    );
                 }
             }
 
