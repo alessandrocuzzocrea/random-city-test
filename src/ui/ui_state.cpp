@@ -6,6 +6,7 @@
 
 #include "game/building_definitions.h"
 #include "gfx/camera.h"
+#include "gfx/camera_controller.h"
 #include "ui/ui_context.h"
 
 float kAgentPickRadius = 0.22f;
@@ -56,26 +57,17 @@ bool ray_hits_box(
     return true;
 }
 
-void apply_camera_movement(Camera& camera, const MoveInput& move, float dt)
-{
-    const float move_speed = 3.0f;
-
-    camera.moveForward(move.forward * move_speed * dt);
-    camera.moveRight(move.right * move_speed * dt);
-    camera.moveUp(move.up * move_speed * dt);
-}
-
 std::optional<HoverCell> compute_hover(
     const UiContext& ctx,
     const ScreenInput& input
 )
 {
-    if (input.mouse_over_ui) {
+    if (input.mouse_over_ui || ctx.cameras.looking()) {
         return std::nullopt;
     }
 
     glm::vec3 ground;
-    const bool hit = ctx.camera.intersectGroundPlane(
+    const bool hit = ctx.cameras.active().intersectGroundPlane(
         input.mouse_x,
         input.mouse_y,
         input.display_w,
@@ -218,9 +210,4 @@ Selection pick_selection(
     }
 
     return Selection{ SelectionKind::Terrain, 0, hover.x, hover.z };
-}
-
-void GroundState::on_update(float dt, const ScreenInput& input)
-{
-    apply_camera_movement(ctx.camera, input.move, dt);
 }

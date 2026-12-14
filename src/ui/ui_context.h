@@ -1,13 +1,13 @@
 #pragma once
 
-class Camera;
+class CameraController;
 struct EngineState;
 class EventBus;
 class GameState;
 class UiStateMachine;
 
 struct UiContext {
-    Camera& camera;
+    CameraController& cameras;
     GameState& game_state;
     EngineState& engine_state;
     EventBus& event_bus;
