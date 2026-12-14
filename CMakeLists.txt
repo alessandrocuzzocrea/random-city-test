@@ -184,4 +184,10 @@ if(BUILD_TESTING)
 
     include(Catch)
     catch_discover_tests(random_city_tests)
+
+    add_test(
+        NAME "lua data scripts"
+        COMMAND lua_check
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
 endif()
