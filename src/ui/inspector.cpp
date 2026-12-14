@@ -244,6 +244,31 @@ void InspectorPanel::draw(
             );
             draw_key_value("Position", position);
 
+            const Group* group = nullptr;
+
+            for (const Group& candidate : game_state.groups()) {
+                if (candidate.id == agent.group_id) {
+                    group = &candidate;
+                    break;
+                }
+            }
+
+            if (group != nullptr) {
+                char family[64];
+                std::snprintf(
+                    family,
+                    sizeof(family),
+                    "#%llu (%s)",
+                    static_cast<unsigned long long>(group->id),
+                    group_housing_status(*group) == HousingStatus::Housed
+                        ? "Housed"
+                        : "Homeless"
+                );
+                draw_key_value("Family", family);
+            } else {
+                draw_key_value("Family", "None");
+            }
+
             if (agent.state == AgentState::Train &&
                 agent.training_attribute < kAgentAttributeCount)
             {

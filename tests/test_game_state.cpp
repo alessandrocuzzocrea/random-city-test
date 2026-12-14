@@ -30,6 +30,7 @@ TEST_CASE("places a building inside the terrain", "[game_state]")
 
     REQUIRE(placed);
     REQUIRE(state.buildingPlacements().size() == 1);
+    CHECK(state.buildingPlacements()[0].id != kNoId);
     CHECK(state.buildingPlacements()[0].name == "house_1");
     CHECK(state.buildingPlacements()[0].cell_x == 8);
     CHECK(state.buildingPlacements()[0].cell_z == 8);
@@ -37,6 +38,12 @@ TEST_CASE("places a building inside the terrain", "[game_state]")
 
     REQUIRE(logs.size() == 1);
     CHECK(logs[0] == "placed house_1 at cell (8, 8), occupying 10 x 10 cells");
+
+    REQUIRE(state.placeBuilding("house_2", 10, 10, 30, 30, 1024, bus));
+
+    REQUIRE(state.buildingPlacements().size() == 2);
+    CHECK(state.buildingPlacements()[1].id != kNoId);
+    CHECK(state.buildingPlacements()[1].id != state.buildingPlacements()[0].id);
 }
 
 TEST_CASE("rejects negative cells", "[game_state]")

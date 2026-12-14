@@ -170,6 +170,13 @@ const char* agent_attribute_name(AgentAttribute attribute)
     return kAttributeNames[index];
 }
 
+HousingStatus group_housing_status(const Group& group)
+{
+    return group.home_building_id == kNoId
+        ? HousingStatus::Homeless
+        : HousingStatus::Housed;
+}
+
 bool GameState::createResource(const std::string& name, std::int64_t amount)
 {
     if (name.empty()) {
@@ -221,6 +228,8 @@ bool GameState::placeBuilding(
     }
 
     BuildingPlacement placement;
+    placement.id = next_building_id;
+    ++next_building_id;
     placement.name = name;
     placement.cell_x = static_cast<std::uint32_t>(cell_x);
     placement.cell_z = static_cast<std::uint32_t>(cell_z);
@@ -368,6 +377,10 @@ bool GameState::spawnAgent(
     }
 
     Agent agent;
+    agent.id = next_agent_id;
+    ++next_agent_id;
+    agent.group_id = next_group_id;
+    ++next_group_id;
     agent.kind = kind;
     agent.cell_x = static_cast<float>(cell_x);
     agent.cell_z = static_cast<float>(cell_z);
@@ -375,6 +388,12 @@ bool GameState::spawnAgent(
     enterAgentIdle(agent);
     pickAgentTarget(agent, terrain_cells);
     agent_list.push_back(agent);
+
+    Group group;
+    group.id = agent.group_id;
+    group.members.push_back(agent.id);
+    group.home_building_id = kNoId;
+    group_list.push_back(group);
 
     std::ostringstream stream;
     stream << "spawned " << agent_kind_name(kind) << " at cell ("
@@ -386,6 +405,11 @@ bool GameState::spawnAgent(
 const std::vector<Agent>& GameState::agents() const
 {
     return agent_list;
+}
+
+const std::vector<Group>& GameState::groups() const
+{
+    return group_list;
 }
 
 void GameState::updateAgents(

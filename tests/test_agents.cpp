@@ -128,6 +128,39 @@ TEST_CASE("spawns an agent inside the terrain", "[agents]")
 
     REQUIRE(logs.size() == 1);
     CHECK(logs[0] == "spawned person at cell (8, 8)");
+
+    CHECK(state.agents()[0].id != kNoId);
+    CHECK(state.agents()[0].group_id != kNoId);
+    REQUIRE(state.groups().size() == 1);
+    CHECK(state.groups()[0].id == state.agents()[0].group_id);
+    REQUIRE(state.groups()[0].members.size() == 1);
+    CHECK(state.groups()[0].members[0] == state.agents()[0].id);
+    CHECK(group_housing_status(state.groups()[0])
+        == HousingStatus::Homeless);
+
+    REQUIRE(state.spawnAgent(AgentKind::Person, 12.0, 12.0, 1024, bus));
+
+    REQUIRE(state.agents().size() == 2);
+    REQUIRE(state.groups().size() == 2);
+    CHECK(state.groups()[0].id != state.groups()[1].id);
+    CHECK(state.groups()[0].id != kNoId);
+    CHECK(state.groups()[1].id != kNoId);
+    CHECK(state.groups()[0].id == state.agents()[0].group_id);
+    CHECK(state.groups()[1].id == state.agents()[1].group_id);
+    REQUIRE(state.groups()[0].members.size() == 1);
+    CHECK(state.groups()[0].members[0] == state.agents()[0].id);
+    REQUIRE(state.groups()[1].members.size() == 1);
+    CHECK(state.groups()[1].members[0] == state.agents()[1].id);
+    CHECK(state.agents()[0].id != state.agents()[1].id);
+}
+
+TEST_CASE("group housing status follows the home building link", "[agents]")
+{
+    Group group;
+    CHECK(group_housing_status(group) == HousingStatus::Homeless);
+
+    group.home_building_id = 7;
+    CHECK(group_housing_status(group) == HousingStatus::Housed);
 }
 
 TEST_CASE("rejects an agent outside the terrain", "[agents]")
