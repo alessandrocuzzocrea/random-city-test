@@ -1,9 +1,9 @@
 #include "ui/ui_fsm.h"
 
 #include "ui/states/bulldozing_state.h"
+#include "gfx/camera_controller.h"
 #include "ui/states/console_state.h"
 #include "ui/states/explore_state.h"
-#include "ui/states/looking_state.h"
 #include "ui/states/placing_state.h"
 #include "ui/states/street_placing_state.h"
 #include "ui/ui_context.h"
@@ -38,8 +38,6 @@ const char* UiStateMachine::mode_name() const
     switch (active().kind()) {
     case StateKind::Explore:
         return "explore";
-    case StateKind::Looking:
-        return "looking";
     case StateKind::Placing:
         return "placing";
     case StateKind::Console:
@@ -58,21 +56,6 @@ void UiStateMachine::cancel()
     active().on_cancel();
 }
 
-void UiStateMachine::mouse_look_begin()
-{
-    active().on_mouse_look_begin();
-}
-
-void UiStateMachine::mouse_look_end()
-{
-    active().on_mouse_look_end();
-}
-
-void UiStateMachine::mouse_moved(float dx, float dy)
-{
-    active().on_mouse_motion(dx, dy);
-}
-
 void UiStateMachine::update(float dt, const ScreenInput& input)
 {
     active().on_update(dt, input);
@@ -85,10 +68,6 @@ void UiStateMachine::toggle_console()
         return;
     }
 
-    while (size() > 1 && top_is(StateKind::Looking)) {
-        pop();
-    }
-
     push(std::make_unique<ConsoleState>(ctx));
 }
 
@@ -98,7 +77,7 @@ void UiStateMachine::begin_placing(const BuildingDefinition* definition)
         return;
     }
 
-    if (top_is(StateKind::Console) || top_is(StateKind::Looking)) {
+    if (top_is(StateKind::Console) || ctx.cameras.looking()) {
         return;  // modal rules
     }
 
@@ -120,7 +99,7 @@ void UiStateMachine::cancel_placing()
 
 void UiStateMachine::begin_street_tool()
 {
-    if (top_is(StateKind::Console) || top_is(StateKind::Looking)) {
+    if (top_is(StateKind::Console) || ctx.cameras.looking()) {
         return;  // modal rules
     }
 
@@ -142,7 +121,7 @@ void UiStateMachine::cancel_street_tool()
 
 void UiStateMachine::begin_bulldozer_tool()
 {
-    if (top_is(StateKind::Console) || top_is(StateKind::Looking)) {
+    if (top_is(StateKind::Console) || ctx.cameras.looking()) {
         return;  // modal rules
     }
 

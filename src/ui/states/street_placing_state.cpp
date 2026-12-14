@@ -1,10 +1,8 @@
 #include "ui/states/street_placing_state.h"
 
 #include <cstdint>
-#include <memory>
 
 #include "engine_state.h"
-#include "ui/states/looking_state.h"
 #include "ui/ui_context.h"
 #include "ui/ui_fsm.h"
 
@@ -66,13 +64,12 @@ static void paint_street_line(
 }
 
 StreetPlacingState::StreetPlacingState(UiContext& context)
-    : GroundState(context)
+    : UiState(context)
 {
 }
 
-void StreetPlacingState::on_update(float dt, const ScreenInput& input)
+void StreetPlacingState::on_update(float, const ScreenInput& input)
 {
-    GroundState::on_update(dt, input);
     hover_cell = compute_hover(ctx, input);
 
     if (!hover_cell ||
@@ -96,11 +93,6 @@ void StreetPlacingState::on_update(float dt, const ScreenInput& input)
         paint_street_line(ctx, *last_painted, *hover_cell);
         last_painted = hover_cell;
     }
-}
-
-void StreetPlacingState::on_mouse_look_begin()
-{
-    ctx.fsm->push(std::make_unique<LookingState>(ctx));
 }
 
 void StreetPlacingState::on_cancel()

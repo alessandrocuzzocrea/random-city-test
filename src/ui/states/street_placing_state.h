@@ -4,13 +4,12 @@
 
 #include "ui/ui_state.h"
 
-class StreetPlacingState : public GroundState {
+class StreetPlacingState : public UiState {
 public:
     explicit StreetPlacingState(UiContext& context);
 
     StateKind kind() const override { return StateKind::StreetPlacing; }
-    void on_update(float dt, const ScreenInput& input) override;
-    void on_mouse_look_begin() override;
+    void on_update(float, const ScreenInput& input) override;
     void on_cancel() override;
     std::optional<HoverCell> hover() const override;
 

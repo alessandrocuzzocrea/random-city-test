@@ -1,10 +1,8 @@
 #include "ui/states/bulldozing_state.h"
 
 #include <cstdint>
-#include <memory>
 
 #include "engine_state.h"
-#include "ui/states/looking_state.h"
 #include "ui/ui_context.h"
 #include "ui/ui_fsm.h"
 
@@ -74,13 +72,12 @@ static void bulldoze_line(
 }
 
 BulldozingState::BulldozingState(UiContext& context)
-    : GroundState(context)
+    : UiState(context)
 {
 }
 
-void BulldozingState::on_update(float dt, const ScreenInput& input)
+void BulldozingState::on_update(float, const ScreenInput& input)
 {
-    GroundState::on_update(dt, input);
     hover_cell = compute_hover(ctx, input);
 
     if (!hover_cell ||
@@ -101,11 +98,6 @@ void BulldozingState::on_update(float dt, const ScreenInput& input)
         bulldoze_line(ctx, *last_bulldozed, *hover_cell);
         last_bulldozed = hover_cell;
     }
-}
-
-void BulldozingState::on_mouse_look_begin()
-{
-    ctx.fsm->push(std::make_unique<LookingState>(ctx));
 }
 
 void BulldozingState::on_cancel()

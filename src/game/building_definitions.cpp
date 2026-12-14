@@ -87,6 +87,68 @@ static bool read_footprint_integer(
     return true;
 }
 
+static bool read_non_negative_integer(
+    const sol::table& props,
+    const char* key,
+    int& value
+)
+{
+    sol::object object = props[key];
+
+    if (object.get_type() == sol::type::nil) {
+        return true;
+    }
+
+    if (object.get_type() != sol::type::number) {
+        return false;
+    }
+
+    double number = object.as<double>();
+
+    if (!std::isfinite(number) || number < 0.0) {
+        return false;
+    }
+
+    if (std::floor(number) != number) {
+        return false;
+    }
+
+    if (number > static_cast<double>(std::numeric_limits<int>::max())) {
+        return false;
+    }
+
+    value = static_cast<int>(number);
+
+    return true;
+}
+
+static bool read_non_negative_number(
+    const sol::table& props,
+    const char* key,
+    double& value
+)
+{
+    sol::object object = props[key];
+
+    if (object.get_type() == sol::type::nil) {
+        return true;
+    }
+
+    if (object.get_type() != sol::type::number) {
+        return false;
+    }
+
+    double number = object.as<double>();
+
+    if (!std::isfinite(number) || number < 0.0) {
+        return false;
+    }
+
+    value = number;
+
+    return true;
+}
+
 std::vector<std::filesystem::path> collectMods(
     const std::filesystem::path& data_root
 )
@@ -226,6 +288,151 @@ static bool read_definition(
         if (!lua_name.empty()) {
             display_name = lua_name;
         }
+    }
+
+    if (!read_non_negative_integer(
+            props, "construction_cost", definition.construction_cost)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": construction_cost must be a non-negative integer");
+        return false;
+    }
+
+    if (!read_non_negative_integer(
+            props, "total_no_occupancy", definition.total_no_occupancy)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": total_no_occupancy must be a non-negative integer");
+        return false;
+    }
+
+    if (!read_non_negative_integer(
+            props, "empty_upkeep", definition.empty_upkeep)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": empty_upkeep must be a non-negative integer");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "electricity_consumption",
+            definition.electricity_consumption)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": electricity_consumption must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "water_consumption", definition.water_consumption)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": water_consumption must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "sewage_production", definition.sewage_production)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": sewage_production must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "garbage_production", definition.garbage_production)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": garbage_production must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "heating_consumption", definition.heating_consumption)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": heating_consumption must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "noise_pollution", definition.noise_pollution)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": noise_pollution must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "air_pollution", definition.air_pollution)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": air_pollution must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "happiness", definition.happiness)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": happiness must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "health", definition.health)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": health must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "education", definition.education)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": education must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "entertainment", definition.entertainment)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": entertainment must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "safety", definition.safety)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": safety must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "attractiveness", definition.attractiveness)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": attractiveness must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "fire_risk", definition.fire_risk)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": fire_risk must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
+            props, "maintenance_level", definition.maintenance_level)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": maintenance_level must be a non-negative number");
+        return false;
     }
 
     definition.name = name;

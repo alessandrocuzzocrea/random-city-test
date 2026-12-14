@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
@@ -273,6 +274,186 @@ TEST_CASE("rejects invalid footprints", "[building_definitions]")
         CHECK(testHelperContainsText(
             logs,
             "building base:house_1: footprint.depth must be a positive integer"
+        ));
+    }
+}
+
+TEST_CASE("loads building stats", "[building_definitions]")
+{
+    const std::filesystem::path dir = testHelperMakeTempDir("stats");
+
+    testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
+    testHelperWriteTextFile(
+        testHelperModelsDir(dir) / "house_1.lua",
+        "return { display_name = \"House 1\", "
+        "footprint = { width = 10, depth = 10 }, "
+        "construction_cost = 100, total_no_occupancy = 6, empty_upkeep = 2, "
+        "electricity_consumption = 4.5, water_consumption = 3, "
+        "sewage_production = 2.5, garbage_production = 1.2, "
+        "heating_consumption = 2, noise_pollution = 0.5, "
+        "air_pollution = 0.3, happiness = 5, health = 1, education = 0, "
+        "entertainment = 1, safety = 2, attractiveness = 3, fire_risk = 1, "
+        "maintenance_level = 1.5 }"
+    );
+
+    EventBus event_bus;
+    sol::state lua;
+    lua.open_libraries(sol::lib::base);
+
+    BuildingDefinitions definitions;
+
+    CHECK(definitions.load(lua, event_bus, dir));
+    REQUIRE(definitions.definitions().size() == 1);
+
+    const BuildingDefinition& definition = definitions.definitions()[0];
+
+    CHECK(definition.construction_cost == 100);
+    CHECK(definition.total_no_occupancy == 6);
+    CHECK(definition.empty_upkeep == 2);
+    CHECK(definition.electricity_consumption == Catch::Approx(4.5));
+    CHECK(definition.water_consumption == Catch::Approx(3.0));
+    CHECK(definition.sewage_production == Catch::Approx(2.5));
+    CHECK(definition.garbage_production == Catch::Approx(1.2));
+    CHECK(definition.heating_consumption == Catch::Approx(2.0));
+    CHECK(definition.noise_pollution == Catch::Approx(0.5));
+    CHECK(definition.air_pollution == Catch::Approx(0.3));
+    CHECK(definition.happiness == Catch::Approx(5.0));
+    CHECK(definition.health == Catch::Approx(1.0));
+    CHECK(definition.education == Catch::Approx(0.0));
+    CHECK(definition.entertainment == Catch::Approx(1.0));
+    CHECK(definition.safety == Catch::Approx(2.0));
+    CHECK(definition.attractiveness == Catch::Approx(3.0));
+    CHECK(definition.fire_risk == Catch::Approx(1.0));
+    CHECK(definition.maintenance_level == Catch::Approx(1.5));
+}
+
+TEST_CASE("omitted building stats default to zero", "[building_definitions]")
+{
+    const std::filesystem::path dir = testHelperMakeTempDir("stats_missing");
+
+    testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
+    testHelperWriteTextFile(
+        testHelperModelsDir(dir) / "house_1.lua",
+        "return { footprint = { width = 10, depth = 10 } }"
+    );
+
+    EventBus event_bus;
+    sol::state lua;
+    lua.open_libraries(sol::lib::base);
+
+    BuildingDefinitions definitions;
+
+    CHECK(definitions.load(lua, event_bus, dir));
+    REQUIRE(definitions.definitions().size() == 1);
+
+    const BuildingDefinition& definition = definitions.definitions()[0];
+
+    CHECK(definition.construction_cost == 0);
+    CHECK(definition.total_no_occupancy == 0);
+    CHECK(definition.empty_upkeep == 0);
+    CHECK(definition.electricity_consumption == 0.0);
+    CHECK(definition.water_consumption == 0.0);
+    CHECK(definition.sewage_production == 0.0);
+    CHECK(definition.garbage_production == 0.0);
+    CHECK(definition.heating_consumption == 0.0);
+    CHECK(definition.noise_pollution == 0.0);
+    CHECK(definition.air_pollution == 0.0);
+    CHECK(definition.happiness == 0.0);
+    CHECK(definition.health == 0.0);
+    CHECK(definition.education == 0.0);
+    CHECK(definition.entertainment == 0.0);
+    CHECK(definition.safety == 0.0);
+    CHECK(definition.attractiveness == 0.0);
+    CHECK(definition.fire_risk == 0.0);
+    CHECK(definition.maintenance_level == 0.0);
+}
+
+TEST_CASE("rejects invalid building stats", "[building_definitions]")
+{
+    SECTION("negative continuous stat")
+    {
+        const std::filesystem::path dir =
+            testHelperMakeTempDir("stats_negative");
+
+        testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
+        testHelperWriteTextFile(
+            testHelperModelsDir(dir) / "house_1.lua",
+            "return { footprint = { width = 10, depth = 10 }, "
+            "electricity_consumption = -1 }"
+        );
+
+        EventBus event_bus;
+        std::vector<std::string> logs;
+        testHelperCollectLogs(event_bus, logs);
+
+        sol::state lua;
+        lua.open_libraries(sol::lib::base);
+
+        BuildingDefinitions definitions;
+
+        CHECK(definitions.load(lua, event_bus, dir));
+        CHECK(definitions.definitions().empty());
+        CHECK(testHelperContainsText(
+            logs,
+            "building base:house_1: electricity_consumption must be a non-negative number"
+        ));
+    }
+
+    SECTION("fractional integer stat")
+    {
+        const std::filesystem::path dir =
+            testHelperMakeTempDir("stats_fractional");
+
+        testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
+        testHelperWriteTextFile(
+            testHelperModelsDir(dir) / "house_1.lua",
+            "return { footprint = { width = 10, depth = 10 }, "
+            "construction_cost = 1.5 }"
+        );
+
+        EventBus event_bus;
+        std::vector<std::string> logs;
+        testHelperCollectLogs(event_bus, logs);
+
+        sol::state lua;
+        lua.open_libraries(sol::lib::base);
+
+        BuildingDefinitions definitions;
+
+        CHECK(definitions.load(lua, event_bus, dir));
+        CHECK(definitions.definitions().empty());
+        CHECK(testHelperContainsText(
+            logs,
+            "building base:house_1: construction_cost must be a non-negative integer"
+        ));
+    }
+
+    SECTION("string integer stat")
+    {
+        const std::filesystem::path dir =
+            testHelperMakeTempDir("stats_string");
+
+        testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
+        testHelperWriteTextFile(
+            testHelperModelsDir(dir) / "house_1.lua",
+            "return { footprint = { width = 10, depth = 10 }, "
+            "total_no_occupancy = \"6\" }"
+        );
+
+        EventBus event_bus;
+        std::vector<std::string> logs;
+        testHelperCollectLogs(event_bus, logs);
+
+        sol::state lua;
+        lua.open_libraries(sol::lib::base);
+
+        BuildingDefinitions definitions;
+
+        CHECK(definitions.load(lua, event_bus, dir));
+        CHECK(definitions.definitions().empty());
+        CHECK(testHelperContainsText(
+            logs,
+            "building base:house_1: total_no_occupancy must be a non-negative integer"
         ));
     }
 }

@@ -19,9 +19,6 @@ public:
     const char* mode_name() const;
 
     void cancel();
-    void mouse_look_begin();
-    void mouse_look_end();
-    void mouse_moved(float dx, float dy);
     void update(float dt, const ScreenInput& input);
 
     void toggle_console();

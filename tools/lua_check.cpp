@@ -53,6 +53,53 @@ int main()
         return 1;
     }
 
+    sol::protected_function_result stats_check = lua.safe_script(
+        R"lua(
+local stat_keys = {
+    "construction_cost",
+    "total_no_occupancy",
+    "empty_upkeep",
+    "current_occupancy",
+    "electricity_consumption",
+    "water_consumption",
+    "sewage_production",
+    "garbage_production",
+    "heating_consumption",
+    "noise_pollution",
+    "air_pollution",
+    "happiness",
+    "health",
+    "education",
+    "entertainment",
+    "safety",
+    "attractiveness",
+    "fire_risk",
+    "maintenance_level",
+}
+
+local buildings = game.buildings()
+
+for i, building in ipairs(buildings) do
+    for _, key in ipairs(stat_keys) do
+        if type(building[key]) ~= "number" then
+            error("building " .. i .. ": " .. key .. " must be a number")
+        end
+    end
+
+    if building.current_occupancy ~= 0 then
+        error("building " .. i .. ": current_occupancy must be 0")
+    end
+end
+)lua",
+        sol::script_pass_on_error);
+
+    if (!stats_check.valid()) {
+        const sol::error error = stats_check;
+
+        std::cerr << "lua check failed: " << error.what() << '\n';
+        return 1;
+    }
+
     std::cout << "lua check: data scripts loaded cleanly\n";
     return 0;
 }

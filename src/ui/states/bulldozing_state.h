@@ -4,13 +4,12 @@
 
 #include "ui/ui_state.h"
 
-class BulldozingState : public GroundState {
+class BulldozingState : public UiState {
 public:
     explicit BulldozingState(UiContext& context);
 
     StateKind kind() const override { return StateKind::Bulldozing; }
-    void on_update(float dt, const ScreenInput& input) override;
-    void on_mouse_look_begin() override;
+    void on_update(float, const ScreenInput& input) override;
     void on_cancel() override;
     std::optional<HoverCell> hover() const override;
 

@@ -14,6 +14,7 @@
 #include "game/building_definitions.h"
 #include "game/game_state.h"
 #include "gfx/camera.h"
+#include "gfx/camera_controller.h"
 #include "ui/ui_context.h"
 #include "ui/ui_fsm.h"
 
@@ -69,13 +70,13 @@ ScreenInput center_input()
 
 struct UiFixture {
     UiFixture()
-        : camera(glm::vec3(20.0f, 14.0f, 20.0f), glm::vec3(8.0f, 0.0f, 8.0f)),
+        : camera(),
           context{camera, game, engine, bus},
           ui(context)
     {
     }
 
-    Camera camera;
+    CameraController camera;
     GameState game;
     EngineState engine;
     EventBus bus;
@@ -93,7 +94,7 @@ void collect_logs(EventBus& bus, std::vector<std::string>& logs)
     });
 }
 
-TEST_CASE("UI machine root and look cycle", "[ui_fsm]")
+TEST_CASE("UI machine root state", "[ui_fsm]")
 {
     UiFixture fixture;
 
@@ -103,29 +104,6 @@ TEST_CASE("UI machine root and look cycle", "[ui_fsm]")
     CHECK(fixture.ui.placing() == nullptr);
     CHECK_FALSE(fixture.ui.hover().has_value());
     CHECK(fixture.ui.preview() == nullptr);
-
-    fixture.ui.mouse_look_begin();
-    CHECK(fixture.ui.top_is(StateKind::Looking));
-    CHECK(std::string(fixture.ui.mode_name()) == "looking");
-
-    fixture.ui.mouse_look_end();
-    CHECK(fixture.ui.top_is(StateKind::Explore));
-    CHECK(std::string(fixture.ui.mode_name()) == "explore");
-}
-
-TEST_CASE("UI machine look is a push, not a mode swap", "[ui_fsm]")
-{
-    UiFixture fixture;
-    BuildingDefinition house = make_definition("house_1");
-
-    fixture.ui.begin_placing(&house);
-
-    fixture.ui.mouse_look_begin();
-    REQUIRE(fixture.ui.top_is(StateKind::Looking));
-
-    fixture.ui.mouse_look_end();
-    REQUIRE(fixture.ui.top_is(StateKind::Placing));
-    CHECK(fixture.ui.placing() == &house);
 }
 
 TEST_CASE("UI machine console restores placing", "[ui_fsm]")
@@ -139,25 +117,7 @@ TEST_CASE("UI machine console restores placing", "[ui_fsm]")
     CHECK(fixture.ui.placing() == nullptr);
 
     fixture.ui.cancel();
-    fixture.ui.mouse_look_begin();
     CHECK(fixture.ui.console_open());
-
-    fixture.ui.toggle_console();
-    REQUIRE(fixture.ui.top_is(StateKind::Placing));
-    CHECK(fixture.ui.placing() == &house);
-}
-
-TEST_CASE("UI machine console discards looking but keeps placing", "[ui_fsm]")
-{
-    UiFixture fixture;
-    BuildingDefinition house = make_definition("house_1");
-
-    fixture.ui.begin_placing(&house);
-    fixture.ui.mouse_look_begin();
-    REQUIRE(fixture.ui.top_is(StateKind::Looking));
-
-    fixture.ui.toggle_console();
-    REQUIRE(fixture.ui.console_open());
 
     fixture.ui.toggle_console();
     REQUIRE(fixture.ui.top_is(StateKind::Placing));
@@ -185,29 +145,7 @@ TEST_CASE("UI machine Esc only cancels placing", "[ui_fsm]")
     CHECK(fixture.ui.top_is(StateKind::Placing));
 }
 
-TEST_CASE("UI machine camera moves only in ground modes", "[ui_fsm]")
-{
-    UiFixture fixture;
-
-    const glm::vec4 probe(1.0f, 2.0f, 3.0f, 1.0f);
-    const glm::vec4 before = fixture.camera.viewProjection(1.0f) * probe;
-
-    ScreenInput move;
-    move.move.forward = 1.0f;
-    fixture.ui.update(1.0f, move);
-
-    const glm::vec4 moved = fixture.camera.viewProjection(1.0f) * probe;
-    CHECK(glm::any(glm::notEqual(before, moved)));
-
-    fixture.ui.toggle_console();
-    fixture.ui.update(1.0f, move);
-
-    const glm::vec4 after_console =
-        fixture.camera.viewProjection(1.0f) * probe;
-    CHECK_FALSE(glm::any(glm::notEqual(moved, after_console)));
-}
-
-TEST_CASE("UI machine hover only in ground modes", "[ui_fsm]")
+TEST_CASE("UI machine hover only when looking at ground", "[ui_fsm]")
 {
     UiFixture fixture;
     const ScreenInput input = center_input();
@@ -227,9 +165,14 @@ TEST_CASE("UI machine hover only in ground modes", "[ui_fsm]")
     CHECK_FALSE(fixture.ui.hover().has_value());
 
     fixture.ui.toggle_console();
-    fixture.ui.mouse_look_begin();
+    fixture.camera.switch_mode(CameraMode::Free);
+    fixture.camera.mouse_look_begin();
     fixture.ui.update(0.0f, input);
     CHECK_FALSE(fixture.ui.hover().has_value());
+
+    fixture.camera.mouse_look_end();
+    fixture.ui.update(0.0f, input);
+    CHECK(fixture.ui.hover().has_value());
 }
 
 TEST_CASE("UI machine preview and placement", "[ui_fsm]")
@@ -385,7 +328,7 @@ TEST_CASE("selection picks agents over buildings over terrain", "[ui_fsm]")
     Selection building_selection = pick_selection(
         fixture.game,
         definitions,
-        fixture.camera,
+        fixture.camera.active(),
         center_input(),
         HoverCell{ 4, 4 }
     );
@@ -395,7 +338,7 @@ TEST_CASE("selection picks agents over buildings over terrain", "[ui_fsm]")
     Selection terrain_selection = pick_selection(
         fixture.game,
         definitions,
-        fixture.camera,
+        fixture.camera.active(),
         center_input(),
         HoverCell{ 10, 10 }
     );
@@ -425,7 +368,8 @@ TEST_CASE("selection picks agents over buildings over terrain", "[ui_fsm]")
 static ScreenInput input_for_cell(UiFixture& fixture, float cell_x, float cell_z)
 {
     const float aspect = 800.0f / 600.0f;
-    const glm::mat4 view_projection = fixture.camera.viewProjection(aspect);
+    const glm::mat4 view_projection =
+        fixture.camera.active().viewProjection(aspect);
     const glm::vec4 clip = view_projection *
         glm::vec4(cell_x + 0.5f, 0.0f, cell_z + 0.5f, 1.0f);
     const glm::vec3 ndc = glm::vec3(clip) / clip.w;
@@ -719,15 +663,15 @@ TEST_CASE("bulldozer follows console and look modal rules", "[ui_fsm]")
     UiFixture fixture;
     fixture.engine.terrain_cells = 16;
 
+    fixture.camera.switch_mode(CameraMode::Free);
+    fixture.camera.mouse_look_begin();
+    REQUIRE(fixture.camera.looking());
+
     fixture.ui.begin_bulldozer_tool();
+    CHECK(fixture.ui.top_is(StateKind::Explore));
 
-    fixture.ui.mouse_look_begin();
-    REQUIRE(fixture.ui.top_is(StateKind::Looking));
-
+    fixture.camera.mouse_look_end();
     fixture.ui.begin_bulldozer_tool();
-    CHECK(fixture.ui.top_is(StateKind::Looking));
-
-    fixture.ui.mouse_look_end();
     REQUIRE(fixture.ui.top_is(StateKind::Bulldozing));
 
     fixture.ui.toggle_console();
@@ -748,15 +692,15 @@ TEST_CASE("street tool follows console and look modal rules", "[ui_fsm]")
     UiFixture fixture;
     fixture.engine.terrain_cells = 16;
 
+    fixture.camera.switch_mode(CameraMode::Free);
+    fixture.camera.mouse_look_begin();
+    REQUIRE(fixture.camera.looking());
+
     fixture.ui.begin_street_tool();
+    CHECK(fixture.ui.top_is(StateKind::Explore));
 
-    fixture.ui.mouse_look_begin();
-    REQUIRE(fixture.ui.top_is(StateKind::Looking));
-
+    fixture.camera.mouse_look_end();
     fixture.ui.begin_street_tool();
-    CHECK(fixture.ui.top_is(StateKind::Looking));
-
-    fixture.ui.mouse_look_end();
     REQUIRE(fixture.ui.top_is(StateKind::StreetPlacing));
 
     fixture.ui.toggle_console();

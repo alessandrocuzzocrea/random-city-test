@@ -35,7 +35,7 @@
 #include "game/game_state.h"
 #include "game/lua_game.h"
 #include "game/simulation.h"
-#include "gfx/camera.h"
+#include "gfx/camera_controller.h"
 #include "gfx/agents.h"
 #include "gfx/buildings.h"
 #include "gfx/gfx.h"
@@ -380,7 +380,14 @@ int main() {
     bool running = true;
     SDL_Event event;
 
-    Camera camera(glm::vec3(20.0f, 14.0f, 20.0f), glm::vec3(8.0f, 0.0f, 8.0f));
+    CameraController camera;
+
+    eventBus.subscribe([&camera](const Event& event) {
+        const auto* switch_camera = dynamic_cast<const SwitchCamera*>(&event);
+        if (switch_camera != nullptr) {
+            camera.switch_mode(switch_camera->mode);
+        }
+    });
 
     bool relative_mouse = false;
 
@@ -390,7 +397,7 @@ int main() {
     InspectorPanel inspector;
 
     auto sync_relative_mouse = [&]() {
-        const bool want = ui.top_is(StateKind::Looking);
+        const bool want = camera.looking();
         if (want == relative_mouse) {
             return;
         }
@@ -463,6 +470,7 @@ int main() {
                  event.type == SDL_EVENT_KEY_UP) &&
                 event.key.scancode == SDL_SCANCODE_GRAVE) {
                 if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                    camera.mouse_look_end();
                     ui.toggle_console();
                 }
                 continue;
@@ -489,20 +497,28 @@ int main() {
                                event.key.scancode <= SDL_SCANCODE_4) {
                         simulation.set_speed(
                             static_cast<int>(event.key.scancode - SDL_SCANCODE_1) + 1);
+                    } else if (event.key.scancode == SDL_SCANCODE_C) {
+                        const CameraMode next =
+                            camera.mode() == CameraMode::Gameplay
+                                ? CameraMode::Free
+                                : CameraMode::Gameplay;
+                        eventBus.publish(SwitchCamera{ next });
                     }
                 }
             }
 
             if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                 event.button.button == SDL_BUTTON_RIGHT) {
-                ui.mouse_look_begin();
+                if (!ui.console_open()) {
+                    camera.mouse_look_begin();
+                }
             } else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
                        event.button.button == SDL_BUTTON_RIGHT) {
-                ui.mouse_look_end();
+                camera.mouse_look_end();
             } else if (event.type == SDL_EVENT_MOUSE_MOTION) {
-                ui.mouse_moved(event.motion.xrel, event.motion.yrel);
+                camera.mouse_moved(event.motion.xrel, event.motion.yrel);
             } else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
-                ui.mouse_look_end();
+                camera.mouse_look_end();
             }
 
             if (event.type == SDL_EVENT_QUIT) {
@@ -603,6 +619,7 @@ int main() {
                 (keys[SDL_SCANCODE_Q] ? 1.0f : 0.0f);
 
             const ImGuiIO& io_now = ImGui::GetIO();
+            screen_input.zoom = io_now.MouseWheel;
             screen_input.mouse_x = io_now.MousePos.x;
             screen_input.mouse_y = io_now.MousePos.y;
             screen_input.display_w = io_now.DisplaySize.x;
@@ -613,6 +630,9 @@ int main() {
             screen_input.confirm_held =
                 ImGui::IsMouseDown(ImGuiMouseButton_Left);
 
+            if (!ui.console_open()) {
+                camera.update(dt, screen_input);
+            }
             ui.update(dt, screen_input);
 
             if (ui.top_is(StateKind::Explore) &&
@@ -623,7 +643,7 @@ int main() {
                     inspector.select(pick_selection(
                         gameState,
                         definitions,
-                        camera,
+                        camera.active(),
                         screen_input,
                         *hover
                     ));
@@ -676,7 +696,7 @@ int main() {
                 const Agent* hovered_agent = find_hovered_agent(
                     gameState.agents(),
                     *hover,
-                    camera,
+                    camera.active(),
                     screen_input
                 );
 
@@ -731,7 +751,8 @@ int main() {
                          static_cast<float>(pixel_height);
             }
 
-            const glm::mat4 view_projection = camera.viewProjection(aspect);
+            const glm::mat4 view_projection =
+                camera.active().viewProjection(aspect);
 
             // The terrain and grid also use the mesh shader. Give them an
             // identity model matrix so they stay where they are.
