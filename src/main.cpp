@@ -620,6 +620,8 @@ int main() {
         return 1;
     }
 
+    std::cout << "GPU driver: " << SDL_GetGPUDeviceDriver(gpu) << '\n';
+
     if (!SDL_ClaimWindowForGPUDevice(gpu, window)) {
         std::cerr << "SDL_ClaimWindowForGPUDevice failed: "
                   << SDL_GetError() << '\n';
