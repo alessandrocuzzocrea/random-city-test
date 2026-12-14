@@ -325,6 +325,13 @@ void InspectorPanel::draw(
             );
             draw_key_value("Cell", cell);
 
+            draw_key_value(
+                "Surface",
+                game_state.hasStreet(selection.cell_x, selection.cell_z)
+                    ? "Road"
+                    : "Terrain"
+            );
+
             char map_size[64];
             std::snprintf(
                 map_size,
