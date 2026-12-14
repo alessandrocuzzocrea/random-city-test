@@ -73,6 +73,7 @@ add_executable(random_city
     src/fsm/state_machine.cpp
     src/game/building_definitions.cpp
     src/game/game_state.cpp
+    src/game/lua_game.cpp
     src/game/simulation.cpp
     src/gfx/buildings.cpp
     src/gfx/gfx.cpp
@@ -107,6 +108,33 @@ target_link_libraries(random_city PRIVATE
 )
 
 random_city_apply_compiler_flags(random_city)
+
+add_executable(lua_check
+    tools/lua_check.cpp
+    src/events/event_bus.cpp
+    src/game/building_definitions.cpp
+    src/game/game_state.cpp
+    src/game/lua_game.cpp
+)
+
+target_include_directories(lua_check PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${LUA_INCLUDE_DIR}
+)
+
+target_link_libraries(lua_check PRIVATE
+    ${LUA_LIBRARIES}
+    sol2::sol2
+)
+
+random_city_apply_compiler_flags(lua_check)
+
+add_custom_target(check_lua ALL
+    COMMAND lua_check
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    DEPENDS lua_check
+    COMMENT "Checking data Lua scripts"
+)
 
 if(BUILD_TESTING)
     find_package(Catch2 3 CONFIG REQUIRED)
@@ -159,4 +187,10 @@ if(BUILD_TESTING)
 
     include(Catch)
     catch_discover_tests(random_city_tests)
+
+    add_test(
+        NAME "lua data scripts"
+        COMMAND lua_check
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
 endif()

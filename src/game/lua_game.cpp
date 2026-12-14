@@ -1,0 +1,390 @@
+#include "game/lua_game.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <limits>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "engine_state.h"
+#include "events/event_bus.h"
+#include "events/events.h"
+#include "game/building_definitions.h"
+#include "game/game_state.h"
+
+namespace
+{
+constexpr const char* MAPS_ROOT = "resources/maps";
+// Each immediate subdirectory is a mod: data/<mod>/main.lua and
+// data/<mod>/models/*.glb.
+constexpr const char* DATA_ROOT = "data";
+
+std::vector<std::filesystem::path> collect_lua_files(
+    const std::filesystem::path& root,
+    const char* extension
+)
+{
+    std::vector<std::filesystem::path> files;
+
+    std::error_code error;
+
+    std::filesystem::recursive_directory_iterator entry(
+        root,
+        std::filesystem::directory_options::skip_permission_denied,
+        error
+    );
+
+    if (error) {
+        return files;
+    }
+
+    const std::filesystem::recursive_directory_iterator end;
+
+    while (entry != end) {
+        std::error_code file_error;
+
+        if (entry->is_regular_file(file_error)
+            && entry->path().extension() == extension) {
+            files.push_back(entry->path());
+        }
+
+        entry.increment(error);
+
+        if (error) {
+            break;
+        }
+    }
+
+    std::sort(files.begin(), files.end());
+
+    return files;
+}
+
+bool run_lua_file(
+    sol::state& lua,
+    EventBus& event_bus,
+    const std::filesystem::path& path
+)
+{
+    sol::protected_function_result result =
+        lua.safe_script_file(path.generic_string(), sol::script_pass_on_error);
+
+    if (!result.valid()) {
+        const sol::error error = result;
+
+        event_bus.publish(LogMessage{
+            std::string("lua error in ")
+                + path.generic_string()
+                + ": "
+                + error.what()
+        });
+
+        return false;
+    }
+
+    return true;
+}
+
+void load_lua_directory(
+    sol::state& lua,
+    EventBus& event_bus,
+    const std::filesystem::path& root,
+    const char* extension,
+    const char* kind
+)
+{
+    const std::vector<std::filesystem::path> files =
+        collect_lua_files(root, extension);
+
+    if (files.empty()) {
+        event_bus.publish(LogMessage{
+            std::string("no ") + kind + " found in " + root.generic_string()
+        });
+
+        return;
+    }
+
+    std::size_t loaded = 0;
+
+    for (const std::filesystem::path& file : files) {
+        if (run_lua_file(lua, event_bus, file)) {
+            ++loaded;
+        }
+    }
+
+    event_bus.publish(LogMessage{
+        "loaded " + std::to_string(loaded)
+            + "/" + std::to_string(files.size())
+            + " " + kind + " from " + root.generic_string()
+    });
+}
+
+void load_mod_scripts(
+    sol::state& lua,
+    EventBus& event_bus,
+    const std::vector<std::filesystem::path>& mods,
+    std::string& current_mod
+)
+{
+    std::size_t loaded = 0;
+
+    for (const std::filesystem::path& mod : mods) {
+        const std::filesystem::path script = mod / "main.lua";
+
+        std::error_code error;
+
+        if (!std::filesystem::is_regular_file(script, error)) {
+            continue;
+        }
+
+        current_mod = mod.filename().string();
+
+        if (run_lua_file(lua, event_bus, script)) {
+            ++loaded;
+        }
+    }
+
+    current_mod.clear();
+
+    event_bus.publish(LogMessage{
+        "loaded " + std::to_string(loaded) + " mod script(s)"
+    });
+}
+
+std::string qualified_name(
+    const std::string& mod,
+    const std::string& name
+)
+{
+    if (mod.empty() || name.find(':') != std::string::npos) {
+        return name;
+    }
+
+    return mod + ":" + name;
+}
+
+void register_game_api(
+    sol::state& lua,
+    EventBus& event_bus,
+    GameState& game_state,
+    EngineState& engine_state,
+    BuildingDefinitions& definitions,
+    std::string& current_mod
+)
+{
+    sol::table game = lua.create_named_table("game");
+
+    game.set_function(
+        "createResource",
+        [&game_state, &event_bus, &current_mod](
+            const std::string& name,
+            sol::optional<lua_Integer> amount
+        ) {
+            if (name.empty()) {
+                event_bus.publish(LogMessage{
+                    "createResource: name must not be empty"
+                });
+
+                return false;
+            }
+
+            if (!current_mod.empty()
+                && name.find(':') != std::string::npos) {
+                event_bus.publish(LogMessage{
+                    "createResource: '" + name + "' is not relative to mod '"
+                        + current_mod + "'"
+                });
+
+                return false;
+            }
+
+            const std::string key = qualified_name(current_mod, name);
+            const lua_Integer initial_amount = amount.value_or(0);
+
+            if (!game_state.createResource(
+                    key,
+                    static_cast<std::int64_t>(initial_amount))) {
+                event_bus.publish(LogMessage{
+                    "resource already exists: " + key
+                });
+
+                return false;
+            }
+
+            event_bus.publish(LogMessage{
+                "created resource " + key + " = "
+                    + std::to_string(initial_amount)
+            });
+
+            return true;
+        }
+    );
+
+    game.set_function(
+        "getResource",
+        [&game_state, &current_mod](const std::string& name) {
+            return static_cast<lua_Integer>(
+                game_state.resourceAmount(
+                    qualified_name(current_mod, name)));
+        }
+    );
+
+    game.set_function(
+        "placeBuilding",
+        [&game_state, &engine_state, &definitions, &event_bus, &current_mod](
+            const std::string& name,
+            lua_Integer cell_x,
+            lua_Integer cell_z
+        ) {
+            const std::string key = qualified_name(current_mod, name);
+            const BuildingDefinition* definition = definitions.find(key);
+
+            if (definition == nullptr) {
+                event_bus.publish(LogMessage{
+                    "placeBuilding: unknown building '" + key + "'"
+                });
+                return false;
+            }
+
+            return game_state.placeBuilding(
+                key,
+                definition->width_m,
+                definition->depth_m,
+                static_cast<std::int64_t>(cell_x),
+                static_cast<std::int64_t>(cell_z),
+                engine_state.terrain_cells,
+                event_bus
+            );
+        }
+    );
+
+    game.set_function(
+        "buildings",
+        [&lua, &game_state]() {
+            sol::table result = lua.create_table();
+            const std::vector<BuildingPlacement>& placements =
+                game_state.buildingPlacements();
+
+            for (std::size_t i = 0; i < placements.size(); ++i) {
+                sol::table entry = lua.create_table();
+                entry["name"] = placements[i].name;
+                entry["cell_x"] = placements[i].cell_x;
+                entry["cell_z"] = placements[i].cell_z;
+                result[i + 1] = entry;
+            }
+
+            return result;
+        }
+    );
+
+    game.set_function(
+        "setTerrainSize",
+        [&engine_state, &event_bus](lua_Integer cells) {
+            if (cells <= 0) {
+                event_bus.publish(LogMessage{
+                    "setTerrainSize: terrain size must be greater than 0"
+                });
+
+                return false;
+            }
+
+            if (cells > static_cast<lua_Integer>(
+                    std::numeric_limits<std::uint32_t>::max())) {
+                event_bus.publish(LogMessage{
+                    "setTerrainSize: terrain size is too large"
+                });
+
+                return false;
+            }
+
+            engine_state.terrain_cells = static_cast<std::uint32_t>(cells);
+
+            event_bus.publish(LogMessage{
+                "terrain size set to " + std::to_string(cells) + " cells"
+            });
+
+            return true;
+        }
+    );
+
+    sol::table engine = lua.create_named_table("engine");
+
+    engine.set_function(
+        "visualizeDepthBuffer",
+        [&engine_state, &event_bus](sol::optional<bool> enabled) {
+            engine_state.visualize_depth =
+                enabled.value_or(!engine_state.visualize_depth);
+
+            event_bus.publish(LogMessage{
+                engine_state.visualize_depth
+                    ? "depth buffer visualization: on"
+                    : "depth buffer visualization: off"
+            });
+
+            return engine_state.visualize_depth;
+        }
+    );
+}
+}
+
+bool init_game_lua(
+    sol::state& lua,
+    EventBus& event_bus,
+    GameState& game_state,
+    EngineState& engine_state,
+    BuildingDefinitions& definitions,
+    std::string& current_mod
+)
+{
+    lua.open_libraries(
+        sol::lib::base,
+        sol::lib::math,
+        sol::lib::string,
+        sol::lib::table);
+
+    lua_State* lua_state = lua.lua_state();
+
+    lua.set_function("print", [&event_bus, lua_state](sol::variadic_args args) {
+        std::string line;
+
+        for (auto arg : args) {
+            if (!line.empty()) {
+                line += ' ';
+            }
+
+            std::size_t length = 0;
+            const char* text = luaL_tolstring(lua_state, arg.stack_index(), &length);
+
+            line.append(text, length);
+            lua_pop(lua_state, 1);
+        }
+
+        event_bus.publish(LogMessage{ std::move(line) });
+    });
+
+    register_game_api(
+        lua,
+        event_bus,
+        game_state,
+        engine_state,
+        definitions,
+        current_mod);
+
+    const std::optional<std::vector<std::filesystem::path>> mods =
+        resolveModOrder(lua, event_bus, DATA_ROOT);
+
+    if (!mods) {
+        return false;
+    }
+
+    definitions.load(lua, event_bus, *mods);
+
+    load_mod_scripts(lua, event_bus, *mods, current_mod);
+
+    load_lua_directory(lua, event_bus, MAPS_ROOT, ".map", "maps");
+
+    return true;
+}
