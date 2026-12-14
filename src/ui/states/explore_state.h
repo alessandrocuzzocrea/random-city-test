@@ -4,13 +4,12 @@
 
 #include "ui/ui_state.h"
 
-class ExploreState : public GroundState {
+class ExploreState : public UiState {
 public:
-    explicit ExploreState(UiContext& context) : GroundState(context) {}
+    explicit ExploreState(UiContext& context) : UiState(context) {}
 
     StateKind kind() const override { return StateKind::Explore; }
-    void on_update(float dt, const ScreenInput& input) override;
-    void on_mouse_look_begin() override;
+    void on_update(float, const ScreenInput& input) override;
     std::optional<HoverCell> hover() const override;
 
 private:

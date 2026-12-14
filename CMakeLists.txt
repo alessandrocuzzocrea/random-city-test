@@ -79,6 +79,7 @@ add_executable(random_city
     src/gfx/agents.cpp
     src/gfx/gfx.cpp
     src/gfx/camera.cpp
+    src/gfx/camera_controller.cpp
     src/gfx/mesh.cpp
     src/gfx/render_pipeline.cpp
     src/gfx/terrain.cpp
@@ -91,7 +92,6 @@ add_executable(random_city
     src/ui/ui_state.cpp
     src/ui/states/console_state.cpp
     src/ui/states/explore_state.cpp
-    src/ui/states/looking_state.cpp
     src/ui/states/placing_state.cpp
 )
 
@@ -147,6 +147,7 @@ if(BUILD_TESTING)
         tests/test_agents.cpp
         tests/test_building_definitions.cpp
         tests/test_camera.cpp
+        tests/test_camera_controller.cpp
         tests/test_fsm.cpp
         tests/test_game_state.cpp
         tests/test_mod_order.cpp
@@ -159,11 +160,11 @@ if(BUILD_TESTING)
         src/game/game_state.cpp
         src/game/simulation.cpp
         src/gfx/camera.cpp
+        src/gfx/camera_controller.cpp
         src/ui/ui_fsm.cpp
         src/ui/ui_state.cpp
         src/ui/states/console_state.cpp
         src/ui/states/explore_state.cpp
-        src/ui/states/looking_state.cpp
         src/ui/states/placing_state.cpp
     )
 

@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "gfx/camera_mode.h"
+
 struct Event {
     virtual ~Event() = default;
 };
@@ -16,4 +18,10 @@ struct ConsoleCommand : Event {
     explicit ConsoleCommand(std::string text) : command(text) {}
 
     std::string command;
+};
+
+struct SwitchCamera : Event {
+    explicit SwitchCamera(CameraMode mode) : mode(mode) {}
+
+    CameraMode mode;
 };

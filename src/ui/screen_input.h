@@ -10,4 +10,5 @@ struct ScreenInput {
     float display_h = 0.0f;
     bool mouse_over_ui = false;
     bool confirm_clicked = false;
+    float zoom = 0.0f;
 };
