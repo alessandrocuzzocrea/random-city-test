@@ -567,6 +567,26 @@ TEST_CASE("street tool and building placement replace each other", "[ui_fsm]")
     CHECK(fixture.ui.top_is(StateKind::Explore));
 }
 
+TEST_CASE("street tool does not paint on a building footprint", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    REQUIRE(fixture.game.placeBuilding(
+        "house_1", 4, 4, 7, 7, 16, fixture.bus));
+
+    fixture.ui.begin_street_tool();
+
+    ScreenInput click = center_input();
+    click.confirm_clicked = true;
+    click.confirm_held = true;
+    fixture.ui.update(0.0f, click);
+
+    CHECK_FALSE(fixture.game.hasStreet(7, 7));
+    CHECK(fixture.game.streetCells().empty());
+    CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
+}
+
 TEST_CASE("street tool follows console and look modal rules", "[ui_fsm]")
 {
     UiFixture fixture;

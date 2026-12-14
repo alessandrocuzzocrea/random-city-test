@@ -21,6 +21,8 @@ struct BuildingPlacement
     std::string name;
     std::uint32_t cell_x = 0;
     std::uint32_t cell_z = 0;
+    int width_m = 0;
+    int depth_m = 0;
 };
 
 enum class AgentKind

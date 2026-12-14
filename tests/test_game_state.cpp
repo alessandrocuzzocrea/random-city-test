@@ -123,18 +123,29 @@ TEST_CASE("places street cells sparsely and validates bounds", "[game_state]")
         static_cast<std::int64_t>(1) << 40, 0));
 }
 
-TEST_CASE("streets coexist with building placements", "[game_state]")
+TEST_CASE("streets are rejected on building footprints", "[game_state]")
 {
     EventBus bus;
     GameState state;
 
-    REQUIRE(state.placeBuilding("house_1", 2, 2, 0, 0, 16, bus));
-    REQUIRE(state.placeStreet(0, 0, 16));
+    REQUIRE(state.placeBuilding("house_1", 4, 4, 2, 2, 16, bus));
 
-    CHECK(state.hasStreet(0, 0));
+    CHECK_FALSE(state.placeStreet(2, 2, 16));
+    CHECK_FALSE(state.placeStreet(5, 2, 16));
+    CHECK_FALSE(state.placeStreet(2, 5, 16));
+    CHECK_FALSE(state.placeStreet(5, 5, 16));
+    CHECK_FALSE(state.placeStreet(3, 4, 16));
+    CHECK(state.streetCells().empty());
+
+    REQUIRE(state.placeStreet(1, 2, 16));
+    REQUIRE(state.placeStreet(6, 5, 16));
+    CHECK(state.hasStreet(1, 2));
+    CHECK(state.hasStreet(6, 5));
+    CHECK(state.streetCells().size() == 2);
+
     CHECK(state.buildingPlacements().size() == 1);
-    CHECK(state.buildingPlacements()[0].cell_x == 0);
-    CHECK(state.buildingPlacements()[0].cell_z == 0);
+    CHECK(state.buildingPlacements()[0].width_m == 4);
+    CHECK(state.buildingPlacements()[0].depth_m == 4);
 }
 
 TEST_CASE("street auto-tiling picks frames from neighbors", "[game_state]")

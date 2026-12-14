@@ -224,6 +224,8 @@ bool GameState::placeBuilding(
     placement.name = name;
     placement.cell_x = static_cast<std::uint32_t>(cell_x);
     placement.cell_z = static_cast<std::uint32_t>(cell_z);
+    placement.width_m = width_m;
+    placement.depth_m = depth_m;
     placedBuildings.push_back(placement);
 
     std::ostringstream stream;
@@ -254,6 +256,20 @@ bool GameState::placeStreet(
 
     if (x >= limit || z >= limit) {
         return false;
+    }
+
+    for (const BuildingPlacement& placement : placedBuildings) {
+        const std::int64_t building_x =
+            static_cast<std::int64_t>(placement.cell_x);
+        const std::int64_t building_z =
+            static_cast<std::int64_t>(placement.cell_z);
+
+        if (cell_x >= building_x &&
+            cell_x < building_x + placement.width_m &&
+            cell_z >= building_z &&
+            cell_z < building_z + placement.depth_m) {
+            return false;
+        }
     }
 
     return street_cells.emplace(
