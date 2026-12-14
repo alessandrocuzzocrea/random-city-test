@@ -40,6 +40,7 @@
 #include "gfx/buildings.h"
 #include "gfx/gfx.h"
 #include "gfx/scene_uniform.h"
+#include "gfx/streets.h"
 #include "gfx/terrain.h"
 
 void print_log_message(const Event& event)
@@ -421,6 +422,17 @@ int main() {
 
         std::cout << "Terrain ready!\n";
 
+        Streets streets(
+            gfx,
+            SDL_GetGPUSwapchainTextureFormat(gpu, window),
+            scene_depth_format
+        );
+
+        if (!streets.valid()) {
+            std::cerr << "Streets creation failed\n";
+            return 1;
+        }
+
         Buildings buildings(
             gfx,
             SDL_GetGPUSwapchainTextureFormat(gpu, window),
@@ -615,6 +627,8 @@ int main() {
             screen_input.mouse_over_ui = io_now.WantCaptureMouse;
             screen_input.confirm_clicked =
                 ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+            screen_input.confirm_held =
+                ImGui::IsMouseDown(ImGuiMouseButton_Left);
 
             if (!ui.console_open()) {
                 camera.update(dt, screen_input);
@@ -643,15 +657,33 @@ int main() {
 
             ImGui::End();
 
-            const PaletteAction palette_action =
-                building_palette.draw(definitions, ui.placing());
+            const PaletteAction palette_action = building_palette.draw(
+                definitions,
+                ui.placing(),
+                ui.top_is(StateKind::StreetPlacing),
+                ui.top_is(StateKind::Bulldozing)
+            );
+
+            if (palette_action.street) {
+                ui.begin_street_tool();
+            }
+
+            if (palette_action.bulldoze) {
+                ui.begin_bulldozer_tool();
+            }
 
             if (palette_action.select != nullptr) {
                 ui.begin_placing(palette_action.select);
             }
 
             if (palette_action.cancel) {
-                ui.cancel_placing();
+                if (ui.top_is(StateKind::StreetPlacing)) {
+                    ui.cancel_street_tool();
+                } else if (ui.top_is(StateKind::Bulldozing)) {
+                    ui.cancel_bulldozer_tool();
+                } else {
+                    ui.cancel_placing();
+                }
             }
 
             draw_time_controls(simulation);
@@ -733,6 +765,8 @@ int main() {
             );
 
             terrain.draw(pass);
+
+            streets.draw(cmd, pass, view_projection, gameState.streetCells());
 
             const BuildingPlacement* preview = ui.preview();
 

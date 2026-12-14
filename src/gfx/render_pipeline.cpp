@@ -38,7 +38,8 @@ SDL_GPUGraphicsPipeline* createRenderPipeline(
     bool depth_write,
     SDL_GPUTextureFormat color_format,
     SDL_GPUTextureFormat depth_format,
-    bool alpha_blend
+    bool alpha_blend,
+    Uint32 fragment_samplers
 )
 {
     SDL_GPUShader* vertex_shader = gfx.load_shader(
@@ -50,7 +51,8 @@ SDL_GPUGraphicsPipeline* createRenderPipeline(
     SDL_GPUShader* fragment_shader = gfx.load_shader(
         fragment_path,
         SDL_GPU_SHADERSTAGE_FRAGMENT,
-        0
+        0,
+        fragment_samplers
     );
 
     if (!vertex_shader || !fragment_shader) {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <sstream>
 
 #include "events/event_bus.h"
@@ -94,6 +95,17 @@ bool walkTowardsTarget(Agent& agent, float game_seconds)
     agent.cell_x += to_x / distance * step;
     agent.cell_z += to_z / distance * step;
     return false;
+}
+
+StreetTile choose_street_tile(bool north, bool east, bool south, bool west)
+{
+    if (east || west) {
+        return (north || south)
+            ? StreetTile::Intersection
+            : StreetTile::Horizontal;
+    }
+
+    return StreetTile::Vertical;
 }
 
 const char* agent_kind_name(AgentKind kind)
@@ -212,6 +224,8 @@ bool GameState::placeBuilding(
     placement.name = name;
     placement.cell_x = static_cast<std::uint32_t>(cell_x);
     placement.cell_z = static_cast<std::uint32_t>(cell_z);
+    placement.width_m = width_m;
+    placement.depth_m = depth_m;
     placedBuildings.push_back(placement);
 
     std::ostringstream stream;
@@ -224,6 +238,113 @@ bool GameState::placeBuilding(
 const std::vector<BuildingPlacement>& GameState::buildingPlacements() const
 {
     return placedBuildings;
+}
+
+bool GameState::placeStreet(
+    std::int64_t cell_x,
+    std::int64_t cell_z,
+    std::uint32_t terrain_cells
+)
+{
+    if (cell_x < 0 || cell_z < 0) {
+        return false;
+    }
+
+    const std::uint64_t x = static_cast<std::uint64_t>(cell_x);
+    const std::uint64_t z = static_cast<std::uint64_t>(cell_z);
+    const std::uint64_t limit = static_cast<std::uint64_t>(terrain_cells);
+
+    if (x >= limit || z >= limit) {
+        return false;
+    }
+
+    for (const BuildingPlacement& placement : placedBuildings) {
+        const std::int64_t building_x =
+            static_cast<std::int64_t>(placement.cell_x);
+        const std::int64_t building_z =
+            static_cast<std::int64_t>(placement.cell_z);
+
+        if (cell_x >= building_x &&
+            cell_x < building_x + placement.width_m &&
+            cell_z >= building_z &&
+            cell_z < building_z + placement.depth_m) {
+            return false;
+        }
+    }
+
+    return street_cells.emplace(
+        static_cast<std::uint32_t>(cell_x),
+        static_cast<std::uint32_t>(cell_z)
+    ).second;
+}
+
+bool GameState::hasStreet(std::int64_t cell_x, std::int64_t cell_z) const
+{
+    if (cell_x < 0 || cell_z < 0) {
+        return false;
+    }
+
+    const std::int64_t max_cell =
+        static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max());
+
+    if (cell_x > max_cell || cell_z > max_cell) {
+        return false;
+    }
+
+    return street_cells.count({
+        static_cast<std::uint32_t>(cell_x),
+        static_cast<std::uint32_t>(cell_z)
+    }) != 0;
+}
+
+bool GameState::removeStreet(std::int64_t cell_x, std::int64_t cell_z)
+{
+    if (cell_x < 0 || cell_z < 0) {
+        return false;
+    }
+
+    const std::int64_t max_cell =
+        static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max());
+
+    if (cell_x > max_cell || cell_z > max_cell) {
+        return false;
+    }
+
+    return street_cells.erase({
+        static_cast<std::uint32_t>(cell_x),
+        static_cast<std::uint32_t>(cell_z)
+    }) != 0;
+}
+
+const std::set<std::pair<std::uint32_t, std::uint32_t>>&
+GameState::streetCells() const
+{
+    return street_cells;
+}
+
+bool GameState::removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z)
+{
+    if (cell_x < 0 || cell_z < 0) {
+        return false;
+    }
+
+    for (std::size_t i = 0; i < placedBuildings.size(); ++i) {
+        const BuildingPlacement& placement = placedBuildings[i];
+        const std::int64_t building_x =
+            static_cast<std::int64_t>(placement.cell_x);
+        const std::int64_t building_z =
+            static_cast<std::int64_t>(placement.cell_z);
+
+        if (cell_x >= building_x &&
+            cell_x < building_x + placement.width_m &&
+            cell_z >= building_z &&
+            cell_z < building_z + placement.depth_m) {
+            placedBuildings.erase(placedBuildings.begin() + i);
+            return true;
+        }
+    }
+
+    return false;
 }
 
 bool GameState::spawnAgent(
