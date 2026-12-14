@@ -148,6 +148,29 @@ TEST_CASE("streets are rejected on building footprints", "[game_state]")
     CHECK(state.buildingPlacements()[0].depth_m == 4);
 }
 
+TEST_CASE("removes streets and buildings", "[game_state]")
+{
+    EventBus bus;
+    GameState state;
+
+    REQUIRE(state.placeStreet(3, 4, 16));
+    CHECK(state.removeStreet(3, 4));
+    CHECK_FALSE(state.hasStreet(3, 4));
+    CHECK_FALSE(state.removeStreet(3, 4));
+    CHECK_FALSE(state.removeStreet(-1, 0));
+    CHECK_FALSE(state.removeStreet(0, -1));
+
+    REQUIRE(state.placeBuilding("house_1", 4, 4, 2, 2, 16, bus));
+    CHECK_FALSE(state.removeBuildingAt(1, 2));
+    CHECK_FALSE(state.removeBuildingAt(-1, 2));
+    CHECK(state.removeBuildingAt(5, 5));
+    CHECK(state.buildingPlacements().empty());
+    CHECK_FALSE(state.removeBuildingAt(5, 5));
+
+    REQUIRE(state.placeStreet(5, 5, 16));
+    CHECK(state.hasStreet(5, 5));
+}
+
 TEST_CASE("street auto-tiling picks frames from neighbors", "[game_state]")
 {
     CHECK(static_cast<int>(StreetTile::Vertical) == 0);

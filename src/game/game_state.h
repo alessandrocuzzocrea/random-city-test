@@ -127,7 +127,10 @@ public:
         std::uint32_t terrain_cells
     );
     bool hasStreet(std::int64_t cell_x, std::int64_t cell_z) const;
+    bool removeStreet(std::int64_t cell_x, std::int64_t cell_z);
     const std::set<std::pair<std::uint32_t, std::uint32_t>>& streetCells() const;
+
+    bool removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z);
 
     bool spawnAgent(
         AgentKind kind,

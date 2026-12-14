@@ -640,11 +640,16 @@ int main() {
             const PaletteAction palette_action = building_palette.draw(
                 definitions,
                 ui.placing(),
-                ui.top_is(StateKind::StreetPlacing)
+                ui.top_is(StateKind::StreetPlacing),
+                ui.top_is(StateKind::Bulldozing)
             );
 
             if (palette_action.street) {
                 ui.begin_street_tool();
+            }
+
+            if (palette_action.bulldoze) {
+                ui.begin_bulldozer_tool();
             }
 
             if (palette_action.select != nullptr) {
@@ -654,6 +659,8 @@ int main() {
             if (palette_action.cancel) {
                 if (ui.top_is(StateKind::StreetPlacing)) {
                     ui.cancel_street_tool();
+                } else if (ui.top_is(StateKind::Bulldozing)) {
+                    ui.cancel_bulldozer_tool();
                 } else {
                     ui.cancel_placing();
                 }

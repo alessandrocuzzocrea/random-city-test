@@ -29,6 +29,8 @@ public:
     void cancel_placing();
     void begin_street_tool();
     void cancel_street_tool();
+    void begin_bulldozer_tool();
+    void cancel_bulldozer_tool();
 
     const BuildingDefinition* placing() const;
     std::optional<HoverCell> hover() const;

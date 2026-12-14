@@ -15,7 +15,14 @@ struct BuildingDefinition;
 struct BuildingPlacement;
 struct UiContext;
 
-enum class StateKind { Explore, Looking, Placing, Console, StreetPlacing };
+enum class StateKind {
+    Explore,
+    Looking,
+    Placing,
+    Console,
+    StreetPlacing,
+    Bulldozing
+};
 
 struct HoverCell {
     std::int64_t x = 0;

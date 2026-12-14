@@ -7,7 +7,8 @@
 PaletteAction BuildingPalette::draw(
     const BuildingDefinitions& definitions,
     const BuildingDefinition* placing,
-    bool street_placing
+    bool street_placing,
+    bool bulldozing
 )
 {
     PaletteAction action;
@@ -20,6 +21,10 @@ PaletteAction BuildingPalette::draw(
 
     if (ImGui::Selectable("Street tool", street_placing)) {
         action.street = true;
+    }
+
+    if (ImGui::Selectable("Bulldozer", bulldozing)) {
+        action.bulldoze = true;
     }
 
     if (catalogue_open) {
@@ -42,6 +47,15 @@ PaletteAction BuildingPalette::draw(
     if (street_placing) {
         ImGui::Separator();
         ImGui::TextUnformatted("Street tool: click or drag the ground. Esc to cancel.");
+
+        if (ImGui::Button("Cancel")) {
+            action.cancel = true;
+        }
+    }
+
+    if (bulldozing) {
+        ImGui::Separator();
+        ImGui::TextUnformatted("Bulldozer: click or drag to demolish. Esc to cancel.");
 
         if (ImGui::Button("Cancel")) {
             action.cancel = true;

@@ -90,6 +90,7 @@ add_executable(random_city
     src/ui/ui_fsm.cpp
     src/ui/ui_overlay.cpp
     src/ui/ui_state.cpp
+    src/ui/states/bulldozing_state.cpp
     src/ui/states/console_state.cpp
     src/ui/states/explore_state.cpp
     src/ui/states/looking_state.cpp
@@ -163,6 +164,7 @@ if(BUILD_TESTING)
         src/gfx/camera.cpp
         src/ui/ui_fsm.cpp
         src/ui/ui_state.cpp
+        src/ui/states/bulldozing_state.cpp
         src/ui/states/console_state.cpp
         src/ui/states/explore_state.cpp
         src/ui/states/looking_state.cpp

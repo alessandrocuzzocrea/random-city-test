@@ -587,6 +587,162 @@ TEST_CASE("street tool does not paint on a building footprint", "[ui_fsm]")
     CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
 }
 
+TEST_CASE("bulldozer enters bulldozer mode without building preview", "[ui_fsm]")
+{
+    UiFixture fixture;
+
+    fixture.ui.begin_bulldozer_tool();
+
+    REQUIRE(fixture.ui.top_is(StateKind::Bulldozing));
+    CHECK(std::string(fixture.ui.mode_name()) == "bulldozer");
+    CHECK(fixture.ui.placing() == nullptr);
+    CHECK(fixture.ui.preview() == nullptr);
+}
+
+TEST_CASE("bulldozer click removes streets and buildings", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    REQUIRE(fixture.game.placeStreet(7, 7, 16));
+
+    fixture.ui.begin_bulldozer_tool();
+
+    ScreenInput click = center_input();
+    click.confirm_clicked = true;
+    click.confirm_held = true;
+    fixture.ui.update(0.0f, click);
+
+    CHECK_FALSE(fixture.game.hasStreet(7, 7));
+    CHECK(fixture.game.streetCells().empty());
+    CHECK(fixture.ui.top_is(StateKind::Bulldozing));
+
+    REQUIRE(fixture.game.placeBuilding(
+        "house_1", 4, 4, 7, 7, 16, fixture.bus));
+
+    fixture.ui.update(0.0f, click);
+
+    CHECK(fixture.game.buildingPlacements().empty());
+}
+
+TEST_CASE("bulldozer drag removes the line between hover cells", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    for (std::int64_t i = 7; i <= 9; ++i) {
+        REQUIRE(fixture.game.placeStreet(i, i, 16));
+    }
+    REQUIRE(fixture.game.placeStreet(8, 7, 16));
+
+    fixture.ui.begin_bulldozer_tool();
+
+    ScreenInput click = center_input();
+    click.confirm_clicked = true;
+    click.confirm_held = true;
+    fixture.ui.update(0.0f, click);
+
+    ScreenInput drag = input_for_cell(fixture, 9.0f, 9.0f);
+    drag.confirm_held = true;
+    fixture.ui.update(0.0f, drag);
+
+    CHECK_FALSE(fixture.game.hasStreet(7, 7));
+    CHECK_FALSE(fixture.game.hasStreet(8, 8));
+    CHECK_FALSE(fixture.game.hasStreet(9, 9));
+    CHECK(fixture.game.hasStreet(8, 7));
+    CHECK(fixture.game.streetCells().size() == 1);
+}
+
+TEST_CASE("bulldozer ignores out-of-bounds hover", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    REQUIRE(fixture.game.placeStreet(7, 7, 16));
+    fixture.engine.terrain_cells = 7;
+
+    fixture.ui.begin_bulldozer_tool();
+
+    ScreenInput click = center_input();
+    click.confirm_clicked = true;
+    click.confirm_held = true;
+    fixture.ui.update(0.0f, click);
+
+    CHECK(fixture.game.hasStreet(7, 7));
+    CHECK(fixture.ui.top_is(StateKind::Bulldozing));
+}
+
+TEST_CASE("bulldozer Esc exits and keeps changes", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    REQUIRE(fixture.game.placeStreet(7, 7, 16));
+
+    fixture.ui.begin_bulldozer_tool();
+
+    ScreenInput click = center_input();
+    click.confirm_clicked = true;
+    click.confirm_held = true;
+    fixture.ui.update(0.0f, click);
+
+    fixture.ui.cancel();
+
+    CHECK(fixture.ui.top_is(StateKind::Explore));
+    CHECK_FALSE(fixture.game.hasStreet(7, 7));
+}
+
+TEST_CASE("bulldozer replaces and is replaced by other tools", "[ui_fsm]")
+{
+    UiFixture fixture;
+    BuildingDefinition house = make_definition("house_1");
+
+    fixture.ui.begin_placing(&house);
+    fixture.ui.begin_bulldozer_tool();
+    REQUIRE(fixture.ui.top_is(StateKind::Bulldozing));
+
+    fixture.ui.begin_street_tool();
+    REQUIRE(fixture.ui.top_is(StateKind::StreetPlacing));
+
+    fixture.ui.begin_bulldozer_tool();
+    fixture.ui.begin_placing(&house);
+    REQUIRE(fixture.ui.top_is(StateKind::Placing));
+    CHECK(fixture.ui.placing() == &house);
+
+    fixture.ui.begin_bulldozer_tool();
+    fixture.ui.cancel_bulldozer_tool();
+    CHECK(fixture.ui.top_is(StateKind::Explore));
+}
+
+TEST_CASE("bulldozer follows console and look modal rules", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_bulldozer_tool();
+
+    fixture.ui.mouse_look_begin();
+    REQUIRE(fixture.ui.top_is(StateKind::Looking));
+
+    fixture.ui.begin_bulldozer_tool();
+    CHECK(fixture.ui.top_is(StateKind::Looking));
+
+    fixture.ui.mouse_look_end();
+    REQUIRE(fixture.ui.top_is(StateKind::Bulldozing));
+
+    fixture.ui.toggle_console();
+    REQUIRE(fixture.ui.console_open());
+
+    fixture.ui.begin_bulldozer_tool();
+    CHECK(fixture.ui.console_open());
+
+    fixture.ui.toggle_console();
+    REQUIRE(fixture.ui.top_is(StateKind::Bulldozing));
+
+    fixture.ui.cancel_bulldozer_tool();
+    CHECK(fixture.ui.top_is(StateKind::Explore));
+}
+
 TEST_CASE("street tool follows console and look modal rules", "[ui_fsm]")
 {
     UiFixture fixture;

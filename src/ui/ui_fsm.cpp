@@ -1,5 +1,6 @@
 #include "ui/ui_fsm.h"
 
+#include "ui/states/bulldozing_state.h"
 #include "ui/states/console_state.h"
 #include "ui/states/explore_state.h"
 #include "ui/states/looking_state.h"
@@ -45,6 +46,8 @@ const char* UiStateMachine::mode_name() const
         return "console";
     case StateKind::StreetPlacing:
         return "street";
+    case StateKind::Bulldozing:
+        return "bulldozer";
     }
 
     return "explore";
@@ -99,7 +102,9 @@ void UiStateMachine::begin_placing(const BuildingDefinition* definition)
         return;  // modal rules
     }
 
-    if (top_is(StateKind::Placing) || top_is(StateKind::StreetPlacing)) {
+    if (top_is(StateKind::Placing) ||
+        top_is(StateKind::StreetPlacing) ||
+        top_is(StateKind::Bulldozing)) {
         replace_top(std::make_unique<PlacingState>(ctx, definition));
     } else {
         push(std::make_unique<PlacingState>(ctx, definition));
@@ -119,7 +124,9 @@ void UiStateMachine::begin_street_tool()
         return;  // modal rules
     }
 
-    if (top_is(StateKind::Placing) || top_is(StateKind::StreetPlacing)) {
+    if (top_is(StateKind::Placing) ||
+        top_is(StateKind::StreetPlacing) ||
+        top_is(StateKind::Bulldozing)) {
         replace_top(std::make_unique<StreetPlacingState>(ctx));
     } else {
         push(std::make_unique<StreetPlacingState>(ctx));
@@ -129,6 +136,28 @@ void UiStateMachine::begin_street_tool()
 void UiStateMachine::cancel_street_tool()
 {
     if (top_is(StateKind::StreetPlacing)) {
+        pop();
+    }
+}
+
+void UiStateMachine::begin_bulldozer_tool()
+{
+    if (top_is(StateKind::Console) || top_is(StateKind::Looking)) {
+        return;  // modal rules
+    }
+
+    if (top_is(StateKind::Placing) ||
+        top_is(StateKind::StreetPlacing) ||
+        top_is(StateKind::Bulldozing)) {
+        replace_top(std::make_unique<BulldozingState>(ctx));
+    } else {
+        push(std::make_unique<BulldozingState>(ctx));
+    }
+}
+
+void UiStateMachine::cancel_bulldozer_tool()
+{
+    if (top_is(StateKind::Bulldozing)) {
         pop();
     }
 }
