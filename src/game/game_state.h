@@ -57,6 +57,9 @@ const char* agent_need_name(AgentNeed need);
 // Essential needs demand attention long before high ones do.
 NeedPriority agent_need_priority(AgentNeed need);
 
+// Value at which a need of this priority starts demanding attention.
+float agent_need_threshold(NeedPriority priority);
+
 enum class AgentAttribute
 {
     Strength,
@@ -82,6 +85,9 @@ enum class AgentState
     Train,
     SeekNeed
 };
+
+// UI label for what the agent is doing.
+const char* agent_state_name(AgentState state);
 
 struct Agent
 {

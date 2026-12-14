@@ -72,9 +72,8 @@ bool agentNeedsAttention(const Agent& agent)
 {
     for (std::size_t i = 0; i < kAgentNeedCount; ++i)
     {
-        const float threshold = kNeedInfo[i].priority == NeedPriority::Essential
-            ? kEssentialNeedThreshold
-            : kHighNeedThreshold;
+        const float threshold =
+            agent_need_threshold(kNeedInfo[i].priority);
 
         if (agent.needs[i] >= threshold)
         {
@@ -130,6 +129,30 @@ const char* agent_need_name(AgentNeed need)
 NeedPriority agent_need_priority(AgentNeed need)
 {
     return needInfo(need).priority;
+}
+
+float agent_need_threshold(NeedPriority priority)
+{
+    return priority == NeedPriority::Essential
+        ? kEssentialNeedThreshold
+        : kHighNeedThreshold;
+}
+
+const char* agent_state_name(AgentState state)
+{
+    switch (state)
+    {
+    case AgentState::Idle:
+        return "Idle";
+    case AgentState::Wander:
+        return "Wandering";
+    case AgentState::Train:
+        return "Training";
+    case AgentState::SeekNeed:
+        return "Seeking needs";
+    }
+
+    return "Idle";
 }
 
 const char* agent_attribute_name(AgentAttribute attribute)
