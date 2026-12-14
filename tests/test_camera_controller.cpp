@@ -234,6 +234,42 @@ TEST_CASE("Free camera looks only while the right button is held", "[camera_cont
     CHECK(same_view(controller.active(), after_look));
 }
 
+TEST_CASE("Camera controller focus centers the active camera on a ground target", "[camera_controller]")
+{
+    CameraController controller;
+
+    const glm::vec3 origin_before = camera_origin(controller.active());
+    glm::vec3 ground_before(0.0f);
+    REQUIRE(center_ground(controller.active(), ground_before));
+
+    controller.focus_on(glm::vec3(12.0f, 0.0f, 16.0f));
+
+    glm::vec3 ground(0.0f);
+    REQUIRE(center_ground(controller.active(), ground));
+    CHECK(ground.x == Catch::Approx(12.0f).margin(0.01f));
+    CHECK(ground.z == Catch::Approx(16.0f).margin(0.01f));
+
+    const glm::vec3 origin = camera_origin(controller.active());
+    CHECK(origin.y == Catch::Approx(origin_before.y).margin(0.001f));
+    CHECK(ground.x - origin.x
+        == Catch::Approx(ground_before.x - origin_before.x).margin(0.01f));
+    CHECK(ground.z - origin.z
+        == Catch::Approx(ground_before.z - origin_before.z).margin(0.01f));
+
+    // Autofollow: focusing again on a moving target re-centers on it.
+    controller.focus_on(glm::vec3(20.0f, 0.0f, 4.0f));
+    REQUIRE(center_ground(controller.active(), ground));
+    CHECK(ground.x == Catch::Approx(20.0f).margin(0.01f));
+    CHECK(ground.z == Catch::Approx(4.0f).margin(0.01f));
+
+    // Free camera with the default downward view centers on the target too.
+    controller.switch_mode(CameraMode::Free);
+    controller.focus_on(glm::vec3(30.0f, 0.0f, 18.0f));
+    REQUIRE(center_ground(controller.active(), ground));
+    CHECK(ground.x == Catch::Approx(30.0f).margin(0.01f));
+    CHECK(ground.z == Catch::Approx(18.0f).margin(0.01f));
+}
+
 TEST_CASE("Switching modes preserves camera poses and zoom", "[camera_controller]")
 {
     CameraController controller;

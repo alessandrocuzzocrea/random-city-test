@@ -118,6 +118,11 @@ bool InspectorPanel::is_open() const
     return open;
 }
 
+const Selection& InspectorPanel::current_selection() const
+{
+    return selection;
+}
+
 void InspectorPanel::draw(
     const GameState& game_state,
     const BuildingDefinitions& definitions,

@@ -690,6 +690,38 @@ int main() {
 
             inspector.draw(gameState, definitions, engineState);
 
+            if (inspector.is_open())
+            {
+                const Selection& selection = inspector.current_selection();
+
+                if (selection.kind == SelectionKind::Agent &&
+                    selection.index < gameState.agents().size())
+                {
+                    const Agent& agent = gameState.agents()[selection.index];
+                    camera.focus_on(glm::vec3(
+                        agent.cell_x * Terrain::kCellSize,
+                        0.0f,
+                        agent.cell_z * Terrain::kCellSize
+                    ));
+                }
+                else if (selection.kind == SelectionKind::Building &&
+                         selection.index
+                             < gameState.buildingPlacements().size())
+                {
+                    const BuildingPlacement& placement =
+                        gameState.buildingPlacements()[selection.index];
+                    const float center_x =
+                        (static_cast<float>(placement.cell_x)
+                            + static_cast<float>(placement.width_m) * 0.5f)
+                        * Terrain::kCellSize;
+                    const float center_z =
+                        (static_cast<float>(placement.cell_z)
+                            + static_cast<float>(placement.depth_m) * 0.5f)
+                        * Terrain::kCellSize;
+                    camera.focus_on(glm::vec3(center_x, 0.0f, center_z));
+                }
+            }
+
             console.draw(ui.console_open());
 
             if (const std::optional<HoverCell> hover = ui.hover()) {

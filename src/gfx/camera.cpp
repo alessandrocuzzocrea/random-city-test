@@ -1,5 +1,8 @@
 #include "gfx/camera.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -75,6 +78,35 @@ void Camera::moveRight(float distance)
 void Camera::moveUp(float distance)
 {
     position.y = position.y + distance;
+}
+
+void Camera::focus_on(const glm::vec3& target)
+{
+    const glm::vec3 forward = getForward();
+
+    if (forward.y < -0.000001f)
+    {
+        const float t = -position.y / forward.y;
+        const glm::vec3 focus = position + forward * t;
+        glm::vec3 delta = target - focus;
+        delta.y = 0.0f;
+        position = position + delta;
+        return;
+    }
+
+    const glm::vec3 to_target_raw = target - position;
+    if (glm::length(to_target_raw) < 0.000001f)
+    {
+        return;
+    }
+
+    const glm::vec3 to_target = glm::normalize(to_target_raw);
+    pitch = std::clamp(
+        glm::degrees(std::asin(std::clamp(to_target.y, -1.0f, 1.0f))),
+        -MAX_PITCH,
+        MAX_PITCH
+    );
+    yaw = glm::degrees(std::atan2(-to_target.x, -to_target.z));
 }
 
 glm::mat4 Camera::viewProjection(float aspect) const
