@@ -313,6 +313,26 @@ void register_game_api(
                 entry["kind"] = agent_kind_name(list[i].kind);
                 entry["cell_x"] = list[i].cell_x;
                 entry["cell_z"] = list[i].cell_z;
+
+                sol::table needs = lua.create_table();
+
+                for (std::size_t n = 0; n < kAgentNeedCount; ++n) {
+                    needs[agent_need_name(static_cast<AgentNeed>(n))] =
+                        list[i].needs[n];
+                }
+
+                entry["needs"] = needs;
+
+                sol::table attributes = lua.create_table();
+
+                for (std::size_t n = 0; n < kAgentAttributeCount; ++n) {
+                    attributes[
+                        agent_attribute_name(static_cast<AgentAttribute>(n))
+                    ] = list[i].attributes[n];
+                }
+
+                entry["attributes"] = attributes;
+
                 result[i + 1] = entry;
             }
 
