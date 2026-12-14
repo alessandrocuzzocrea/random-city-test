@@ -252,6 +252,51 @@ TEST_CASE("training raises one attribute from zero", "[agents]")
     }
 }
 
+TEST_CASE("a training session ends when its duration runs out", "[agents]")
+{
+    EventBus bus;
+    GameState state;
+
+    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(testHelperRunUntilState(state, AgentState::Train, 4000));
+
+    const std::size_t trained = state.agents()[0].training_attribute;
+    const int expected_ticks = static_cast<int>(
+        std::ceil(state.agents()[0].duration));
+
+    int train_ticks = 0;
+
+    while (train_ticks < 1000 && state.agents()[0].state == AgentState::Train) {
+        ++train_ticks;
+        state.updateAgents(1.0, 64);
+    }
+
+    // needs stay below every threshold for a whole session this early, so the
+    // session ends on its own timer: duration seconds, rounded up.
+    CHECK(train_ticks == expected_ticks);
+    CHECK(state.agents()[0].state == AgentState::Idle);
+    CHECK(state.agents()[0].state_seconds == 0.0f);
+    CHECK(state.agents()[0].attributes[trained]
+        == Catch::Approx(0.01f * static_cast<float>(train_ticks)).epsilon(0.001));
+}
+
+TEST_CASE("a long tick clamps a trained attribute at 100", "[agents]")
+{
+    EventBus bus;
+    GameState state;
+
+    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(testHelperRunUntilState(state, AgentState::Train, 4000));
+
+    const std::size_t trained = state.agents()[0].training_attribute;
+
+    // 20000 game seconds of training at 0.01 per game second: 200, clamped.
+    state.updateAgents(20000.0, 64);
+
+    CHECK(state.agents()[0].attributes[trained] == 100.0f);
+    CHECK(state.agents()[0].state == AgentState::Idle);
+}
+
 TEST_CASE("essential needs demand attention before high needs do", "[agents]")
 {
     EventBus bus;
@@ -305,3 +350,4 @@ TEST_CASE("agents stay inside the terrain over a long run", "[agents]")
         }
     }
 }
+
