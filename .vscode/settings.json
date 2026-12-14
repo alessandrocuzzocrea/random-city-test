@@ -1,4 +1,7 @@
 {
   "cmake.useCMakePresets": "always",
-  "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools"
+  "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
+  "terminal.integrated.env.osx": {
+    "SDL_VULKAN_LIBRARY": "/opt/homebrew/lib/libMoltenVK.dylib"
+  }
 }

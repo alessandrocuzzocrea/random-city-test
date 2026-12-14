@@ -11,6 +11,23 @@
       "cwd": "${workspaceFolder}",
       "environment": [],
       "console": "integratedTerminal"
+    },
+    {
+      "name": "Debug random_city (macOS)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${command:cmake.launchTargetPath}",
+      "args": [],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}",
+      "environment": [
+        {
+          "name": "SDL_VULKAN_LIBRARY",
+          "value": "/opt/homebrew/lib/libMoltenVK.dylib"
+        }
+      ],
+      "MIMode": "lldb",
+      "console": "integratedTerminal"
     }
   ]
 }

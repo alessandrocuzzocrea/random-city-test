@@ -30,6 +30,31 @@
       "cacheVariables": {
         "RANDOM_CITY_ASAN": "ON"
       }
+    },
+    {
+      "name": "base-mac",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-mac",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+        "VCPKG_TARGET_TRIPLET": "arm64-osx",
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "mac",
+      "displayName": "macOS arm64 (vcpkg manifest, MoltenVK)",
+      "inherits": "base-mac"
+    },
+    {
+      "name": "mac-release",
+      "displayName": "macOS arm64 Release (vcpkg manifest, MoltenVK)",
+      "inherits": "base-mac",
+      "binaryDir": "${sourceDir}/build-mac-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
     }
   ],
   "buildPresets": [
@@ -50,6 +75,16 @@
       "displayName": "Debug + ASan",
       "configurePreset": "asan",
       "configuration": "Debug"
+    },
+    {
+      "name": "mac-debug",
+      "displayName": "macOS Debug",
+      "configurePreset": "mac"
+    },
+    {
+      "name": "mac-release",
+      "displayName": "macOS Release",
+      "configurePreset": "mac-release"
     }
   ]
 }
