@@ -25,6 +25,7 @@
 #include "ui/building_palette.h"
 #include "ui/console.h"
 #include "ui/time_controls.h"
+#include "ui/inspector.h"
 #include "ui/ui_context.h"
 #include "ui/ui_fsm.h"
 #include "ui/ui_overlay.h"
@@ -385,6 +386,7 @@ int main() {
     UiContext ui_context{ camera, gameState, engineState, eventBus };
     ui_context.cell_size = Terrain::kCellSize;
     UiStateMachine ui(ui_context);
+    InspectorPanel inspector;
 
     auto sync_relative_mouse = [&]() {
         const bool want = ui.top_is(StateKind::Looking);
@@ -463,7 +465,11 @@ int main() {
 
             if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                 if (event.key.scancode == SDL_SCANCODE_ESCAPE) {
-                    ui.cancel();
+                    if (inspector.is_open() && ui.top_is(StateKind::Explore)) {
+                        inspector.close();
+                    } else {
+                        ui.cancel();
+                    }
                 } else if (!ui.console_open()) {
                     if (event.key.scancode == SDL_SCANCODE_SPACE) {
                         simulation.toggle_pause();
@@ -595,6 +601,21 @@ int main() {
 
             ui.update(dt, screen_input);
 
+            if (ui.top_is(StateKind::Explore) &&
+                screen_input.confirm_clicked &&
+                !screen_input.mouse_over_ui)
+            {
+                if (const std::optional<HoverCell> hover = ui.hover()) {
+                    inspector.select(pick_selection(
+                        gameState,
+                        definitions,
+                        camera,
+                        screen_input,
+                        *hover
+                    ));
+                }
+            }
+
             ImGui::Begin("Loller City");
 
             ImGui::Text("FPS: %.1f", fps);
@@ -614,6 +635,8 @@ int main() {
             }
 
             draw_time_controls(simulation);
+
+            inspector.draw(gameState, definitions, engineState);
 
             console.draw(ui.console_open());
 

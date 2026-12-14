@@ -84,6 +84,7 @@ add_executable(random_city
     src/gfx/terrain.cpp
     src/ui/building_palette.cpp
     src/ui/console.cpp
+    src/ui/inspector.cpp
     src/ui/time_controls.cpp
     src/ui/ui_fsm.cpp
     src/ui/ui_overlay.cpp
