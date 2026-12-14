@@ -56,3 +56,23 @@ TEST_CASE("Camera horizontal ray does not hit the ground", "[camera]")
 
     CHECK_FALSE(hit);
 }
+
+TEST_CASE("Camera focus points a level camera at the target", "[camera]")
+{
+    Camera camera(glm::vec3(0.0f, 10.0f, 0.0f), glm::vec3(0.0f, 10.0f, -1.0f));
+    camera.focus_on(glm::vec3(4.0f, 0.0f, 2.0f));
+
+    glm::vec3 ground(999.0f, 999.0f, 999.0f);
+    const bool hit = camera.intersectGroundPlane(
+        400.0f,
+        300.0f,
+        800.0f,
+        600.0f,
+        ground
+    );
+
+    REQUIRE(hit);
+    CHECK(ground.y == Catch::Approx(0.0f).margin(0.001f));
+    CHECK(ground.x == Catch::Approx(4.0f).margin(0.001f));
+    CHECK(ground.z == Catch::Approx(2.0f).margin(0.001f));
+}
