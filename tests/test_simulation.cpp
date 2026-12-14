@@ -113,3 +113,16 @@ TEST_CASE("clock rolls into the next day", "[simulation]")
     CHECK(clock.minute == 0);
     CHECK(simulation.game_seconds() == 21600 + 64800);
 }
+
+TEST_CASE("advance reports the game seconds it advanced", "[simulation]")
+{
+    Simulation simulation;
+
+    CHECK(simulation.advance(0.5) == 30.0);
+
+    simulation.set_speed(2);
+    CHECK(simulation.advance(0.5) == 60.0);
+
+    simulation.toggle_pause();
+    CHECK(simulation.advance(1.0) == 0.0);
+}

@@ -143,6 +143,7 @@ if(BUILD_TESTING)
     add_executable(random_city_tests
         tests/test_main.cpp
         tests/test_asset_root.cpp
+        tests/test_agents.cpp
         tests/test_building_definitions.cpp
         tests/test_camera.cpp
         tests/test_fsm.cpp
