@@ -21,10 +21,8 @@ enum class AgentKind
     Person
 };
 
-// The Lua-facing name: "person".
 const char* agent_kind_name(AgentKind kind);
 
-// Fills `kind` from a Lua-facing name; false when the name is unknown.
 bool agent_kind_from_name(const std::string& name, AgentKind& kind);
 
 enum class NeedPriority
@@ -44,20 +42,16 @@ enum class AgentNeed
     Comfort,
     Stress,
     Safety,
-    Convenience,
-    Count   // not a need: the number of needs
+    Convenience
 };
 
-constexpr std::size_t kAgentNeedCount =
-    static_cast<std::size_t>(AgentNeed::Count);
+// One per AgentNeed entry above.
+const std::size_t kAgentNeedCount = 10;
 
-// The Lua-facing name: "hunger".
 const char* agent_need_name(AgentNeed need);
 
-// Essential needs demand attention long before high ones do.
 NeedPriority agent_need_priority(AgentNeed need);
 
-// Value at which a need of this priority starts demanding attention.
 float agent_need_threshold(NeedPriority priority);
 
 enum class AgentAttribute
@@ -67,17 +61,14 @@ enum class AgentAttribute
     Constitution,
     Intelligence,
     Wisdom,
-    Charisma,
-    Count   // not an attribute: the number of attributes
+    Charisma
 };
 
-constexpr std::size_t kAgentAttributeCount =
-    static_cast<std::size_t>(AgentAttribute::Count);
+// One per AgentAttribute entry above.
+const std::size_t kAgentAttributeCount = 6;
 
-// The Lua-facing name: "strength".
 const char* agent_attribute_name(AgentAttribute attribute);
 
-// What the person is doing right now.
 enum class AgentState
 {
     Idle,
@@ -86,7 +77,6 @@ enum class AgentState
     SeekNeed
 };
 
-// UI label for what the agent is doing.
 const char* agent_state_name(AgentState state);
 
 struct Agent
@@ -132,8 +122,6 @@ public:
 
     const std::vector<Agent>& agents() const;
 
-    // game_seconds_delta is game time (60x real time at 1x), so a paused
-    // simulation passes 0.0 and nothing moves.
     void updateAgents(double game_seconds_delta, std::uint32_t terrain_cells);
 
 private:
@@ -142,7 +130,7 @@ private:
     std::vector<BuildingPlacement> placedBuildings;
 
     std::vector<Agent> agent_list;
-    std::mt19937 agent_random{ 2024u };   // fixed seed: same city every run
+    std::mt19937 agent_random{ 2024u };
 
     void pickAgentTarget(Agent& agent, std::uint32_t terrain_cells);
     void enterAgentIdle(Agent& agent);

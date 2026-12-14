@@ -7,21 +7,17 @@
 #include "events/event_bus.h"
 #include "events/events.h"
 
-namespace
-{
-// Game time runs 60 game seconds per real second at 1x, so 0.025 m per game
-// second walks 1.5 m per real second on screen.
-constexpr float kPersonWalkSpeedPerGameSecond = 0.025f;
-constexpr float kMinTargetDistance = 3.0f;
-constexpr float kMaxTargetDistance = 12.0f;
-constexpr float kMinIdleGameSeconds = 30.0f;
-constexpr float kMaxIdleGameSeconds = 120.0f;
-constexpr float kMaxNeedValue = 100.0f;
-constexpr float kMaxAttributeValue = 1.0f;
-constexpr float kEssentialNeedThreshold = 60.0f;
-constexpr float kHighNeedThreshold = 80.0f;
-constexpr float kTrainAttributeGainPerGameSecond = 0.0001f;
-constexpr float kTrainChance = 0.5f;   // of the idle expiries that train
+float kPersonWalkSpeedPerGameSecond = 0.025f;
+float kMinTargetDistance = 3.0f;
+float kMaxTargetDistance = 12.0f;
+float kMinIdleGameSeconds = 30.0f;
+float kMaxIdleGameSeconds = 120.0f;
+float kMaxNeedValue = 100.0f;
+float kMaxAttributeValue = 1.0f;
+float kEssentialNeedThreshold = 60.0f;
+float kHighNeedThreshold = 80.0f;
+float kTrainAttributeGainPerGameSecond = 0.0001f;
+float kTrainChance = 0.5f;
 
 struct NeedInfo
 {
@@ -31,7 +27,7 @@ struct NeedInfo
 };
 
 // The order here must match AgentNeed's order.
-constexpr NeedInfo kNeedInfo[kAgentNeedCount] = {
+NeedInfo kNeedInfo[kAgentNeedCount] = {
     { "hunger", NeedPriority::Essential, 0.01f },
     { "energy", NeedPriority::Essential, 0.01f },
     { "bladder", NeedPriority::Essential, 0.01f },
@@ -44,8 +40,7 @@ constexpr NeedInfo kNeedInfo[kAgentNeedCount] = {
     { "convenience", NeedPriority::High, 0.005f },
 };
 
-// The order here must match AgentAttribute's order.
-constexpr const char* kAttributeNames[kAgentAttributeCount] = {
+const char* kAttributeNames[kAgentAttributeCount] = {
     "strength",
     "dexterity",
     "constitution",
@@ -66,8 +61,6 @@ const NeedInfo& needInfo(AgentNeed need)
     return kNeedInfo[index];
 }
 
-// Priority decides when a need starts demanding attention: 60 for an
-// essential need, 80 for a high one.
 bool agentNeedsAttention(const Agent& agent)
 {
     for (std::size_t i = 0; i < kAgentNeedCount; ++i)
@@ -84,7 +77,6 @@ bool agentNeedsAttention(const Agent& agent)
     return false;
 }
 
-// Returns true when the agent reached its target.
 bool walkTowardsTarget(Agent& agent, float game_seconds)
 {
     const float to_x = agent.target_cell_x - agent.cell_x;
@@ -102,7 +94,6 @@ bool walkTowardsTarget(Agent& agent, float game_seconds)
     agent.cell_x += to_x / distance * step;
     agent.cell_z += to_z / distance * step;
     return false;
-}
 }
 
 const char* agent_kind_name(AgentKind kind)

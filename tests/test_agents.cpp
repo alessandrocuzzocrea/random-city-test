@@ -359,7 +359,7 @@ TEST_CASE("agents stay inside the terrain over a long run", "[agents]")
 
         for (std::size_t i = 0; i < kAgentAttributeCount; ++i) {
             CHECK(agent.attributes[i] >= 0.0f);
-            CHECK(agent.attributes[i] <= 100.0f);
+            CHECK(agent.attributes[i] <= 1.0f);
         }
     }
 }
