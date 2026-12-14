@@ -35,6 +35,7 @@
 #include "game/lua_game.h"
 #include "game/simulation.h"
 #include "gfx/camera.h"
+#include "gfx/agents.h"
 #include "gfx/buildings.h"
 #include "gfx/gfx.h"
 #include "gfx/scene_uniform.h"
@@ -424,6 +425,19 @@ int main() {
 
         buildings.load(eventBus, definitions);
 
+        Agents agents(
+            gfx,
+            SDL_GetGPUSwapchainTextureFormat(gpu, window),
+            scene_depth_format
+        );
+
+        if (!agents.valid()) {
+            std::cerr << "Agents pipeline creation failed\n";
+            return 1;
+        }
+
+        agents.load(eventBus);
+
         while (running)
         {
         while (SDL_PollEvent(&event))
@@ -488,7 +502,8 @@ int main() {
             dt = 0.1f;
         }
 
-        simulation.advance(dt);
+        const double game_seconds = simulation.advance(dt);
+        gameState.updateAgents(game_seconds, engineState.terrain_cells);
 
         // quick and dirty fps counter
         float fps = 0.0f;
@@ -672,6 +687,8 @@ int main() {
                 gameState.buildingPlacements(),
                 preview
             );
+
+            agents.draw(cmd, pass, view_projection, gameState.agents());
 
             SDL_EndGPURenderPass(pass);
 
