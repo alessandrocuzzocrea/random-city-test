@@ -618,7 +618,19 @@ int main() {
             console.draw(ui.console_open());
 
             if (const std::optional<HoverCell> hover = ui.hover()) {
-                draw_hover_label(*hover, gameState, definitions);
+                const Agent* hovered_agent = find_hovered_agent(
+                    gameState.agents(),
+                    *hover,
+                    camera,
+                    screen_input
+                );
+
+                draw_hover_label(
+                    *hover,
+                    gameState,
+                    definitions,
+                    hovered_agent
+                );
             }
 
             ImGui::Render();

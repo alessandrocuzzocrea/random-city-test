@@ -10,7 +10,8 @@
 void draw_hover_label(
     const HoverCell& cell,
     const GameState& game_state,
-    const BuildingDefinitions& definitions
+    const BuildingDefinitions& definitions,
+    const Agent* hovered_agent
 )
 {
     const BuildingDefinition* hovered_building = nullptr;
@@ -57,7 +58,9 @@ void draw_hover_label(
         ImGuiWindowFlags_NoInputs
     );
 
-    if (hovered_building) {
+    if (hovered_agent) {
+        ImGui::TextUnformatted(agent_kind_name(hovered_agent->kind));
+    } else if (hovered_building) {
         ImGui::TextUnformatted(hovered_building->display_name.c_str());
     } else {
         ImGui::Text(

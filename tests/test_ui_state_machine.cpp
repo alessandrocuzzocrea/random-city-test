@@ -266,3 +266,44 @@ TEST_CASE("UI machine click without hover does nothing", "[ui_fsm]")
     CHECK_FALSE(fixture.ui.hover().has_value());
     CHECK(fixture.game.buildingPlacements().empty());
 }
+
+TEST_CASE("hover picks the agent under the cursor ray", "[ui_fsm]")
+{
+    GameState game;
+    EventBus bus;
+    REQUIRE(game.spawnAgent(AgentKind::Person, 5.0, 5.0, 64, bus));
+
+    Camera camera(glm::vec3(5.0f, 10.0f, 15.0f), glm::vec3(5.0f, 0.9f, 5.0f));
+    HoverCell cell;
+    cell.x = 5;
+    cell.z = 5;
+
+    const Agent* hovered =
+        find_hovered_agent(game.agents(), cell, camera, center_input());
+
+    REQUIRE(hovered != nullptr);
+    CHECK(hovered == &game.agents()[0]);
+}
+
+TEST_CASE("hover picks the agent standing on the hovered cell", "[ui_fsm]")
+{
+    GameState game;
+    EventBus bus;
+    REQUIRE(game.spawnAgent(AgentKind::Person, 5.0, 5.0, 64, bus));
+
+    Camera camera(glm::vec3(5.0f, 10.0f, 15.0f), glm::vec3(5.0f, 10.0f, 5.0f));
+    HoverCell cell;
+    cell.x = 5;
+    cell.z = 5;
+
+    const Agent* hovered =
+        find_hovered_agent(game.agents(), cell, camera, center_input());
+
+    REQUIRE(hovered != nullptr);
+    CHECK(hovered == &game.agents()[0]);
+
+    cell.x = 6;
+    cell.z = 6;
+    CHECK(find_hovered_agent(
+        game.agents(), cell, camera, center_input()) == nullptr);
+}

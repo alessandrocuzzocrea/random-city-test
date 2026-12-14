@@ -2,8 +2,10 @@
 
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 #include "fsm/state_machine.h"
+#include "game/game_state.h"
 #include "ui/screen_input.h"
 
 class Camera;
@@ -46,5 +48,12 @@ public:
 void apply_camera_movement(Camera& camera, const MoveInput& move, float dt);
 std::optional<HoverCell> compute_hover(
     const UiContext& ctx,
+    const ScreenInput& input
+);
+
+const Agent* find_hovered_agent(
+    const std::vector<Agent>& agents,
+    const HoverCell& cell,
+    const Camera& camera,
     const ScreenInput& input
 );
