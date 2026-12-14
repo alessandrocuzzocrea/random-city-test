@@ -76,6 +76,7 @@ add_executable(random_city
     src/game/lua_game.cpp
     src/game/simulation.cpp
     src/gfx/buildings.cpp
+    src/gfx/agents.cpp
     src/gfx/gfx.cpp
     src/gfx/camera.cpp
     src/gfx/mesh.cpp
