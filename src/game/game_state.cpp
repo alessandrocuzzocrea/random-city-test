@@ -26,7 +26,7 @@ struct NeedInfo
     float rise_per_game_second;
 };
 
-// The order here must match AgentNeed's order.
+// order here must match AgentNeed's order
 NeedInfo kNeedInfo[kAgentNeedCount] = {
     { "hunger", NeedPriority::Essential, 0.01f },
     { "energy", NeedPriority::Essential, 0.01f },
@@ -349,7 +349,6 @@ void GameState::chooseNextActivity(Agent& agent, std::uint32_t terrain_cells)
 {
     if (agentNeedsAttention(agent))
     {
-        // Seeking has no destination yet, so it walks like a wanderer.
         agent.state = AgentState::SeekNeed;
         agent.state_seconds = 0.0f;
         pickAgentTarget(agent, terrain_cells);
