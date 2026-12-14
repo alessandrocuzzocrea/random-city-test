@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -19,6 +20,20 @@ static void testHelperCollectLogs(EventBus& event_bus, std::vector<std::string>&
     });
 }
 
+// Runs whole game seconds until the agent is in `wanted`.
+static bool testHelperRunUntilState(GameState& state, AgentState wanted, int max_ticks)
+{
+    for (int tick = 0; tick < max_ticks; ++tick) {
+        if (state.agents()[0].state == wanted) {
+            return true;
+        }
+
+        state.updateAgents(1.0, 64);
+    }
+
+    return state.agents()[0].state == wanted;
+}
+
 TEST_CASE("agent kinds use lua facing names", "[agents]")
 {
     AgentKind kind = AgentKind::Person;
@@ -27,6 +42,49 @@ TEST_CASE("agent kinds use lua facing names", "[agents]")
     CHECK(kind == AgentKind::Person);
     CHECK_FALSE(agent_kind_from_name("car", kind));
     CHECK(std::string(agent_kind_name(AgentKind::Person)) == "person");
+}
+
+TEST_CASE("need names and priorities match the table", "[agents]")
+{
+    const std::string expected_names[kAgentNeedCount] = {
+        "hunger",
+        "energy",
+        "bladder",
+        "hygiene",
+        "social",
+        "fun",
+        "comfort",
+        "stress",
+        "safety",
+        "convenience",
+    };
+
+    for (std::size_t i = 0; i < kAgentNeedCount; ++i) {
+        const AgentNeed need = static_cast<AgentNeed>(i);
+        const NeedPriority expected_priority = i < 6
+            ? NeedPriority::Essential
+            : NeedPriority::High;
+
+        CHECK(std::string(agent_need_name(need)) == expected_names[i]);
+        CHECK(agent_need_priority(need) == expected_priority);
+    }
+}
+
+TEST_CASE("attribute names match the enum", "[agents]")
+{
+    const std::string expected[kAgentAttributeCount] = {
+        "strength",
+        "dexterity",
+        "constitution",
+        "intelligence",
+        "wisdom",
+        "charisma",
+    };
+
+    for (std::size_t i = 0; i < kAgentAttributeCount; ++i) {
+        CHECK(std::string(agent_attribute_name(static_cast<AgentAttribute>(i)))
+            == expected[i]);
+    }
 }
 
 TEST_CASE("spawns an agent inside the terrain", "[agents]")
@@ -44,6 +102,17 @@ TEST_CASE("spawns an agent inside the terrain", "[agents]")
     CHECK(state.agents()[0].kind == AgentKind::Person);
     CHECK(state.agents()[0].cell_x == 8.0f);
     CHECK(state.agents()[0].cell_z == 8.0f);
+    CHECK(state.agents()[0].state == AgentState::Idle);
+    CHECK(state.agents()[0].duration >= 30.0f);
+    CHECK(state.agents()[0].duration <= 120.0f);
+
+    for (std::size_t i = 0; i < kAgentNeedCount; ++i) {
+        CHECK(state.agents()[0].needs[i] == 0.0f);
+    }
+
+    for (std::size_t i = 0; i < kAgentAttributeCount; ++i) {
+        CHECK(state.agents()[0].attributes[i] == 0.0f);
+    }
 
     REQUIRE(logs.size() == 1);
     CHECK(logs[0] == "spawned person at cell (8, 8)");
@@ -68,19 +137,41 @@ TEST_CASE("rejects an agent outside the terrain", "[agents]")
     CHECK(logs[1] == "spawnAgent: position (1025, 0) is outside the terrain");
 }
 
-TEST_CASE("agents walk towards their target", "[agents]")
+TEST_CASE("needs rise with game time and stop at 100", "[agents]")
 {
     EventBus bus;
     GameState state;
 
     REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
 
+    state.updateAgents(100.0, 64);
+
+    CHECK(state.agents()[0].needs[static_cast<std::size_t>(AgentNeed::Hunger)]
+        == Catch::Approx(1.0f).epsilon(0.001));
+    CHECK(state.agents()[0].needs[static_cast<std::size_t>(AgentNeed::Comfort)]
+        == Catch::Approx(0.5f).epsilon(0.001));
+
+    state.updateAgents(20000.0, 64);
+
+    for (std::size_t i = 0; i < kAgentNeedCount; ++i) {
+        CHECK(state.agents()[0].needs[i] == Catch::Approx(100.0f));
+    }
+}
+
+TEST_CASE("agents walk towards their target", "[agents]")
+{
+    EventBus bus;
+    GameState state;
+
+    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(testHelperRunUntilState(state, AgentState::Wander, 2000));
+
     const Agent before = state.agents()[0];
     const float to_x = before.target_cell_x - before.cell_x;
     const float to_z = before.target_cell_z - before.cell_z;
     const float distance_before = std::sqrt(to_x * to_x + to_z * to_z);
 
-    state.updateAgents(100.0, 64);
+    state.updateAgents(1.0, 64);
 
     const Agent& after = state.agents()[0];
     const float moved_x = after.target_cell_x - after.cell_x;
@@ -103,11 +194,15 @@ TEST_CASE("a zero delta leaves agents where they are", "[agents]")
 
     const float cell_x = state.agents()[0].cell_x;
     const float cell_z = state.agents()[0].cell_z;
+    const AgentState agent_state = state.agents()[0].state;
+    const float state_seconds = state.agents()[0].state_seconds;
 
     state.updateAgents(0.0, 64);
 
     CHECK(state.agents()[0].cell_x == cell_x);
     CHECK(state.agents()[0].cell_z == cell_z);
+    CHECK(state.agents()[0].state == agent_state);
+    CHECK(state.agents()[0].state_seconds == state_seconds);
 }
 
 TEST_CASE("arriving at the target starts the idle timer", "[agents]")
@@ -116,15 +211,70 @@ TEST_CASE("arriving at the target starts the idle timer", "[agents]")
     GameState state;
 
     REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(testHelperRunUntilState(state, AgentState::Wander, 2000));
 
     const float target_x = state.agents()[0].target_cell_x;
     const float target_z = state.agents()[0].target_cell_z;
 
-    state.updateAgents(100000.0, 64);
+    // 1000 game seconds walks 25 cells: more than the 12 cell maximum hop.
+    state.updateAgents(1000.0, 64);
 
+    CHECK(state.agents()[0].state == AgentState::Idle);
     CHECK(state.agents()[0].cell_x == target_x);
     CHECK(state.agents()[0].cell_z == target_z);
-    CHECK(state.agents()[0].idle_seconds > 0.0f);
+    CHECK(state.agents()[0].state_seconds == 0.0f);
+    CHECK(state.agents()[0].duration >= 30.0f);
+    CHECK(state.agents()[0].duration <= 120.0f);
+}
+
+TEST_CASE("training raises one attribute from zero", "[agents]")
+{
+    EventBus bus;
+    GameState state;
+
+    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(testHelperRunUntilState(state, AgentState::Train, 4000));
+
+    const std::size_t trained = state.agents()[0].training_attribute;
+
+    REQUIRE(trained < kAgentAttributeCount);
+    CHECK(state.agents()[0].attributes[trained] == 0.0f);
+
+    state.updateAgents(1.0, 64);
+
+    CHECK(state.agents()[0].attributes[trained]
+        == Catch::Approx(0.01f).epsilon(0.001));
+
+    for (std::size_t i = 0; i < kAgentAttributeCount; ++i) {
+        if (i != trained) {
+            CHECK(state.agents()[0].attributes[i] == 0.0f);
+        }
+    }
+}
+
+TEST_CASE("essential needs demand attention before high needs do", "[agents]")
+{
+    EventBus bus;
+    GameState state;
+
+    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+
+    int tick = 0;
+
+    while (tick < 10000 && state.agents()[0].state != AgentState::SeekNeed) {
+        ++tick;
+        state.updateAgents(1.0, 64);
+    }
+
+    // Hunger crosses 60 at 6000 game seconds; the seek waits for the next
+    // idle expiry, so allow one activity cycle of slack.
+    REQUIRE(state.agents()[0].state == AgentState::SeekNeed);
+    CHECK(tick >= 5900);
+    CHECK(tick < 7000);
+    CHECK(state.agents()[0].needs[static_cast<std::size_t>(AgentNeed::Hunger)]
+        >= 60.0f);
+    CHECK(state.agents()[0].needs[static_cast<std::size_t>(AgentNeed::Comfort)]
+        < 80.0f);
 }
 
 TEST_CASE("agents stay inside the terrain over a long run", "[agents]")
@@ -143,5 +293,15 @@ TEST_CASE("agents stay inside the terrain over a long run", "[agents]")
         CHECK(agent.cell_x <= 64.0f);
         CHECK(agent.cell_z >= 0.0f);
         CHECK(agent.cell_z <= 64.0f);
+
+        for (std::size_t i = 0; i < kAgentNeedCount; ++i) {
+            CHECK(agent.needs[i] >= 0.0f);
+            CHECK(agent.needs[i] <= 100.0f);
+        }
+
+        for (std::size_t i = 0; i < kAgentAttributeCount; ++i) {
+            CHECK(agent.attributes[i] >= 0.0f);
+            CHECK(agent.attributes[i] <= 100.0f);
+        }
     }
 }

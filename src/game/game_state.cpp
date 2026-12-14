@@ -16,6 +16,94 @@ constexpr float kMinTargetDistance = 3.0f;
 constexpr float kMaxTargetDistance = 12.0f;
 constexpr float kMinIdleGameSeconds = 30.0f;
 constexpr float kMaxIdleGameSeconds = 120.0f;
+constexpr float kMaxNeedValue = 100.0f;
+constexpr float kMaxAttributeValue = 100.0f;
+constexpr float kEssentialNeedThreshold = 60.0f;
+constexpr float kHighNeedThreshold = 80.0f;
+constexpr float kTrainAttributeGainPerGameSecond = 0.01f;
+constexpr float kTrainChance = 0.5f;   // of the idle expiries that train
+
+struct NeedInfo
+{
+    const char* name;
+    NeedPriority priority;
+    float rise_per_game_second;
+};
+
+// The order here must match AgentNeed's order.
+constexpr NeedInfo kNeedInfo[kAgentNeedCount] = {
+    { "hunger", NeedPriority::Essential, 0.01f },
+    { "energy", NeedPriority::Essential, 0.01f },
+    { "bladder", NeedPriority::Essential, 0.01f },
+    { "hygiene", NeedPriority::Essential, 0.01f },
+    { "social", NeedPriority::Essential, 0.01f },
+    { "fun", NeedPriority::Essential, 0.01f },
+    { "comfort", NeedPriority::High, 0.005f },
+    { "stress", NeedPriority::High, 0.005f },
+    { "safety", NeedPriority::High, 0.005f },
+    { "convenience", NeedPriority::High, 0.005f },
+};
+
+// The order here must match AgentAttribute's order.
+constexpr const char* kAttributeNames[kAgentAttributeCount] = {
+    "strength",
+    "dexterity",
+    "constitution",
+    "intelligence",
+    "wisdom",
+    "charisma",
+};
+
+const NeedInfo& needInfo(AgentNeed need)
+{
+    const std::size_t index = static_cast<std::size_t>(need);
+
+    if (index >= kAgentNeedCount)
+    {
+        return kNeedInfo[0];
+    }
+
+    return kNeedInfo[index];
+}
+
+// Priority decides when a need starts demanding attention: 60 for an
+// essential need, 80 for a high one.
+bool agentNeedsAttention(const Agent& agent)
+{
+    for (std::size_t i = 0; i < kAgentNeedCount; ++i)
+    {
+        const float threshold = kNeedInfo[i].priority == NeedPriority::Essential
+            ? kEssentialNeedThreshold
+            : kHighNeedThreshold;
+
+        if (agent.needs[i] >= threshold)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// Returns true when the agent reached its target.
+bool walkTowardsTarget(Agent& agent, float game_seconds)
+{
+    const float to_x = agent.target_cell_x - agent.cell_x;
+    const float to_z = agent.target_cell_z - agent.cell_z;
+    const float distance = std::sqrt(to_x * to_x + to_z * to_z);
+    const float step = kPersonWalkSpeedPerGameSecond * game_seconds;
+
+    if (distance <= step)
+    {
+        agent.cell_x = agent.target_cell_x;
+        agent.cell_z = agent.target_cell_z;
+        return true;
+    }
+
+    agent.cell_x += to_x / distance * step;
+    agent.cell_z += to_z / distance * step;
+    return false;
+}
 }
 
 const char* agent_kind_name(AgentKind kind)
@@ -32,6 +120,28 @@ bool agent_kind_from_name(const std::string& name, AgentKind& kind)
     }
 
     return false;
+}
+
+const char* agent_need_name(AgentNeed need)
+{
+    return needInfo(need).name;
+}
+
+NeedPriority agent_need_priority(AgentNeed need)
+{
+    return needInfo(need).priority;
+}
+
+const char* agent_attribute_name(AgentAttribute attribute)
+{
+    const std::size_t index = static_cast<std::size_t>(attribute);
+
+    if (index >= kAgentAttributeCount)
+    {
+        return "unknown";
+    }
+
+    return kAttributeNames[index];
 }
 
 bool GameState::createResource(const std::string& name, std::int64_t amount)
@@ -126,8 +236,8 @@ bool GameState::spawnAgent(
     agent.kind = kind;
     agent.cell_x = static_cast<float>(cell_x);
     agent.cell_z = static_cast<float>(cell_z);
-    agent.idle_seconds = 0.0f;
 
+    enterAgentIdle(agent);
     pickAgentTarget(agent, terrain_cells);
     agent_list.push_back(agent);
 
@@ -157,39 +267,92 @@ void GameState::updateAgents(
 
     for (Agent& agent : agent_list)
     {
-        if (agent.idle_seconds > 0.0f)
+        for (std::size_t i = 0; i < kAgentNeedCount; ++i)
         {
-            agent.idle_seconds -= dt;
+            const float rise = kNeedInfo[i].rise_per_game_second * dt;
+            agent.needs[i] = std::min(agent.needs[i] + rise, kMaxNeedValue);
+        }
 
-            if (agent.idle_seconds <= 0.0f)
+        agent.state_seconds += dt;
+
+        switch (agent.state)
+        {
+        case AgentState::Idle:
+            if (agent.state_seconds >= agent.duration)
             {
-                agent.idle_seconds = 0.0f;
-                pickAgentTarget(agent, terrain_cells);
+                chooseNextActivity(agent, terrain_cells);
             }
+            break;
 
-            continue;
-        }
+        case AgentState::Train:
+            agent.attributes[agent.training_attribute] = std::min(
+                agent.attributes[agent.training_attribute]
+                    + kTrainAttributeGainPerGameSecond * dt,
+                kMaxAttributeValue);
 
-        const float to_x = agent.target_cell_x - agent.cell_x;
-        const float to_z = agent.target_cell_z - agent.cell_z;
-        const float distance = std::sqrt(to_x * to_x + to_z * to_z);
-        const float step = kPersonWalkSpeedPerGameSecond * dt;
+            if (agent.state_seconds >= agent.duration
+                || agentNeedsAttention(agent))
+            {
+                enterAgentIdle(agent);
+            }
+            break;
 
-        if (distance <= step)
-        {
-            agent.cell_x = agent.target_cell_x;
-            agent.cell_z = agent.target_cell_z;
-
-            std::uniform_real_distribution<float> idle_distribution(
-                kMinIdleGameSeconds, kMaxIdleGameSeconds);
-            agent.idle_seconds = idle_distribution(agent_random);
-        }
-        else
-        {
-            agent.cell_x += to_x / distance * step;
-            agent.cell_z += to_z / distance * step;
+        case AgentState::Wander:
+        case AgentState::SeekNeed:
+            if (walkTowardsTarget(agent, dt))
+            {
+                enterAgentIdle(agent);
+            }
+            break;
         }
     }
+}
+
+void GameState::enterAgentIdle(Agent& agent)
+{
+    std::uniform_real_distribution<float> duration_distribution(
+        kMinIdleGameSeconds, kMaxIdleGameSeconds);
+
+    agent.state = AgentState::Idle;
+    agent.state_seconds = 0.0f;
+    agent.duration = duration_distribution(agent_random);
+}
+
+void GameState::enterAgentTraining(Agent& agent)
+{
+    std::uniform_real_distribution<float> duration_distribution(
+        kMinIdleGameSeconds, kMaxIdleGameSeconds);
+    std::uniform_int_distribution<std::size_t> attribute_distribution(
+        0, kAgentAttributeCount - 1);
+
+    agent.state = AgentState::Train;
+    agent.state_seconds = 0.0f;
+    agent.duration = duration_distribution(agent_random);
+    agent.training_attribute = attribute_distribution(agent_random);
+}
+
+void GameState::chooseNextActivity(Agent& agent, std::uint32_t terrain_cells)
+{
+    if (agentNeedsAttention(agent))
+    {
+        // Seeking has no destination yet, so it walks like a wanderer.
+        agent.state = AgentState::SeekNeed;
+        agent.state_seconds = 0.0f;
+        pickAgentTarget(agent, terrain_cells);
+        return;
+    }
+
+    std::uniform_real_distribution<float> chance_distribution(0.0f, 1.0f);
+
+    if (chance_distribution(agent_random) < kTrainChance)
+    {
+        enterAgentTraining(agent);
+        return;
+    }
+
+    agent.state = AgentState::Wander;
+    agent.state_seconds = 0.0f;
+    pickAgentTarget(agent, terrain_cells);
 }
 
 void GameState::pickAgentTarget(Agent& agent, std::uint32_t terrain_cells)
