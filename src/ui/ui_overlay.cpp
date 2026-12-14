@@ -7,6 +7,83 @@
 #include "game/building_definitions.h"
 #include "game/game_state.h"
 
+namespace {
+
+bool project_to_screen(
+    const glm::mat4& view_projection,
+    const glm::vec3& world,
+    ImVec2& screen
+)
+{
+    const glm::vec4 clip =
+        view_projection * glm::vec4(world, 1.0f);
+
+    if (clip.w <= 0.0f) {
+        return false;
+    }
+
+    const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+
+    if (ndc.z < 0.0f || ndc.z > 1.0f) {
+        return false;
+    }
+
+    if (ndc.x < -1.0f || ndc.x > 1.0f ||
+        ndc.y < -1.0f || ndc.y > 1.0f) {
+        return false;
+    }
+
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    screen.x = (ndc.x * 0.5f + 0.5f) * display.x;
+    screen.y = (1.0f - (ndc.y * 0.5f + 0.5f)) * display.y;
+    return true;
+}
+
+void draw_axis_label(
+    ImDrawList* draw_list,
+    const ImVec2& position,
+    const char* text,
+    ImU32 color
+)
+{
+    const ImVec2 glyph(position.x + 6.0f, position.y - 6.0f);
+    draw_list->AddText(
+        ImVec2(glyph.x + 2.0f, glyph.y + 2.0f),
+        IM_COL32(0, 0, 0, 255),
+        text
+    );
+    draw_list->AddText(glyph, color, text);
+}
+
+} // namespace
+
+void draw_axis_labels(
+    const glm::mat4& view_projection,
+    const glm::vec3& x_position,
+    const glm::vec3& y_position,
+    const glm::vec3& z_position
+)
+{
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
+
+    ImVec2 screen(0.0f, 0.0f);
+
+    if (project_to_screen(view_projection, x_position, screen)) {
+        draw_axis_label(
+            draw_list, screen, "X", IM_COL32(242, 51, 51, 255));
+    }
+
+    if (project_to_screen(view_projection, y_position, screen)) {
+        draw_axis_label(
+            draw_list, screen, "Y", IM_COL32(51, 230, 77, 255));
+    }
+
+    if (project_to_screen(view_projection, z_position, screen)) {
+        draw_axis_label(
+            draw_list, screen, "Z", IM_COL32(64, 115, 255, 255));
+    }
+}
+
 void draw_hover_label(
     const HoverCell& cell,
     const GameState& game_state,

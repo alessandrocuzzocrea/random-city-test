@@ -77,6 +77,7 @@ add_executable(random_city
     src/game/simulation.cpp
     src/gfx/buildings.cpp
     src/gfx/agents.cpp
+    src/gfx/axes.cpp
     src/gfx/gfx.cpp
     src/gfx/camera.cpp
     src/gfx/camera_controller.cpp

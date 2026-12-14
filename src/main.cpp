@@ -37,6 +37,7 @@
 #include "game/simulation.h"
 #include "gfx/camera_controller.h"
 #include "gfx/agents.h"
+#include "gfx/axes.h"
 #include "gfx/buildings.h"
 #include "gfx/gfx.h"
 #include "gfx/scene_uniform.h"
@@ -422,6 +423,17 @@ int main() {
 
         std::cout << "Terrain ready!\n";
 
+        Axes axes(
+            gfx,
+            SDL_GetGPUSwapchainTextureFormat(gpu, window),
+            scene_depth_format
+        );
+
+        if (!axes.valid()) {
+            std::cerr << "Axes creation failed\n";
+            return 1;
+        }
+
         Streets streets(
             gfx,
             SDL_GetGPUSwapchainTextureFormat(gpu, window),
@@ -708,6 +720,22 @@ int main() {
                 );
             }
 
+            float aspect = 1.0f;
+            if (swapchain_height > 0) {
+                aspect = static_cast<float>(swapchain_width) /
+                         static_cast<float>(swapchain_height);
+            }
+
+            const glm::mat4 view_projection =
+                camera.active().viewProjection(aspect);
+
+            draw_axis_labels(
+                view_projection,
+                Axes::x_label_position(),
+                Axes::y_label_position(),
+                Axes::z_label_position()
+            );
+
             ImGui::Render();
 
             ImDrawData* draw_data = ImGui::GetDrawData();
@@ -741,19 +769,6 @@ int main() {
             viewport.max_depth = 1.0f;
             SDL_SetGPUViewport(pass, &viewport);
 
-            int pixel_width = 0;
-            int pixel_height = 0;
-            SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height);
-
-            float aspect = 1.0f;
-            if (pixel_height > 0) {
-                aspect = static_cast<float>(pixel_width) /
-                         static_cast<float>(pixel_height);
-            }
-
-            const glm::mat4 view_projection =
-                camera.active().viewProjection(aspect);
-
             // The terrain and grid also use the mesh shader. Give them an
             // identity model matrix so they stay where they are.
             SceneUniform scene_uniform = {};
@@ -765,6 +780,8 @@ int main() {
             );
 
             terrain.draw(pass);
+
+            axes.draw(pass);
 
             streets.draw(cmd, pass, view_projection, gameState.streetCells());
 
