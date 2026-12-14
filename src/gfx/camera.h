@@ -17,6 +17,7 @@ public:
     void moveGroundForward(float distance);
     void moveRight(float distance);
     void moveUp(float distance);
+    void focus_on(const glm::vec3& target);
 
     glm::mat4 viewProjection(float aspect) const;
 
