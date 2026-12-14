@@ -17,6 +17,24 @@ struct BuildingDefinition
     std::string model_path;
     int width_m = 0;
     int depth_m = 0;
+    int construction_cost = 0;
+    int total_no_occupancy = 0;
+    int empty_upkeep = 0;
+    double electricity_consumption = 0.0;
+    double water_consumption = 0.0;
+    double sewage_production = 0.0;
+    double garbage_production = 0.0;
+    double heating_consumption = 0.0;
+    double noise_pollution = 0.0;
+    double air_pollution = 0.0;
+    double happiness = 0.0;
+    double health = 0.0;
+    double education = 0.0;
+    double entertainment = 0.0;
+    double safety = 0.0;
+    double attractiveness = 0.0;
+    double fire_risk = 0.0;
+    double maintenance_level = 0.0;
 };
 
 std::vector<std::filesystem::path> collectMods(

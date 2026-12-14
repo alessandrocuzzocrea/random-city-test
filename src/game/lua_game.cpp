@@ -263,7 +263,7 @@ void register_game_api(
 
     game.set_function(
         "buildings",
-        [&lua, &game_state]() {
+        [&lua, &game_state, &definitions]() {
             sol::table result = lua.create_table();
             const std::vector<BuildingPlacement>& placements =
                 game_state.buildingPlacements();
@@ -273,6 +273,35 @@ void register_game_api(
                 entry["name"] = placements[i].name;
                 entry["cell_x"] = placements[i].cell_x;
                 entry["cell_z"] = placements[i].cell_z;
+
+                const BuildingDefinition* definition =
+                    definitions.find(placements[i].name);
+                const BuildingDefinition empty_definition;
+                const BuildingDefinition& stats =
+                    definition != nullptr ? *definition : empty_definition;
+
+                entry["construction_cost"] = stats.construction_cost;
+                entry["total_no_occupancy"] = stats.total_no_occupancy;
+                entry["empty_upkeep"] = stats.empty_upkeep;
+                entry["current_occupancy"] =
+                    placements[i].current_occupancy;
+                entry["electricity_consumption"] =
+                    stats.electricity_consumption;
+                entry["water_consumption"] = stats.water_consumption;
+                entry["sewage_production"] = stats.sewage_production;
+                entry["garbage_production"] = stats.garbage_production;
+                entry["heating_consumption"] = stats.heating_consumption;
+                entry["noise_pollution"] = stats.noise_pollution;
+                entry["air_pollution"] = stats.air_pollution;
+                entry["happiness"] = stats.happiness;
+                entry["health"] = stats.health;
+                entry["education"] = stats.education;
+                entry["entertainment"] = stats.entertainment;
+                entry["safety"] = stats.safety;
+                entry["attractiveness"] = stats.attractiveness;
+                entry["fire_risk"] = stats.fire_risk;
+                entry["maintenance_level"] = stats.maintenance_level;
+
                 result[i + 1] = entry;
             }
 

@@ -33,6 +33,7 @@ TEST_CASE("places a building inside the terrain", "[game_state]")
     CHECK(state.buildingPlacements()[0].name == "house_1");
     CHECK(state.buildingPlacements()[0].cell_x == 8);
     CHECK(state.buildingPlacements()[0].cell_z == 8);
+    CHECK(state.buildingPlacements()[0].current_occupancy == 0);
 
     REQUIRE(logs.size() == 1);
     CHECK(logs[0] == "placed house_1 at cell (8, 8), occupying 10 x 10 cells");
