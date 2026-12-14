@@ -18,6 +18,20 @@
       }
     },
     {
+      "name": "dev",
+      "displayName": "MSVC x64 (vcpkg manifest)",
+      "inherits": "base"
+    },
+    {
+      "name": "asan",
+      "displayName": "MSVC x64 + AddressSanitizer",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build-asan",
+      "cacheVariables": {
+        "RANDOM_CITY_ASAN": "ON"
+      }
+    },
+    {
       "name": "base-mac",
       "hidden": true,
       "generator": "Ninja",
@@ -41,33 +55,9 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
       }
-    },
-    {
-      "name": "dev",
-      "displayName": "MSVC x64 (vcpkg manifest)",
-      "inherits": "base"
-    },
-    {
-      "name": "asan",
-      "displayName": "MSVC x64 + AddressSanitizer",
-      "inherits": "base",
-      "binaryDir": "${sourceDir}/build-asan",
-      "cacheVariables": {
-        "RANDOM_CITY_ASAN": "ON"
-      }
     }
   ],
   "buildPresets": [
-    {
-      "name": "mac-debug",
-      "displayName": "macOS Debug",
-      "configurePreset": "mac"
-    },
-    {
-      "name": "mac-release",
-      "displayName": "macOS Release",
-      "configurePreset": "mac-release"
-    },
     {
       "name": "debug",
       "displayName": "Debug",
@@ -85,6 +75,16 @@
       "displayName": "Debug + ASan",
       "configurePreset": "asan",
       "configuration": "Debug"
+    },
+    {
+      "name": "mac-debug",
+      "displayName": "macOS Debug",
+      "configurePreset": "mac"
+    },
+    {
+      "name": "mac-release",
+      "displayName": "macOS Release",
+      "configurePreset": "mac-release"
     }
   ]
 }
