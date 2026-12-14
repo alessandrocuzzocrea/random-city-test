@@ -34,7 +34,7 @@ std::string capitalized(const char* text)
 void draw_key_value(const char* label, const char* value)
 {
     ImGui::TextColored(kLabelColor, "%s", label);
-    ImGui::SameLine(ImGui::GetFontSize() * 6.5f);
+    ImGui::SameLine(ImGui::GetFontSize() * 10.0f);
     ImGui::TextUnformatted(value);
 }
 
@@ -311,6 +311,155 @@ void InspectorPanel::draw(
                     definition->depth_m
                 );
                 draw_key_value("Footprint", footprint);
+
+                draw_section("STATS", accent);
+
+                char buffer[64];
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%d",
+                    definition->construction_cost
+                );
+                draw_key_value("Construction cost", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%d / %d",
+                    placement.current_occupancy,
+                    definition->total_no_occupancy
+                );
+                draw_key_value("Occupancy", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%d",
+                    definition->empty_upkeep
+                );
+                draw_key_value("Empty upkeep", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->electricity_consumption
+                );
+                draw_key_value("Electricity", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->water_consumption
+                );
+                draw_key_value("Water", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->sewage_production
+                );
+                draw_key_value("Sewage", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->garbage_production
+                );
+                draw_key_value("Garbage", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->heating_consumption
+                );
+                draw_key_value("Heating", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->noise_pollution
+                );
+                draw_key_value("Noise", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->air_pollution
+                );
+                draw_key_value("Air pollution", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->happiness
+                );
+                draw_key_value("Happiness", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->health
+                );
+                draw_key_value("Health", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->education
+                );
+                draw_key_value("Education", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->entertainment
+                );
+                draw_key_value("Entertainment", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->safety
+                );
+                draw_key_value("Safety", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->attractiveness
+                );
+                draw_key_value("Attractiveness", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->fire_risk
+                );
+                draw_key_value("Fire risk", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
+                    definition->maintenance_level
+                );
+                draw_key_value("Maintenance level", buffer);
             }
         }
         else
