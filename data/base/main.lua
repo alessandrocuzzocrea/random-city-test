@@ -11,9 +11,12 @@ game.setTerrainSize(1024)
 game.placeBuilding("house_1", 8, 8)
 game.placeBuilding("house_2", 20, 20)
 
--- a few people wandering in front of house_1
-for i = 0, 5 do
-    game.spawnAgent("person", 10 + i * 2, 4)
+-- one family of four living in house_1
+local house_one_id = game.buildings()[1].id
+local family_id = game.createGroup(house_one_id)
+
+for i = 0, 3 do
+    game.spawnAgent("person", 10 + i * 2, 4, family_id)
 end
 
 -- -- stress test

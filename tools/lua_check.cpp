@@ -86,8 +86,9 @@ for i, building in ipairs(buildings) do
         end
     end
 
-    if building.current_occupancy ~= 0 then
-        error("building " .. i .. ": current_occupancy must be 0")
+    if building.current_occupancy < 0
+        or building.current_occupancy > building.total_no_occupancy then
+        error("building " .. i .. ": current_occupancy is out of range")
     end
 end
 )lua",

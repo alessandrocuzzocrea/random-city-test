@@ -270,6 +270,7 @@ void register_game_api(
 
             for (std::size_t i = 0; i < placements.size(); ++i) {
                 sol::table entry = lua.create_table();
+                entry["id"] = placements[i].id;
                 entry["name"] = placements[i].name;
                 entry["cell_x"] = placements[i].cell_x;
                 entry["cell_z"] = placements[i].cell_z;
@@ -310,11 +311,39 @@ void register_game_api(
     );
 
     game.set_function(
+        "createGroup",
+        [&game_state, &event_bus](sol::optional<lua_Integer> home_building_id) {
+            const lua_Integer value = home_building_id.value_or(0);
+
+            if (value < 0) {
+                event_bus.publish(LogMessage{
+                    "createGroup: building id must not be negative"
+                });
+                return static_cast<lua_Integer>(kNoId);
+            }
+
+            const GroupId group_id = game_state.createGroup(
+                static_cast<BuildingId>(value));
+
+            if (group_id == kNoId) {
+                event_bus.publish(LogMessage{
+                    "createGroup: unknown building "
+                        + std::to_string(value)
+                });
+                return static_cast<lua_Integer>(kNoId);
+            }
+
+            return static_cast<lua_Integer>(group_id);
+        }
+    );
+
+    game.set_function(
         "spawnAgent",
         [&game_state, &engine_state, &event_bus](
             const std::string& kind_name,
             double cell_x,
-            double cell_z
+            double cell_z,
+            sol::optional<lua_Integer> group_id
         ) {
             AgentKind kind = AgentKind::Person;
 
@@ -324,6 +353,25 @@ void register_game_api(
                 });
 
                 return false;
+            }
+
+            if (group_id.has_value()) {
+                if (*group_id <= 0) {
+                    event_bus.publish(LogMessage{
+                        "spawnAgent: unknown group "
+                            + std::to_string(*group_id)
+                    });
+                    return false;
+                }
+
+                return game_state.spawnAgentInGroup(
+                    kind,
+                    cell_x,
+                    cell_z,
+                    engine_state.terrain_cells,
+                    static_cast<GroupId>(*group_id),
+                    event_bus
+                );
             }
 
             return game_state.spawnAgent(

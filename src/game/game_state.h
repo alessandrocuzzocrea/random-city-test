@@ -15,9 +15,14 @@ enum class StreetTile { Vertical = 0, Horizontal = 1, Intersection = 2 };
 
 // Called only for an occupied cell. North = z-1, south = z+1.
 StreetTile choose_street_tile(bool north, bool east, bool south, bool west);
+using AgentId = std::uint64_t;
+using GroupId = std::uint64_t;
+using BuildingId = std::uint64_t;
+constexpr std::uint64_t kNoId = 0;
 
 struct BuildingPlacement
 {
+    BuildingId id = kNoId;
     std::string name;
     std::uint32_t cell_x = 0;
     std::uint32_t cell_z = 0;
@@ -89,8 +94,25 @@ enum class AgentState
 
 const char* agent_state_name(AgentState state);
 
+struct Group
+{
+    GroupId id = kNoId;
+    std::vector<AgentId> members;
+    BuildingId home_building_id = kNoId;
+};
+
+enum class HousingStatus
+{
+    Housed,
+    Homeless
+};
+
+HousingStatus group_housing_status(const Group& group);
+
 struct Agent
 {
+    AgentId id = kNoId;
+    GroupId group_id = kNoId;
     AgentKind kind = AgentKind::Person;
     float cell_x = 0.0f;         // world position in terrain cells
     float cell_z = 0.0f;
@@ -133,6 +155,8 @@ public:
 
     bool removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z);
 
+    GroupId createGroup(BuildingId home_building_id = kNoId);
+
     bool spawnAgent(
         AgentKind kind,
         double cell_x,
@@ -141,7 +165,18 @@ public:
         EventBus& event_bus
     );
 
+    bool spawnAgentInGroup(
+        AgentKind kind,
+        double cell_x,
+        double cell_z,
+        std::uint32_t terrain_cells,
+        GroupId group_id,
+        EventBus& event_bus
+    );
+
     const std::vector<Agent>& agents() const;
+
+    const std::vector<Group>& groups() const;
 
     void updateAgents(double game_seconds_delta, std::uint32_t terrain_cells);
 
@@ -153,9 +188,21 @@ private:
     std::set<std::pair<std::uint32_t, std::uint32_t>> street_cells;
 
     std::vector<Agent> agent_list;
+    std::vector<Group> group_list;
+    AgentId next_agent_id = 1;
+    GroupId next_group_id = 1;
+    BuildingId next_building_id = 1;
     std::mt19937 agent_random{ 2024u };
 
     void pickAgentTarget(Agent& agent, std::uint32_t terrain_cells);
+    bool spawnAgentWithGroup(
+        AgentKind kind,
+        double cell_x,
+        double cell_z,
+        std::uint32_t terrain_cells,
+        GroupId group_id,
+        EventBus& event_bus
+    );
     void enterAgentIdle(Agent& agent);
     void chooseNextActivity(Agent& agent, std::uint32_t terrain_cells);
     void enterAgentTraining(Agent& agent);

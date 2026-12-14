@@ -128,6 +128,79 @@ TEST_CASE("spawns an agent inside the terrain", "[agents]")
 
     REQUIRE(logs.size() == 1);
     CHECK(logs[0] == "spawned person at cell (8, 8)");
+
+    CHECK(state.agents()[0].id != kNoId);
+    CHECK(state.agents()[0].group_id != kNoId);
+    REQUIRE(state.groups().size() == 1);
+    CHECK(state.groups()[0].id == state.agents()[0].group_id);
+    REQUIRE(state.groups()[0].members.size() == 1);
+    CHECK(state.groups()[0].members[0] == state.agents()[0].id);
+    CHECK(group_housing_status(state.groups()[0])
+        == HousingStatus::Homeless);
+
+    REQUIRE(state.spawnAgent(AgentKind::Person, 12.0, 12.0, 1024, bus));
+
+    REQUIRE(state.agents().size() == 2);
+    REQUIRE(state.groups().size() == 2);
+    CHECK(state.groups()[0].id != state.groups()[1].id);
+    CHECK(state.groups()[0].id != kNoId);
+    CHECK(state.groups()[1].id != kNoId);
+    CHECK(state.groups()[0].id == state.agents()[0].group_id);
+    CHECK(state.groups()[1].id == state.agents()[1].group_id);
+    REQUIRE(state.groups()[0].members.size() == 1);
+    CHECK(state.groups()[0].members[0] == state.agents()[0].id);
+    REQUIRE(state.groups()[1].members.size() == 1);
+    CHECK(state.groups()[1].members[0] == state.agents()[1].id);
+    CHECK(state.agents()[0].id != state.agents()[1].id);
+}
+
+TEST_CASE("group housing status follows the home building link", "[agents]")
+{
+    Group group;
+    CHECK(group_housing_status(group) == HousingStatus::Homeless);
+
+    group.home_building_id = 7;
+    CHECK(group_housing_status(group) == HousingStatus::Housed);
+}
+
+TEST_CASE("spawning into a group houses its members in the group's building", "[agents]")
+{
+    EventBus bus;
+    GameState state;
+
+    REQUIRE(state.placeBuilding("house_1", 10, 10, 8, 8, 1024, bus));
+
+    const BuildingId home_id = state.buildingPlacements()[0].id;
+    REQUIRE(home_id != kNoId);
+    CHECK(state.createGroup(999) == kNoId);
+
+    const GroupId group_id = state.createGroup(home_id);
+    REQUIRE(group_id != kNoId);
+
+    for (int i = 0; i < 4; ++i) {
+        REQUIRE(state.spawnAgentInGroup(
+            AgentKind::Person, 10.0 + i * 2.0, 4.0, 1024, group_id, bus));
+    }
+
+    REQUIRE(state.agents().size() == 4);
+    REQUIRE(state.groups().size() == 1);
+    CHECK(state.groups()[0].id == group_id);
+    CHECK(state.groups()[0].members.size() == 4);
+    CHECK(state.groups()[0].home_building_id == home_id);
+    CHECK(group_housing_status(state.groups()[0]) == HousingStatus::Housed);
+    CHECK(state.buildingPlacements()[0].current_occupancy == 4);
+
+    for (const Agent& agent : state.agents()) {
+        CHECK(agent.group_id == group_id);
+    }
+
+    CHECK_FALSE(state.spawnAgentInGroup(
+        AgentKind::Person, 10.0, 4.0, 1024, kNoId, bus));
+    CHECK_FALSE(state.spawnAgentInGroup(
+        AgentKind::Person, 10.0, 4.0, 1024, 999, bus));
+    CHECK(state.agents().size() == 4);
+    CHECK(state.groups()[0].members.size() == 4);
+    CHECK(state.buildingPlacements()[0].current_occupancy == 4);
 }
 
 TEST_CASE("rejects an agent outside the terrain", "[agents]")

@@ -170,6 +170,13 @@ const char* agent_attribute_name(AgentAttribute attribute)
     return kAttributeNames[index];
 }
 
+HousingStatus group_housing_status(const Group& group)
+{
+    return group.home_building_id == kNoId
+        ? HousingStatus::Homeless
+        : HousingStatus::Housed;
+}
+
 bool GameState::createResource(const std::string& name, std::int64_t amount)
 {
     if (name.empty()) {
@@ -221,6 +228,8 @@ bool GameState::placeBuilding(
     }
 
     BuildingPlacement placement;
+    placement.id = next_building_id;
+    ++next_building_id;
     placement.name = name;
     placement.cell_x = static_cast<std::uint32_t>(cell_x);
     placement.cell_z = static_cast<std::uint32_t>(cell_z);
@@ -347,11 +356,69 @@ bool GameState::removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z)
     return false;
 }
 
+GroupId GameState::createGroup(BuildingId home_building_id)
+{
+    if (home_building_id != kNoId) {
+        bool found = false;
+
+        for (const BuildingPlacement& placement : placedBuildings) {
+            if (placement.id == home_building_id) {
+                found = true;
+                break;
+            }
+        }
+
+        if (!found) {
+            return kNoId;
+        }
+    }
+
+    Group group;
+    group.id = next_group_id;
+    ++next_group_id;
+    group.home_building_id = home_building_id;
+    group_list.push_back(group);
+    return group.id;
+}
+
 bool GameState::spawnAgent(
     AgentKind kind,
     double cell_x,
     double cell_z,
     std::uint32_t terrain_cells,
+    EventBus& event_bus
+)
+{
+    return spawnAgentWithGroup(
+        kind, cell_x, cell_z, terrain_cells, kNoId, event_bus);
+}
+
+bool GameState::spawnAgentInGroup(
+    AgentKind kind,
+    double cell_x,
+    double cell_z,
+    std::uint32_t terrain_cells,
+    GroupId group_id,
+    EventBus& event_bus
+)
+{
+    if (group_id == kNoId) {
+        event_bus.publish(LogMessage{
+            "spawnAgent: unknown group " + std::to_string(group_id)
+        });
+        return false;
+    }
+
+    return spawnAgentWithGroup(
+        kind, cell_x, cell_z, terrain_cells, group_id, event_bus);
+}
+
+bool GameState::spawnAgentWithGroup(
+    AgentKind kind,
+    double cell_x,
+    double cell_z,
+    std::uint32_t terrain_cells,
+    GroupId group_id,
     EventBus& event_bus
 )
 {
@@ -367,7 +434,35 @@ bool GameState::spawnAgent(
         return false;
     }
 
+    std::size_t existing_group = group_list.size();
+
+    if (group_id != kNoId) {
+        for (std::size_t i = 0; i < group_list.size(); ++i) {
+            if (group_list[i].id == group_id) {
+                existing_group = i;
+                break;
+            }
+        }
+
+        if (existing_group == group_list.size()) {
+            event_bus.publish(LogMessage{
+                "spawnAgent: unknown group " + std::to_string(group_id)
+            });
+            return false;
+        }
+    }
+
     Agent agent;
+    agent.id = next_agent_id;
+    ++next_agent_id;
+
+    if (group_id == kNoId) {
+        agent.group_id = next_group_id;
+        ++next_group_id;
+    } else {
+        agent.group_id = group_id;
+    }
+
     agent.kind = kind;
     agent.cell_x = static_cast<float>(cell_x);
     agent.cell_z = static_cast<float>(cell_z);
@@ -375,6 +470,26 @@ bool GameState::spawnAgent(
     enterAgentIdle(agent);
     pickAgentTarget(agent, terrain_cells);
     agent_list.push_back(agent);
+
+    if (group_id == kNoId) {
+        Group group;
+        group.id = agent.group_id;
+        group.members.push_back(agent.id);
+        group.home_building_id = kNoId;
+        group_list.push_back(group);
+    } else {
+        Group& group = group_list[existing_group];
+        group.members.push_back(agent.id);
+
+        if (group.home_building_id != kNoId) {
+            for (BuildingPlacement& placement : placedBuildings) {
+                if (placement.id == group.home_building_id) {
+                    ++placement.current_occupancy;
+                    break;
+                }
+            }
+        }
+    }
 
     std::ostringstream stream;
     stream << "spawned " << agent_kind_name(kind) << " at cell ("
@@ -386,6 +501,11 @@ bool GameState::spawnAgent(
 const std::vector<Agent>& GameState::agents() const
 {
     return agent_list;
+}
+
+const std::vector<Group>& GameState::groups() const
+{
+    return group_list;
 }
 
 void GameState::updateAgents(

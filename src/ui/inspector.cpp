@@ -244,6 +244,31 @@ void InspectorPanel::draw(
             );
             draw_key_value("Position", position);
 
+            const Group* group = nullptr;
+
+            for (const Group& candidate : game_state.groups()) {
+                if (candidate.id == agent.group_id) {
+                    group = &candidate;
+                    break;
+                }
+            }
+
+            if (group != nullptr) {
+                char family[64];
+                std::snprintf(
+                    family,
+                    sizeof(family),
+                    "#%llu (%s)",
+                    static_cast<unsigned long long>(group->id),
+                    group_housing_status(*group) == HousingStatus::Housed
+                        ? "Housed"
+                        : "Homeless"
+                );
+                draw_key_value("Family", family);
+            } else {
+                draw_key_value("Family", "None");
+            }
+
             if (agent.state == AgentState::Train &&
                 agent.training_attribute < kAgentAttributeCount)
             {
@@ -311,6 +336,37 @@ void InspectorPanel::draw(
                     definition->depth_m
                 );
                 draw_key_value("Footprint", footprint);
+
+                draw_section("INHABITANTS", accent);
+
+                bool has_inhabitants = false;
+
+                for (const Group& group : game_state.groups()) {
+                    if (group.home_building_id != placement.id) {
+                        continue;
+                    }
+
+                    for (AgentId member_id : group.members) {
+                        for (std::size_t i = 0; i < game_state.agents().size(); ++i) {
+                            const Agent& agent = game_state.agents()[i];
+
+                            if (agent.id != member_id) {
+                                continue;
+                            }
+
+                            const std::string label =
+                                capitalized(agent_kind_name(agent.kind))
+                                + " #" + std::to_string(i + 1);
+                            ImGui::TextUnformatted(label.c_str());
+                            has_inhabitants = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!has_inhabitants) {
+                    ImGui::TextColored(kLabelColor, "None");
+                }
 
                 draw_section("STATS", accent);
 
