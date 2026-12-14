@@ -24,7 +24,8 @@ public:
     GameClock clock() const;
     std::int64_t game_seconds() const;
 
-    void advance(double real_seconds);
+    // Returns the game seconds advanced by this call; 0 when paused.
+    double advance(double real_seconds);
 
 private:
     int current_speed_index = 1;
