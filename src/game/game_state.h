@@ -109,6 +109,12 @@ enum class HousingStatus
 
 HousingStatus group_housing_status(const Group& group);
 
+struct AgentPathPoint
+{
+    float cell_x = 0.0f;
+    float cell_z = 0.0f;
+};
+
 struct Agent
 {
     AgentId id = kNoId;
@@ -118,6 +124,8 @@ struct Agent
     float cell_z = 0.0f;
     float target_cell_x = 0.0f;  // where it is walking to
     float target_cell_z = 0.0f;
+    std::vector<AgentPathPoint> path;  // waypoints in cell coords; last is the target
+    std::size_t path_index = 0;
     AgentState state = AgentState::Idle;
     float state_seconds = 0.0f;  // time spent in `state`, in game seconds
     float duration = 0.0f;       // how long the current Idle or Train lasts
@@ -194,7 +202,7 @@ private:
     BuildingId next_building_id = 1;
     std::mt19937 agent_random{ 2024u };
 
-    void pickAgentTarget(Agent& agent, std::uint32_t terrain_cells);
+    bool pickAgentTarget(Agent& agent, std::uint32_t terrain_cells);
     bool spawnAgentWithGroup(
         AgentKind kind,
         double cell_x,

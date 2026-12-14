@@ -8,6 +8,7 @@
 #include "events/event_bus.h"
 #include "events/events.h"
 #include "game/game_state.h"
+#include "game/navigation.h"
 
 static void testHelperCollectLogs(EventBus& event_bus, std::vector<std::string>& logs)
 {
@@ -252,22 +253,57 @@ TEST_CASE("agents walk towards their target", "[agents]")
     REQUIRE(testHelperRunUntilState(state, AgentState::Wander, 2000));
 
     const Agent before = state.agents()[0];
-    const float to_x = before.target_cell_x - before.cell_x;
-    const float to_z = before.target_cell_z - before.cell_z;
-    const float distance_before = std::sqrt(to_x * to_x + to_z * to_z);
+    const float distance_before =
+        std::abs(before.target_cell_x - before.cell_x)
+        + std::abs(before.target_cell_z - before.cell_z);
 
     state.updateAgents(1.0, 64);
 
     const Agent& after = state.agents()[0];
-    const float moved_x = after.target_cell_x - after.cell_x;
-    const float moved_z = after.target_cell_z - after.cell_z;
-    const float distance_after = std::sqrt(moved_x * moved_x + moved_z * moved_z);
+    const float distance_after =
+        std::abs(after.target_cell_x - after.cell_x)
+        + std::abs(after.target_cell_z - after.cell_z);
 
-    CHECK(distance_after < distance_before);
+    CHECK((after.cell_x != before.cell_x || after.cell_z != before.cell_z));
+    CHECK(distance_after <= distance_before + 0.0001f);
     CHECK(after.cell_x >= -32.0f);
     CHECK(after.cell_x <= 32.0f);
     CHECK(after.cell_z >= -32.0f);
     CHECK(after.cell_z <= 32.0f);
+}
+
+TEST_CASE("agents never enter building footprints", "[agents]")
+{
+    EventBus bus;
+    GameState state;
+
+    REQUIRE(state.placeBuilding("house_1", 16, 16, -8, -8, 64, bus));
+
+    REQUIRE(state.spawnAgent(AgentKind::Person, -12.0, 0.0, 64, bus));
+    REQUIRE(state.spawnAgent(AgentKind::Person, 12.0, 0.0, 64, bus));
+    REQUIRE(state.spawnAgent(AgentKind::Person, 0.0, -12.0, 64, bus));
+    REQUIRE(state.spawnAgent(AgentKind::Person, 0.0, 12.0, 64, bus));
+
+    for (int step = 0; step < 3000; ++step) {
+        state.updateAgents(1.0, 64);
+
+        for (const Agent& agent : state.agents()) {
+            REQUIRE(agent.cell_x >= -32.0f);
+            REQUIRE(agent.cell_x <= 32.0f);
+            REQUIRE(agent.cell_z >= -32.0f);
+            REQUIRE(agent.cell_z <= 32.0f);
+
+            const int cell_x = static_cast<int>(std::floor(agent.cell_x));
+            const int cell_z = static_cast<int>(std::floor(agent.cell_z));
+
+            CHECK(cell_x >= -32);
+            CHECK(cell_x < 32);
+            CHECK(cell_z >= -32);
+            CHECK(cell_z < 32);
+            CHECK_FALSE(cell_in_building_footprint(
+                state.buildingPlacements(), cell_x, cell_z));
+        }
+    }
 }
 
 TEST_CASE("a zero delta leaves agents where they are", "[agents]")

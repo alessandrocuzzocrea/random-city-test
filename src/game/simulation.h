@@ -5,7 +5,7 @@
 struct GameClock
 {
     int day = 1;
-    int hour = 6;
+    int hour = 0;
     int minute = 0;
 };
 
@@ -31,5 +31,5 @@ private:
     int current_speed_index = 1;
     int last_running_speed_index = 1;
     double pending_game_seconds = 0.0;
-    std::int64_t elapsed_game_seconds = 6 * 3600;
+    std::int64_t elapsed_game_seconds = 0;
 };

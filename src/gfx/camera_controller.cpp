@@ -143,6 +143,11 @@ void CameraController::switch_mode(CameraMode mode)
     }
 }
 
+void CameraController::focus_on(const glm::vec3& target)
+{
+    active().focus_on(target);
+}
+
 CameraMode CameraController::mode() const
 {
     return active_state().mode();

@@ -11,6 +11,7 @@ public:
     void select(const Selection& next_selection);
     void close();
     bool is_open() const;
+    const Selection& current_selection() const;
     void draw(
         const GameState& game_state,
         const BuildingDefinitions& definitions,

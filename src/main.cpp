@@ -33,6 +33,7 @@
 #include "events/events.h"
 #include "game/building_definitions.h"
 #include "game/game_state.h"
+#include "game/grid.h"
 #include "game/lua_game.h"
 #include "game/simulation.h"
 #include "gfx/camera_controller.h"
@@ -701,6 +702,40 @@ int main() {
             draw_time_controls(simulation);
 
             inspector.draw(gameState, definitions, engineState);
+
+            if (inspector.is_open())
+            {
+                const Selection& selection = inspector.current_selection();
+
+                if (selection.kind == SelectionKind::Agent &&
+                    selection.index < gameState.agents().size())
+                {
+                    const Agent& agent = gameState.agents()[selection.index];
+                    camera.focus_on(cell_position_to_world(
+                        agent.cell_x,
+                        agent.cell_z,
+                        engineState.terrain_cells
+                    ));
+                }
+                else if (selection.kind == SelectionKind::Building &&
+                         selection.index
+                             < gameState.buildingPlacements().size())
+                {
+                    const BuildingPlacement& placement =
+                        gameState.buildingPlacements()[selection.index];
+                    const float center_x =
+                        static_cast<float>(placement.cell_x)
+                        + static_cast<float>(placement.width_m) * 0.5f;
+                    const float center_z =
+                        static_cast<float>(placement.cell_z)
+                        + static_cast<float>(placement.depth_m) * 0.5f;
+                    camera.focus_on(cell_position_to_world(
+                        center_x,
+                        center_z,
+                        engineState.terrain_cells
+                    ));
+                }
+            }
 
             console.draw(ui.console_open());
 

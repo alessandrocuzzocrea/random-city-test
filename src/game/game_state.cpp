@@ -7,6 +7,7 @@
 #include "events/event_bus.h"
 #include "events/events.h"
 #include "game/grid.h"
+#include "game/navigation.h"
 
 float kPersonWalkSpeedPerGameSecond = 0.025f;
 float kMinTargetDistance = 3.0f;
@@ -80,21 +81,30 @@ bool agentNeedsAttention(const Agent& agent)
 
 bool walkTowardsTarget(Agent& agent, float game_seconds)
 {
-    const float to_x = agent.target_cell_x - agent.cell_x;
-    const float to_z = agent.target_cell_z - agent.cell_z;
-    const float distance = std::sqrt(to_x * to_x + to_z * to_z);
-    const float step = kPersonWalkSpeedPerGameSecond * game_seconds;
+    float remaining = kPersonWalkSpeedPerGameSecond * game_seconds;
 
-    if (distance <= step)
+    while (agent.path_index < agent.path.size())
     {
-        agent.cell_x = agent.target_cell_x;
-        agent.cell_z = agent.target_cell_z;
-        return true;
+        const AgentPathPoint& waypoint = agent.path[agent.path_index];
+        const float to_x = waypoint.cell_x - agent.cell_x;
+        const float to_z = waypoint.cell_z - agent.cell_z;
+        const float distance = std::sqrt(to_x * to_x + to_z * to_z);
+
+        if (distance <= remaining)
+        {
+            agent.cell_x = waypoint.cell_x;
+            agent.cell_z = waypoint.cell_z;
+            remaining -= distance;
+            ++agent.path_index;
+            continue;
+        }
+
+        agent.cell_x += to_x / distance * remaining;
+        agent.cell_z += to_z / distance * remaining;
+        return false;
     }
 
-    agent.cell_x += to_x / distance * step;
-    agent.cell_z += to_z / distance * step;
-    return false;
+    return true;
 }
 
 StreetTile choose_street_tile(bool north, bool east, bool south, bool west)
@@ -414,7 +424,13 @@ bool GameState::spawnAgentWithGroup(
     agent.cell_z = static_cast<float>(cell_z);
 
     enterAgentIdle(agent);
-    pickAgentTarget(agent, terrain_cells);
+    if (!pickAgentTarget(agent, terrain_cells))
+    {
+        agent.target_cell_x = agent.cell_x;
+        agent.target_cell_z = agent.cell_z;
+        agent.path.clear();
+        agent.path_index = 0;
+    }
     agent_list.push_back(agent);
 
     if (group_id == kNoId) {
@@ -500,11 +516,33 @@ void GameState::updateAgents(
 
         case AgentState::Wander:
         case AgentState::SeekNeed:
-            if (walkTowardsTarget(agent, dt))
+        {
+            bool path_ready = true;
+
+            if (agent.path_index < agent.path.size())
+            {
+                const AgentPathPoint& waypoint = agent.path[agent.path_index];
+
+                if (cell_in_building_footprint(
+                        placedBuildings,
+                        static_cast<int>(std::floor(waypoint.cell_x)),
+                        static_cast<int>(std::floor(waypoint.cell_z))))
+                {
+                    path_ready = pickAgentTarget(agent, terrain_cells);
+
+                    if (!path_ready)
+                    {
+                        enterAgentIdle(agent);
+                    }
+                }
+            }
+
+            if (path_ready && walkTowardsTarget(agent, dt))
             {
                 enterAgentIdle(agent);
             }
             break;
+        }
         }
     }
 }
@@ -517,6 +555,8 @@ void GameState::enterAgentIdle(Agent& agent)
     agent.state = AgentState::Idle;
     agent.state_seconds = 0.0f;
     agent.duration = duration_distribution(agent_random);
+    agent.path.clear();
+    agent.path_index = 0;
 }
 
 void GameState::enterAgentTraining(Agent& agent)
@@ -530,15 +570,22 @@ void GameState::enterAgentTraining(Agent& agent)
     agent.state_seconds = 0.0f;
     agent.duration = duration_distribution(agent_random);
     agent.training_attribute = attribute_distribution(agent_random);
+    agent.path.clear();
+    agent.path_index = 0;
 }
 
 void GameState::chooseNextActivity(Agent& agent, std::uint32_t terrain_cells)
 {
     if (agentNeedsAttention(agent))
     {
+        if (!pickAgentTarget(agent, terrain_cells))
+        {
+            enterAgentIdle(agent);
+            return;
+        }
+
         agent.state = AgentState::SeekNeed;
         agent.state_seconds = 0.0f;
-        pickAgentTarget(agent, terrain_cells);
         return;
     }
 
@@ -550,25 +597,98 @@ void GameState::chooseNextActivity(Agent& agent, std::uint32_t terrain_cells)
         return;
     }
 
+    if (!pickAgentTarget(agent, terrain_cells))
+    {
+        enterAgentIdle(agent);
+        return;
+    }
+
     agent.state = AgentState::Wander;
     agent.state_seconds = 0.0f;
-    pickAgentTarget(agent, terrain_cells);
 }
 
-void GameState::pickAgentTarget(Agent& agent, std::uint32_t terrain_cells)
+bool GameState::pickAgentTarget(Agent& agent, std::uint32_t terrain_cells)
 {
+    if (terrain_cells == 0)
+    {
+        return false;
+    }
+
     std::uniform_real_distribution<float> angle_distribution(
         0.0f, 2.0f * 3.14159265f);
     std::uniform_real_distribution<float> distance_distribution(
         kMinTargetDistance, kMaxTargetDistance);
 
-    const float angle = angle_distribution(agent_random);
-    const float distance = distance_distribution(agent_random);
-    const float first_cell = static_cast<float>(min_cell_index(terrain_cells));
-    const float last_cell = static_cast<float>(end_cell_index(terrain_cells));
+    const std::int64_t first_cell = min_cell_index(terrain_cells);
+    const std::int64_t last_cell = end_cell_index(terrain_cells) - 1;
 
-    agent.target_cell_x = std::clamp(
-        agent.cell_x + std::cos(angle) * distance, first_cell, last_cell);
-    agent.target_cell_z = std::clamp(
-        agent.cell_z + std::sin(angle) * distance, first_cell, last_cell);
+    const int start_x = static_cast<int>(std::clamp(
+        static_cast<std::int64_t>(std::floor(agent.cell_x)),
+        first_cell,
+        last_cell));
+    const int start_z = static_cast<int>(std::clamp(
+        static_cast<std::int64_t>(std::floor(agent.cell_z)),
+        first_cell,
+        last_cell));
+
+    for (int attempt = 0; attempt < 32; ++attempt)
+    {
+        const float angle = angle_distribution(agent_random);
+        const float distance = distance_distribution(agent_random);
+        const int candidate_x = static_cast<int>(std::clamp(
+            static_cast<std::int64_t>(std::floor(
+                agent.cell_x + std::cos(angle) * distance)),
+            first_cell,
+            last_cell));
+        const int candidate_z = static_cast<int>(std::clamp(
+            static_cast<std::int64_t>(std::floor(
+                agent.cell_z + std::sin(angle) * distance)),
+            first_cell,
+            last_cell));
+
+        if (cell_in_building_footprint(
+                placedBuildings, candidate_x, candidate_z))
+        {
+            continue;
+        }
+
+        std::vector<PathCell> path;
+        if (!find_grid_path(
+                start_x,
+                start_z,
+                candidate_x,
+                candidate_z,
+                terrain_cells,
+                placedBuildings,
+                street_cells,
+                path))
+        {
+            continue;
+        }
+
+        agent.target_cell_x = static_cast<float>(candidate_x) + 0.5f;
+        agent.target_cell_z = static_cast<float>(candidate_z) + 0.5f;
+
+        agent.path.clear();
+        for (std::size_t i = 1; i < path.size(); ++i)
+        {
+            agent.path.push_back(AgentPathPoint{
+                static_cast<float>(path[i].x) + 0.5f,
+                static_cast<float>(path[i].z) + 0.5f
+            });
+        }
+
+        if (agent.path.empty())
+        {
+            agent.path.push_back(AgentPathPoint{
+                agent.target_cell_x,
+                agent.target_cell_z
+            });
+        }
+
+        agent.path_index = 0;
+        return true;
+    }
+
+    return false;
 }

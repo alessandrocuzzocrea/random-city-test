@@ -75,6 +75,7 @@ add_executable(random_city
     src/game/game_state.cpp
     src/game/grid.cpp
     src/game/lua_game.cpp
+    src/game/navigation.cpp
     src/game/simulation.cpp
     src/gfx/buildings.cpp
     src/gfx/agents.cpp
@@ -123,6 +124,7 @@ add_executable(lua_check
     src/game/game_state.cpp
     src/game/grid.cpp
     src/game/lua_game.cpp
+    src/game/navigation.cpp
 )
 
 target_include_directories(lua_check PRIVATE
@@ -158,6 +160,7 @@ if(BUILD_TESTING)
         tests/test_game_state.cpp
         tests/test_grid.cpp
         tests/test_mod_order.cpp
+        tests/test_navigation.cpp
         tests/test_simulation.cpp
         tests/test_ui_state_machine.cpp
         src/assets/asset_root.cpp
@@ -166,6 +169,7 @@ if(BUILD_TESTING)
         src/game/building_definitions.cpp
         src/game/game_state.cpp
         src/game/grid.cpp
+        src/game/navigation.cpp
         src/game/simulation.cpp
         src/gfx/camera.cpp
         src/gfx/camera_controller.cpp

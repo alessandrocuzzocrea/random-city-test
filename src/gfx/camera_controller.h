@@ -18,6 +18,7 @@ public:
     void mouse_look_end();
     void mouse_moved(float dx, float dy);
     void switch_mode(CameraMode mode);
+    void focus_on(const glm::vec3& target);
     CameraMode mode() const;
     const char* mode_name() const;
     bool looking() const;
