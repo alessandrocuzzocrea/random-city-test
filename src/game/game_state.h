@@ -155,11 +155,22 @@ public:
 
     bool removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z);
 
+    GroupId createGroup(BuildingId home_building_id = kNoId);
+
     bool spawnAgent(
         AgentKind kind,
         double cell_x,
         double cell_z,
         std::uint32_t terrain_cells,
+        EventBus& event_bus
+    );
+
+    bool spawnAgentInGroup(
+        AgentKind kind,
+        double cell_x,
+        double cell_z,
+        std::uint32_t terrain_cells,
+        GroupId group_id,
         EventBus& event_bus
     );
 
@@ -184,6 +195,14 @@ private:
     std::mt19937 agent_random{ 2024u };
 
     void pickAgentTarget(Agent& agent, std::uint32_t terrain_cells);
+    bool spawnAgentWithGroup(
+        AgentKind kind,
+        double cell_x,
+        double cell_z,
+        std::uint32_t terrain_cells,
+        GroupId group_id,
+        EventBus& event_bus
+    );
     void enterAgentIdle(Agent& agent);
     void chooseNextActivity(Agent& agent, std::uint32_t terrain_cells);
     void enterAgentTraining(Agent& agent);

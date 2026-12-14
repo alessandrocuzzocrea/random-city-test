@@ -163,6 +163,46 @@ TEST_CASE("group housing status follows the home building link", "[agents]")
     CHECK(group_housing_status(group) == HousingStatus::Housed);
 }
 
+TEST_CASE("spawning into a group houses its members in the group's building", "[agents]")
+{
+    EventBus bus;
+    GameState state;
+
+    REQUIRE(state.placeBuilding("house_1", 10, 10, 8, 8, 1024, bus));
+
+    const BuildingId home_id = state.buildingPlacements()[0].id;
+    REQUIRE(home_id != kNoId);
+    CHECK(state.createGroup(999) == kNoId);
+
+    const GroupId group_id = state.createGroup(home_id);
+    REQUIRE(group_id != kNoId);
+
+    for (int i = 0; i < 4; ++i) {
+        REQUIRE(state.spawnAgentInGroup(
+            AgentKind::Person, 10.0 + i * 2.0, 4.0, 1024, group_id, bus));
+    }
+
+    REQUIRE(state.agents().size() == 4);
+    REQUIRE(state.groups().size() == 1);
+    CHECK(state.groups()[0].id == group_id);
+    CHECK(state.groups()[0].members.size() == 4);
+    CHECK(state.groups()[0].home_building_id == home_id);
+    CHECK(group_housing_status(state.groups()[0]) == HousingStatus::Housed);
+    CHECK(state.buildingPlacements()[0].current_occupancy == 4);
+
+    for (const Agent& agent : state.agents()) {
+        CHECK(agent.group_id == group_id);
+    }
+
+    CHECK_FALSE(state.spawnAgentInGroup(
+        AgentKind::Person, 10.0, 4.0, 1024, kNoId, bus));
+    CHECK_FALSE(state.spawnAgentInGroup(
+        AgentKind::Person, 10.0, 4.0, 1024, 999, bus));
+    CHECK(state.agents().size() == 4);
+    CHECK(state.groups()[0].members.size() == 4);
+    CHECK(state.buildingPlacements()[0].current_occupancy == 4);
+}
+
 TEST_CASE("rejects an agent outside the terrain", "[agents]")
 {
     EventBus bus;
