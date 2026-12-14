@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <system_error>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,6 +21,7 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
 #include "engine_state.h"
+#include "assets/asset_root.h"
 #include "ui/building_palette.h"
 #include "ui/console.h"
 #include "ui/time_controls.h"
@@ -538,7 +540,35 @@ SDL_GPUTexture* createDepthTexture(
     return texture;
 }
 
+void enter_asset_root()
+{
+    if (assets::isRoot(".")) {
+        return;
+    }
+
+    std::filesystem::path start = ".";
+
+    if (const char* base = SDL_GetBasePath()) {
+        start = base;
+    }
+
+    const std::filesystem::path root = assets::findRoot(start);
+
+    if (root.empty()) {
+        return;
+    }
+
+    std::error_code error;
+    std::filesystem::current_path(root, error);
+
+    if (!error) {
+        std::cout << "Asset root: " << root.generic_string() << '\n';
+    }
+}
+
 int main() {
+    enter_asset_root();
+
     std::cout << "Hello, world!!!\n";
 
     sol::state lua;

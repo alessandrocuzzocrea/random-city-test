@@ -68,6 +68,7 @@ endfunction()
 
 add_executable(random_city
     src/main.cpp
+    src/assets/asset_root.cpp
     src/events/event_bus.cpp
     src/fsm/state_machine.cpp
     src/game/building_definitions.cpp
@@ -112,6 +113,7 @@ if(BUILD_TESTING)
 
     add_executable(random_city_tests
         tests/test_main.cpp
+        tests/test_asset_root.cpp
         tests/test_building_definitions.cpp
         tests/test_camera.cpp
         tests/test_fsm.cpp
@@ -119,6 +121,7 @@ if(BUILD_TESTING)
         tests/test_mod_order.cpp
         tests/test_simulation.cpp
         tests/test_ui_state_machine.cpp
+        src/assets/asset_root.cpp
         src/events/event_bus.cpp
         src/fsm/state_machine.cpp
         src/game/building_definitions.cpp
