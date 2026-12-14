@@ -1,11 +1,10 @@
 #include "ui/states/placing_state.h"
 
 #include <cstdint>
-#include <memory>
 
 #include "engine_state.h"
 #include "game/building_definitions.h"
-#include "ui/states/looking_state.h"
+#include "gfx/camera_controller.h"
 #include "ui/ui_context.h"
 #include "ui/ui_fsm.h"
 
@@ -13,15 +12,20 @@ PlacingState::PlacingState(
     UiContext& context,
     const BuildingDefinition* building_definition
 )
-    : GroundState(context), definition(building_definition)
+    : UiState(context), definition(building_definition)
 {
 }
 
-void PlacingState::on_update(float dt, const ScreenInput& input)
+void PlacingState::on_update(float, const ScreenInput& input)
 {
-    GroundState::on_update(dt, input);
-    hover_cell = compute_hover(ctx, input);
+    hover_cell = std::nullopt;
     preview_valid = false;
+
+    if (ctx.cameras.looking()) {
+        return;
+    }
+
+    hover_cell = compute_hover(ctx, input);
 
     if (!hover_cell) {
         return;
@@ -56,11 +60,6 @@ void PlacingState::on_update(float dt, const ScreenInput& input)
             ctx.event_bus
         );
     }
-}
-
-void PlacingState::on_mouse_look_begin()
-{
-    ctx.fsm->push(std::make_unique<LookingState>(ctx));
 }
 
 void PlacingState::on_cancel()

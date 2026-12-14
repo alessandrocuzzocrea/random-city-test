@@ -17,6 +17,18 @@ Camera::Camera(const glm::vec3& position, const glm::vec3& target)
     yaw = glm::degrees(atan2(-direction.x, -direction.z));
 }
 
+Camera::Camera(
+    const glm::vec3& focus,
+    float yaw_degrees,
+    float pitch_degrees,
+    float distance
+)
+{
+    yaw = yaw_degrees;
+    pitch = pitch_degrees;
+    position = focus - getForward() * distance;
+}
+
 void Camera::look(float yaw_delta, float pitch_delta)
 {
     yaw = yaw + yaw_delta;
@@ -40,6 +52,19 @@ void Camera::look(float yaw_delta, float pitch_delta)
 void Camera::moveForward(float distance)
 {
     position = position + getForward() * distance;
+}
+
+void Camera::moveGroundForward(float distance)
+{
+    glm::vec3 direction = getForward();
+    direction.y = 0.0f;
+
+    if (glm::length(direction) < 0.000001f) {
+        return;
+    }
+
+    direction = glm::normalize(direction);
+    position = position + direction * distance;
 }
 
 void Camera::moveRight(float distance)
