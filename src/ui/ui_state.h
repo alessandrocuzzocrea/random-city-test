@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -8,6 +9,7 @@
 #include "game/game_state.h"
 #include "ui/screen_input.h"
 
+class BuildingDefinitions;
 class Camera;
 struct BuildingDefinition;
 struct BuildingPlacement;
@@ -19,6 +21,31 @@ struct HoverCell {
     std::int64_t x = 0;
     std::int64_t z = 0;
 };
+
+enum class SelectionKind { None, Agent, Building, Terrain };
+
+struct Selection {
+    SelectionKind kind = SelectionKind::None;
+    std::size_t index = 0;      // index into agents() or buildingPlacements()
+    std::int64_t cell_x = 0;    // terrain selection
+    std::int64_t cell_z = 0;
+};
+
+// First building placement whose footprint contains `cell`, if any.
+std::optional<std::size_t> find_building_at(
+    const std::vector<BuildingPlacement>& placements,
+    const BuildingDefinitions& definitions,
+    const HoverCell& cell
+);
+
+// Agent under the cursor, else building covering `hover`, else `hover` itself.
+Selection pick_selection(
+    const GameState& game_state,
+    const BuildingDefinitions& definitions,
+    const Camera& camera,
+    const ScreenInput& input,
+    const HoverCell& hover
+);
 
 class UiState : public State {
 public:

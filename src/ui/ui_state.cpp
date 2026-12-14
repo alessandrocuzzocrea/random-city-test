@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include "game/building_definitions.h"
 #include "gfx/camera.h"
 #include "ui/ui_context.h"
 
@@ -158,6 +159,65 @@ const Agent* find_hovered_agent(
     }
 
     return nullptr;
+}
+
+std::optional<std::size_t> find_building_at(
+    const std::vector<BuildingPlacement>& placements,
+    const BuildingDefinitions& definitions,
+    const HoverCell& cell
+)
+{
+    for (std::size_t i = 0; i < placements.size(); ++i) {
+        const BuildingPlacement& placement = placements[i];
+        const BuildingDefinition* definition =
+            definitions.find(placement.name);
+
+        if (!definition) {
+            continue;
+        }
+
+        const std::int64_t building_x =
+            static_cast<std::int64_t>(placement.cell_x);
+        const std::int64_t building_z =
+            static_cast<std::int64_t>(placement.cell_z);
+
+        if (cell.x >= building_x &&
+            cell.x < building_x + definition->width_m &&
+            cell.z >= building_z &&
+            cell.z < building_z + definition->depth_m)
+        {
+            return i;
+        }
+    }
+
+    return std::nullopt;
+}
+
+Selection pick_selection(
+    const GameState& game_state,
+    const BuildingDefinitions& definitions,
+    const Camera& camera,
+    const ScreenInput& input,
+    const HoverCell& hover
+)
+{
+    const Agent* agent = find_hovered_agent(
+        game_state.agents(), hover, camera, input);
+
+    if (agent != nullptr) {
+        const std::size_t index = static_cast<std::size_t>(
+            agent - game_state.agents().data());
+        return Selection{ SelectionKind::Agent, index, 0, 0 };
+    }
+
+    const std::optional<std::size_t> building = find_building_at(
+        game_state.buildingPlacements(), definitions, hover);
+
+    if (building.has_value()) {
+        return Selection{ SelectionKind::Building, *building, 0, 0 };
+    }
+
+    return Selection{ SelectionKind::Terrain, 0, hover.x, hover.z };
 }
 
 void GroundState::on_update(float dt, const ScreenInput& input)
