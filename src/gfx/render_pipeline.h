@@ -15,7 +15,8 @@ SDL_GPUGraphicsPipeline* createRenderPipeline(
     bool depth_write,
     SDL_GPUTextureFormat color_format,
     SDL_GPUTextureFormat depth_format,
-    bool alpha_blend = false
+    bool alpha_blend = false,
+    Uint32 fragment_samplers = 0
 );
 
 void bindMesh(SDL_GPURenderPass* pass, const Mesh& mesh);

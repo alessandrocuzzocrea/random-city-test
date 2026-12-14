@@ -4,6 +4,7 @@
 #include "ui/states/explore_state.h"
 #include "ui/states/looking_state.h"
 #include "ui/states/placing_state.h"
+#include "ui/states/street_placing_state.h"
 #include "ui/ui_context.h"
 
 UiStateMachine::UiStateMachine(UiContext& context) : ctx(context)
@@ -42,6 +43,8 @@ const char* UiStateMachine::mode_name() const
         return "placing";
     case StateKind::Console:
         return "console";
+    case StateKind::StreetPlacing:
+        return "street";
     }
 
     return "explore";
@@ -96,7 +99,7 @@ void UiStateMachine::begin_placing(const BuildingDefinition* definition)
         return;  // modal rules
     }
 
-    if (top_is(StateKind::Placing)) {
+    if (top_is(StateKind::Placing) || top_is(StateKind::StreetPlacing)) {
         replace_top(std::make_unique<PlacingState>(ctx, definition));
     } else {
         push(std::make_unique<PlacingState>(ctx, definition));
@@ -106,6 +109,26 @@ void UiStateMachine::begin_placing(const BuildingDefinition* definition)
 void UiStateMachine::cancel_placing()
 {
     if (top_is(StateKind::Placing)) {
+        pop();
+    }
+}
+
+void UiStateMachine::begin_street_tool()
+{
+    if (top_is(StateKind::Console) || top_is(StateKind::Looking)) {
+        return;  // modal rules
+    }
+
+    if (top_is(StateKind::Placing) || top_is(StateKind::StreetPlacing)) {
+        replace_top(std::make_unique<StreetPlacingState>(ctx));
+    } else {
+        push(std::make_unique<StreetPlacingState>(ctx));
+    }
+}
+
+void UiStateMachine::cancel_street_tool()
+{
+    if (top_is(StateKind::StreetPlacing)) {
         pop();
     }
 }

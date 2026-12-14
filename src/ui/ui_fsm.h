@@ -27,6 +27,8 @@ public:
     void toggle_console();
     void begin_placing(const BuildingDefinition* definition);
     void cancel_placing();
+    void begin_street_tool();
+    void cancel_street_tool();
 
     const BuildingDefinition* placing() const;
     std::optional<HoverCell> hover() const;

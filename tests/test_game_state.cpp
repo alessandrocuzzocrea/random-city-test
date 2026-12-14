@@ -91,3 +91,90 @@ TEST_CASE("starts empty", "[game_state]")
 
     CHECK(state.buildingPlacements().empty());
 }
+
+TEST_CASE("places street cells sparsely and validates bounds", "[game_state]")
+{
+    GameState state;
+
+    REQUIRE(state.placeStreet(0, 0, 16));
+    CHECK(state.hasStreet(0, 0));
+    CHECK(state.streetCells().size() == 1);
+
+    CHECK_FALSE(state.placeStreet(0, 0, 16));
+    CHECK(state.streetCells().size() == 1);
+
+    REQUIRE(state.placeStreet(15, 15, 16));
+    CHECK(state.hasStreet(15, 15));
+    CHECK(state.streetCells().size() == 2);
+
+    CHECK_FALSE(state.placeStreet(-1, 0, 16));
+    CHECK_FALSE(state.placeStreet(0, -1, 16));
+    CHECK_FALSE(state.placeStreet(16, 0, 16));
+    CHECK_FALSE(state.placeStreet(0, 16, 16));
+    CHECK_FALSE(state.placeStreet(
+        static_cast<std::int64_t>(1) << 40, 0, 16));
+    CHECK(state.streetCells().size() == 2);
+
+    CHECK_FALSE(state.hasStreet(-1, 0));
+    CHECK_FALSE(state.hasStreet(0, -1));
+    CHECK_FALSE(state.hasStreet(16, 0));
+    CHECK_FALSE(state.hasStreet(0, 16));
+    CHECK_FALSE(state.hasStreet(
+        static_cast<std::int64_t>(1) << 40, 0));
+}
+
+TEST_CASE("streets coexist with building placements", "[game_state]")
+{
+    EventBus bus;
+    GameState state;
+
+    REQUIRE(state.placeBuilding("house_1", 2, 2, 0, 0, 16, bus));
+    REQUIRE(state.placeStreet(0, 0, 16));
+
+    CHECK(state.hasStreet(0, 0));
+    CHECK(state.buildingPlacements().size() == 1);
+    CHECK(state.buildingPlacements()[0].cell_x == 0);
+    CHECK(state.buildingPlacements()[0].cell_z == 0);
+}
+
+TEST_CASE("street auto-tiling picks frames from neighbors", "[game_state]")
+{
+    CHECK(static_cast<int>(StreetTile::Vertical) == 0);
+    CHECK(static_cast<int>(StreetTile::Horizontal) == 1);
+    CHECK(static_cast<int>(StreetTile::Intersection) == 2);
+
+    CHECK(choose_street_tile(false, false, false, false) ==
+          StreetTile::Vertical);
+    CHECK(choose_street_tile(true, false, false, false) ==
+          StreetTile::Vertical);
+    CHECK(choose_street_tile(false, false, true, false) ==
+          StreetTile::Vertical);
+    CHECK(choose_street_tile(true, false, true, false) ==
+          StreetTile::Vertical);
+
+    CHECK(choose_street_tile(false, true, false, false) ==
+          StreetTile::Horizontal);
+    CHECK(choose_street_tile(false, false, false, true) ==
+          StreetTile::Horizontal);
+    CHECK(choose_street_tile(false, true, false, true) ==
+          StreetTile::Horizontal);
+
+    CHECK(choose_street_tile(true, true, false, false) ==
+          StreetTile::Intersection);
+    CHECK(choose_street_tile(true, false, false, true) ==
+          StreetTile::Intersection);
+    CHECK(choose_street_tile(false, true, true, false) ==
+          StreetTile::Intersection);
+    CHECK(choose_street_tile(false, false, true, true) ==
+          StreetTile::Intersection);
+    CHECK(choose_street_tile(true, true, true, false) ==
+          StreetTile::Intersection);
+    CHECK(choose_street_tile(true, true, false, true) ==
+          StreetTile::Intersection);
+    CHECK(choose_street_tile(true, false, true, true) ==
+          StreetTile::Intersection);
+    CHECK(choose_street_tile(false, true, true, true) ==
+          StreetTile::Intersection);
+    CHECK(choose_street_tile(true, true, true, true) ==
+          StreetTile::Intersection);
+}

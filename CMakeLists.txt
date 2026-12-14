@@ -82,6 +82,7 @@ add_executable(random_city
     src/gfx/mesh.cpp
     src/gfx/render_pipeline.cpp
     src/gfx/terrain.cpp
+    src/gfx/streets.cpp
     src/ui/building_palette.cpp
     src/ui/console.cpp
     src/ui/inspector.cpp
@@ -93,6 +94,7 @@ add_executable(random_city
     src/ui/states/explore_state.cpp
     src/ui/states/looking_state.cpp
     src/ui/states/placing_state.cpp
+    src/ui/states/street_placing_state.cpp
 )
 
 target_include_directories(random_city PRIVATE
@@ -165,6 +167,7 @@ if(BUILD_TESTING)
         src/ui/states/explore_state.cpp
         src/ui/states/looking_state.cpp
         src/ui/states/placing_state.cpp
+        src/ui/states/street_placing_state.cpp
     )
 
     target_include_directories(random_city_tests PRIVATE

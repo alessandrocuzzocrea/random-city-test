@@ -4,10 +4,17 @@
 #include <cstdint>
 #include <map>
 #include <random>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 class EventBus;
+
+enum class StreetTile { Vertical = 0, Horizontal = 1, Intersection = 2 };
+
+// Called only for an occupied cell. North = z-1, south = z+1.
+StreetTile choose_street_tile(bool north, bool east, bool south, bool west);
 
 struct BuildingPlacement
 {
@@ -112,6 +119,14 @@ public:
 
     const std::vector<BuildingPlacement>& buildingPlacements() const;
 
+    bool placeStreet(
+        std::int64_t cell_x,
+        std::int64_t cell_z,
+        std::uint32_t terrain_cells
+    );
+    bool hasStreet(std::int64_t cell_x, std::int64_t cell_z) const;
+    const std::set<std::pair<std::uint32_t, std::uint32_t>>& streetCells() const;
+
     bool spawnAgent(
         AgentKind kind,
         double cell_x,
@@ -128,6 +143,8 @@ private:
     std::map<std::string, std::int64_t> resources;
 
     std::vector<BuildingPlacement> placedBuildings;
+
+    std::set<std::pair<std::uint32_t, std::uint32_t>> street_cells;
 
     std::vector<Agent> agent_list;
     std::mt19937 agent_random{ 2024u };
