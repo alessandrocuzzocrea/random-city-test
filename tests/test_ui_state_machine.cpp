@@ -1,9 +1,12 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
 #include <glm/glm.hpp>
+#include <sol/sol.hpp>
 
 #include "engine_state.h"
 #include "events/event_bus.h"
@@ -13,6 +16,36 @@
 #include "gfx/camera.h"
 #include "ui/ui_context.h"
 #include "ui/ui_fsm.h"
+
+static BuildingDefinitions make_selection_definitions()
+{
+    const std::filesystem::path data_root =
+        std::filesystem::temp_directory_path()
+        / "random_city_test_selection_picking";
+    const std::filesystem::path models = data_root / "base" / "models";
+
+    std::filesystem::remove_all(data_root);
+    std::filesystem::create_directories(models);
+
+    {
+        std::ofstream file(models / "house_1.glb", std::ios::binary);
+    }
+
+    {
+        std::ofstream file(models / "house_1.lua", std::ios::binary);
+        file << "return { display_name = \"House 1\", "
+                "footprint = { width = 4, depth = 4 } }";
+    }
+
+    EventBus event_bus;
+    sol::state lua;
+    lua.open_libraries(sol::lib::base);
+
+    BuildingDefinitions definitions;
+    REQUIRE(definitions.load(lua, event_bus, data_root));
+
+    return definitions;
+}
 
 BuildingDefinition make_definition(const std::string& name)
 {
@@ -306,4 +339,85 @@ TEST_CASE("hover picks the agent standing on the hovered cell", "[ui_fsm]")
     cell.z = 6;
     CHECK(find_hovered_agent(
         game.agents(), cell, camera, center_input()) == nullptr);
+}
+
+TEST_CASE("building footprint picking covers the placement", "[ui_fsm]")
+{
+    UiFixture fixture;
+    const BuildingDefinitions definitions = make_selection_definitions();
+
+    REQUIRE(fixture.game.placeBuilding(
+        "base:house_1", 4, 4, 4, 4, 64, fixture.bus));
+
+    for (std::int64_t x = 4; x <= 7; ++x) {
+        for (std::int64_t z = 4; z <= 7; ++z) {
+            const std::optional<std::size_t> found = find_building_at(
+                fixture.game.buildingPlacements(),
+                definitions,
+                HoverCell{ x, z }
+            );
+
+            REQUIRE(found.has_value());
+            CHECK(*found == 0);
+        }
+    }
+
+    CHECK_FALSE(find_building_at(
+        fixture.game.buildingPlacements(),
+        definitions,
+        HoverCell{ 3, 4 }
+    ).has_value());
+    CHECK_FALSE(find_building_at(
+        fixture.game.buildingPlacements(),
+        definitions,
+        HoverCell{ 8, 4 }
+    ).has_value());
+}
+
+TEST_CASE("selection picks agents over buildings over terrain", "[ui_fsm]")
+{
+    UiFixture fixture;
+    const BuildingDefinitions definitions = make_selection_definitions();
+
+    REQUIRE(fixture.game.placeBuilding(
+        "base:house_1", 4, 4, 4, 4, 64, fixture.bus));
+
+    Selection building_selection = pick_selection(
+        fixture.game,
+        definitions,
+        fixture.camera,
+        center_input(),
+        HoverCell{ 4, 4 }
+    );
+    CHECK(building_selection.kind == SelectionKind::Building);
+    CHECK(building_selection.index == 0);
+
+    Selection terrain_selection = pick_selection(
+        fixture.game,
+        definitions,
+        fixture.camera,
+        center_input(),
+        HoverCell{ 10, 10 }
+    );
+    CHECK(terrain_selection.kind == SelectionKind::Terrain);
+    CHECK(terrain_selection.cell_x == 10);
+    CHECK(terrain_selection.cell_z == 10);
+
+    REQUIRE(fixture.game.spawnAgent(
+        AgentKind::Person, 4.0, 4.0, 64, fixture.bus));
+
+    Camera camera(
+        glm::vec3(4.0f, 10.0f, 14.0f),
+        glm::vec3(4.0f, 0.9f, 4.0f)
+    );
+
+    Selection agent_selection = pick_selection(
+        fixture.game,
+        definitions,
+        camera,
+        center_input(),
+        HoverCell{ 4, 4 }
+    );
+    CHECK(agent_selection.kind == SelectionKind::Agent);
+    CHECK(agent_selection.index == 0);
 }

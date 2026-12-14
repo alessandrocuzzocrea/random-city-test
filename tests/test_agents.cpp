@@ -70,6 +70,18 @@ TEST_CASE("need names and priorities match the table", "[agents]")
     }
 }
 
+TEST_CASE("need thresholds and state labels match the UI", "[agents]")
+{
+    CHECK(agent_need_threshold(NeedPriority::Essential) == 60.0f);
+    CHECK(agent_need_threshold(NeedPriority::High) == 80.0f);
+
+    CHECK(std::string(agent_state_name(AgentState::Idle)) == "Idle");
+    CHECK(std::string(agent_state_name(AgentState::Wander)) == "Wandering");
+    CHECK(std::string(agent_state_name(AgentState::Train)) == "Training");
+    CHECK(std::string(agent_state_name(AgentState::SeekNeed))
+        == "Seeking needs");
+}
+
 TEST_CASE("attribute names match the enum", "[agents]")
 {
     const std::string expected[kAgentAttributeCount] = {
