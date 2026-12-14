@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -12,6 +14,84 @@ struct BuildingPlacement
     std::string name;
     std::uint32_t cell_x = 0;
     std::uint32_t cell_z = 0;
+};
+
+enum class AgentKind
+{
+    Person
+};
+
+const char* agent_kind_name(AgentKind kind);
+
+bool agent_kind_from_name(const std::string& name, AgentKind& kind);
+
+enum class NeedPriority
+{
+    Essential,
+    High
+};
+
+enum class AgentNeed
+{
+    Hunger,
+    Energy,
+    Bladder,
+    Hygiene,
+    Social,
+    Fun,
+    Comfort,
+    Stress,
+    Safety,
+    Convenience
+};
+
+// One per AgentNeed entry above.
+const std::size_t kAgentNeedCount = 10;
+
+const char* agent_need_name(AgentNeed need);
+
+NeedPriority agent_need_priority(AgentNeed need);
+
+float agent_need_threshold(NeedPriority priority);
+
+enum class AgentAttribute
+{
+    Strength,
+    Dexterity,
+    Constitution,
+    Intelligence,
+    Wisdom,
+    Charisma
+};
+
+// One per AgentAttribute entry above.
+const std::size_t kAgentAttributeCount = 6;
+
+const char* agent_attribute_name(AgentAttribute attribute);
+
+enum class AgentState
+{
+    Idle,
+    Wander,
+    Train,
+    SeekNeed
+};
+
+const char* agent_state_name(AgentState state);
+
+struct Agent
+{
+    AgentKind kind = AgentKind::Person;
+    float cell_x = 0.0f;         // world position in terrain cells
+    float cell_z = 0.0f;
+    float target_cell_x = 0.0f;  // where it is walking to
+    float target_cell_z = 0.0f;
+    AgentState state = AgentState::Idle;
+    float state_seconds = 0.0f;  // time spent in `state`, in game seconds
+    float duration = 0.0f;       // how long the current Idle or Train lasts
+    float needs[kAgentNeedCount] = {};           // 0 satisfied ... 100
+    float attributes[kAgentAttributeCount] = {}; // 0 untrained ... 1
+    std::size_t training_attribute = 0;          // index grown while training
 };
 
 class GameState {
@@ -32,8 +112,28 @@ public:
 
     const std::vector<BuildingPlacement>& buildingPlacements() const;
 
+    bool spawnAgent(
+        AgentKind kind,
+        double cell_x,
+        double cell_z,
+        std::uint32_t terrain_cells,
+        EventBus& event_bus
+    );
+
+    const std::vector<Agent>& agents() const;
+
+    void updateAgents(double game_seconds_delta, std::uint32_t terrain_cells);
+
 private:
     std::map<std::string, std::int64_t> resources;
 
     std::vector<BuildingPlacement> placedBuildings;
+
+    std::vector<Agent> agent_list;
+    std::mt19937 agent_random{ 2024u };
+
+    void pickAgentTarget(Agent& agent, std::uint32_t terrain_cells);
+    void enterAgentIdle(Agent& agent);
+    void chooseNextActivity(Agent& agent, std::uint32_t terrain_cells);
+    void enterAgentTraining(Agent& agent);
 };

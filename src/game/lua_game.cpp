@@ -281,6 +281,66 @@ void register_game_api(
     );
 
     game.set_function(
+        "spawnAgent",
+        [&game_state, &engine_state, &event_bus](
+            const std::string& kind_name,
+            double cell_x,
+            double cell_z
+        ) {
+            AgentKind kind = AgentKind::Person;
+
+            if (!agent_kind_from_name(kind_name, kind)) {
+                event_bus.publish(LogMessage{
+                    "spawnAgent: unknown agent kind '" + kind_name + "'"
+                });
+
+                return false;
+            }
+
+            return game_state.spawnAgent(
+                kind, cell_x, cell_z, engine_state.terrain_cells, event_bus);
+        }
+    );
+
+    game.set_function(
+        "agents",
+        [&lua, &game_state]() {
+            sol::table result = lua.create_table();
+            const std::vector<Agent>& list = game_state.agents();
+
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                sol::table entry = lua.create_table();
+                entry["kind"] = agent_kind_name(list[i].kind);
+                entry["cell_x"] = list[i].cell_x;
+                entry["cell_z"] = list[i].cell_z;
+
+                sol::table needs = lua.create_table();
+
+                for (std::size_t n = 0; n < kAgentNeedCount; ++n) {
+                    needs[agent_need_name(static_cast<AgentNeed>(n))] =
+                        list[i].needs[n];
+                }
+
+                entry["needs"] = needs;
+
+                sol::table attributes = lua.create_table();
+
+                for (std::size_t n = 0; n < kAgentAttributeCount; ++n) {
+                    attributes[
+                        agent_attribute_name(static_cast<AgentAttribute>(n))
+                    ] = list[i].attributes[n];
+                }
+
+                entry["attributes"] = attributes;
+
+                result[i + 1] = entry;
+            }
+
+            return result;
+        }
+    );
+
+    game.set_function(
         "setTerrainSize",
         [&engine_state, &event_bus](lua_Integer cells) {
             if (cells <= 0) {

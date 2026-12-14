@@ -71,12 +71,13 @@ glm::mat4 Camera::viewProjection(float aspect) const
     return projection * view;
 }
 
-bool Camera::intersectGroundPlane(
+bool Camera::screenRay(
     float screen_x,
     float screen_y,
     float screen_width,
     float screen_height,
-    glm::vec3& ground
+    glm::vec3& origin,
+    glm::vec3& direction
 ) const
 {
     if (screen_width <= 0.0f || screen_height <= 0.0f) {
@@ -97,19 +98,50 @@ bool Camera::intersectGroundPlane(
     }
 
     glm::vec3 near_world = glm::vec3(near_point) / near_point.w;
-
     glm::vec3 ray = near_world - position;
+    const float length = glm::length(ray);
 
-    if (std::abs(ray.y) < 0.000001f) {
+    if (length < 0.000001f) {
         return false;
     }
 
-    float t = -near_world.y / ray.y;
+    origin = position;
+    direction = ray / length;
+    return true;
+}
+
+bool Camera::intersectGroundPlane(
+    float screen_x,
+    float screen_y,
+    float screen_width,
+    float screen_height,
+    glm::vec3& ground
+) const
+{
+    glm::vec3 origin;
+    glm::vec3 direction;
+
+    if (!screenRay(
+            screen_x,
+            screen_y,
+            screen_width,
+            screen_height,
+            origin,
+            direction))
+    {
+        return false;
+    }
+
+    if (std::abs(direction.y) < 0.000001f) {
+        return false;
+    }
+
+    float t = -origin.y / direction.y;
     if (t < 0.0f) {
         return false;
     }
 
-    ground = near_world + ray * t;
+    ground = origin + direction * t;
     ground.y = 0.0f;
     return true;
 }

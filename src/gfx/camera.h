@@ -13,6 +13,15 @@ public:
 
     glm::mat4 viewProjection(float aspect) const;
 
+    bool screenRay(
+        float screen_x,
+        float screen_y,
+        float screen_width,
+        float screen_height,
+        glm::vec3& origin,
+        glm::vec3& direction
+    ) const;
+
     bool intersectGroundPlane(
         float screen_x,
         float screen_y,

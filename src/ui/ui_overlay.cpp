@@ -1,6 +1,6 @@
 #include "ui/ui_overlay.h"
 
-#include <cstdint>
+#include <optional>
 
 #include <imgui.h>
 
@@ -10,33 +10,18 @@
 void draw_hover_label(
     const HoverCell& cell,
     const GameState& game_state,
-    const BuildingDefinitions& definitions
+    const BuildingDefinitions& definitions,
+    const Agent* hovered_agent
 )
 {
+    const std::optional<std::size_t> hovered_index = find_building_at(
+        game_state.buildingPlacements(), definitions, cell);
+
     const BuildingDefinition* hovered_building = nullptr;
 
-    for (const BuildingPlacement& placement : game_state.buildingPlacements())
-    {
-        const BuildingDefinition* definition =
-            definitions.find(placement.name);
-
-        if (!definition) {
-            continue;
-        }
-
-        const std::int64_t building_x =
-            static_cast<std::int64_t>(placement.cell_x);
-        const std::int64_t building_z =
-            static_cast<std::int64_t>(placement.cell_z);
-
-        if (cell.x >= building_x &&
-            cell.x < building_x + definition->width_m &&
-            cell.z >= building_z &&
-            cell.z < building_z + definition->depth_m)
-        {
-            hovered_building = definition;
-            break;
-        }
+    if (hovered_index.has_value()) {
+        hovered_building = definitions.find(
+            game_state.buildingPlacements()[*hovered_index].name);
     }
 
     ImGui::SetNextWindowPos(
@@ -57,7 +42,9 @@ void draw_hover_label(
         ImGuiWindowFlags_NoInputs
     );
 
-    if (hovered_building) {
+    if (hovered_agent) {
+        ImGui::TextUnformatted(agent_kind_name(hovered_agent->kind));
+    } else if (hovered_building) {
         ImGui::TextUnformatted(hovered_building->display_name.c_str());
     } else {
         ImGui::Text(

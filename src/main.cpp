@@ -25,6 +25,7 @@
 #include "ui/building_palette.h"
 #include "ui/console.h"
 #include "ui/time_controls.h"
+#include "ui/inspector.h"
 #include "ui/ui_context.h"
 #include "ui/ui_fsm.h"
 #include "ui/ui_overlay.h"
@@ -35,6 +36,7 @@
 #include "game/lua_game.h"
 #include "game/simulation.h"
 #include "gfx/camera.h"
+#include "gfx/agents.h"
 #include "gfx/buildings.h"
 #include "gfx/gfx.h"
 #include "gfx/scene_uniform.h"
@@ -384,6 +386,7 @@ int main() {
     UiContext ui_context{ camera, gameState, engineState, eventBus };
     ui_context.cell_size = Terrain::kCellSize;
     UiStateMachine ui(ui_context);
+    InspectorPanel inspector;
 
     auto sync_relative_mouse = [&]() {
         const bool want = ui.top_is(StateKind::Looking);
@@ -424,6 +427,19 @@ int main() {
 
         buildings.load(eventBus, definitions);
 
+        Agents agents(
+            gfx,
+            SDL_GetGPUSwapchainTextureFormat(gpu, window),
+            scene_depth_format
+        );
+
+        if (!agents.valid()) {
+            std::cerr << "Agents pipeline creation failed\n";
+            return 1;
+        }
+
+        agents.load(eventBus);
+
         while (running)
         {
         while (SDL_PollEvent(&event))
@@ -449,7 +465,11 @@ int main() {
 
             if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                 if (event.key.scancode == SDL_SCANCODE_ESCAPE) {
-                    ui.cancel();
+                    if (inspector.is_open() && ui.top_is(StateKind::Explore)) {
+                        inspector.close();
+                    } else {
+                        ui.cancel();
+                    }
                 } else if (!ui.console_open()) {
                     if (event.key.scancode == SDL_SCANCODE_SPACE) {
                         simulation.toggle_pause();
@@ -488,7 +508,8 @@ int main() {
             dt = 0.1f;
         }
 
-        simulation.advance(dt);
+        const double game_seconds = simulation.advance(dt);
+        gameState.updateAgents(game_seconds, engineState.terrain_cells);
 
         // quick and dirty fps counter
         float fps = 0.0f;
@@ -580,6 +601,21 @@ int main() {
 
             ui.update(dt, screen_input);
 
+            if (ui.top_is(StateKind::Explore) &&
+                screen_input.confirm_clicked &&
+                !screen_input.mouse_over_ui)
+            {
+                if (const std::optional<HoverCell> hover = ui.hover()) {
+                    inspector.select(pick_selection(
+                        gameState,
+                        definitions,
+                        camera,
+                        screen_input,
+                        *hover
+                    ));
+                }
+            }
+
             ImGui::Begin("Loller City");
 
             ImGui::Text("FPS: %.1f", fps);
@@ -600,10 +636,24 @@ int main() {
 
             draw_time_controls(simulation);
 
+            inspector.draw(gameState, definitions, engineState);
+
             console.draw(ui.console_open());
 
             if (const std::optional<HoverCell> hover = ui.hover()) {
-                draw_hover_label(*hover, gameState, definitions);
+                const Agent* hovered_agent = find_hovered_agent(
+                    gameState.agents(),
+                    *hover,
+                    camera,
+                    screen_input
+                );
+
+                draw_hover_label(
+                    *hover,
+                    gameState,
+                    definitions,
+                    hovered_agent
+                );
             }
 
             ImGui::Render();
@@ -672,6 +722,8 @@ int main() {
                 gameState.buildingPlacements(),
                 preview
             );
+
+            agents.draw(cmd, pass, view_projection, gameState.agents());
 
             SDL_EndGPURenderPass(pass);
 

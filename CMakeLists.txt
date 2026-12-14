@@ -76,6 +76,7 @@ add_executable(random_city
     src/game/lua_game.cpp
     src/game/simulation.cpp
     src/gfx/buildings.cpp
+    src/gfx/agents.cpp
     src/gfx/gfx.cpp
     src/gfx/camera.cpp
     src/gfx/mesh.cpp
@@ -83,6 +84,7 @@ add_executable(random_city
     src/gfx/terrain.cpp
     src/ui/building_palette.cpp
     src/ui/console.cpp
+    src/ui/inspector.cpp
     src/ui/time_controls.cpp
     src/ui/ui_fsm.cpp
     src/ui/ui_overlay.cpp
@@ -142,6 +144,7 @@ if(BUILD_TESTING)
     add_executable(random_city_tests
         tests/test_main.cpp
         tests/test_asset_root.cpp
+        tests/test_agents.cpp
         tests/test_building_definitions.cpp
         tests/test_camera.cpp
         tests/test_fsm.cpp

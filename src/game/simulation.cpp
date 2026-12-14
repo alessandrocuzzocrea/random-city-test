@@ -58,17 +58,21 @@ std::int64_t Simulation::game_seconds() const
     return elapsed_game_seconds;
 }
 
-void Simulation::advance(double real_seconds)
+double Simulation::advance(double real_seconds)
 {
     if (speed_multiplier() <= 0.0 || real_seconds <= 0.0) {
-        return;
+        return 0.0;
     }
 
-    pending_game_seconds +=
+    const double game_seconds =
         real_seconds * GAME_SECONDS_PER_REAL_SECOND * speed_multiplier();
+
+    pending_game_seconds += game_seconds;
 
     const std::int64_t whole_seconds =
         static_cast<std::int64_t>(pending_game_seconds);
     pending_game_seconds -= static_cast<double>(whole_seconds);
     elapsed_game_seconds += whole_seconds;
+
+    return game_seconds;
 }
