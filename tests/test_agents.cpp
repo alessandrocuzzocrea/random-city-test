@@ -255,7 +255,7 @@ TEST_CASE("training raises one attribute from zero", "[agents]")
     state.updateAgents(1.0, 64);
 
     CHECK(state.agents()[0].attributes[trained]
-        == Catch::Approx(0.01f).epsilon(0.001));
+        == Catch::Approx(0.0001f).epsilon(0.001));
 
     for (std::size_t i = 0; i < kAgentAttributeCount; ++i) {
         if (i != trained) {
@@ -289,10 +289,11 @@ TEST_CASE("a training session ends when its duration runs out", "[agents]")
     CHECK(state.agents()[0].state == AgentState::Idle);
     CHECK(state.agents()[0].state_seconds == 0.0f);
     CHECK(state.agents()[0].attributes[trained]
-        == Catch::Approx(0.01f * static_cast<float>(train_ticks)).epsilon(0.001));
+        == Catch::Approx(0.0001f * static_cast<float>(train_ticks))
+            .epsilon(0.001));
 }
 
-TEST_CASE("a long tick clamps a trained attribute at 100", "[agents]")
+TEST_CASE("a long tick clamps a trained attribute at 1", "[agents]")
 {
     EventBus bus;
     GameState state;
@@ -302,10 +303,10 @@ TEST_CASE("a long tick clamps a trained attribute at 100", "[agents]")
 
     const std::size_t trained = state.agents()[0].training_attribute;
 
-    // 20000 game seconds of training at 0.01 per game second: 200, clamped.
+    // 20000 game seconds of training at 0.0001 per game second: 2, clamped.
     state.updateAgents(20000.0, 64);
 
-    CHECK(state.agents()[0].attributes[trained] == 100.0f);
+    CHECK(state.agents()[0].attributes[trained] == 1.0f);
     CHECK(state.agents()[0].state == AgentState::Idle);
 }
 

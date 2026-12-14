@@ -100,7 +100,7 @@ struct Agent
     float state_seconds = 0.0f;  // time spent in `state`, in game seconds
     float duration = 0.0f;       // how long the current Idle or Train lasts
     float needs[kAgentNeedCount] = {};           // 0 satisfied ... 100
-    float attributes[kAgentAttributeCount] = {}; // 0 untrained ... 100
+    float attributes[kAgentAttributeCount] = {}; // 0 untrained ... 1
     std::size_t training_attribute = 0;          // index grown while training
 };
 

@@ -45,15 +45,24 @@ void draw_section(const char* title, const ImVec4& accent)
     ImGui::Separator();
 }
 
-void draw_meter(const char* label, float value, const ImVec4& color)
+void draw_meter(
+    const char* label,
+    float value,
+    float max_value,
+    const ImVec4& color
+)
 {
+    const float fraction = max_value > 0.0f
+        ? std::clamp(value / max_value, 0.0f, 1.0f)
+        : 0.0f;
+
     ImGui::TextUnformatted(label);
     ImGui::SameLine();
-    ImGui::Text("%.0f", static_cast<double>(value));
+    ImGui::Text("%.0f", static_cast<double>(fraction * 100.0f));
 
     ImGui::PushStyleColor(ImGuiCol_PlotHistogram, color);
     ImGui::ProgressBar(
-        std::clamp(value / 100.0f, 0.0f, 1.0f),
+        fraction,
         ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetFontSize() * 0.35f),
         ""
     );
@@ -255,6 +264,7 @@ void InspectorPanel::draw(
                 draw_meter(
                     label.c_str(),
                     agent.needs[i],
+                    100.0f,
                     alert ? kAlertColor : accent
                 );
             }
@@ -266,7 +276,12 @@ void InspectorPanel::draw(
                     static_cast<AgentAttribute>(i);
                 const std::string label =
                     capitalized(agent_attribute_name(attribute));
-                draw_meter(label.c_str(), agent.attributes[i], accent);
+                draw_meter(
+                    label.c_str(),
+                    agent.attributes[i],
+                    1.0f,
+                    accent
+                );
             }
         }
         else if (selection.kind == SelectionKind::Building)

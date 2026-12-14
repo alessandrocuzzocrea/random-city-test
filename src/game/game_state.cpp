@@ -17,10 +17,10 @@ constexpr float kMaxTargetDistance = 12.0f;
 constexpr float kMinIdleGameSeconds = 30.0f;
 constexpr float kMaxIdleGameSeconds = 120.0f;
 constexpr float kMaxNeedValue = 100.0f;
-constexpr float kMaxAttributeValue = 100.0f;
+constexpr float kMaxAttributeValue = 1.0f;
 constexpr float kEssentialNeedThreshold = 60.0f;
 constexpr float kHighNeedThreshold = 80.0f;
-constexpr float kTrainAttributeGainPerGameSecond = 0.01f;
+constexpr float kTrainAttributeGainPerGameSecond = 0.0001f;
 constexpr float kTrainChance = 0.5f;   // of the idle expiries that train
 
 struct NeedInfo
