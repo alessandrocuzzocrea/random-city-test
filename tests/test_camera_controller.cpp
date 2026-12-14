@@ -45,7 +45,7 @@ static glm::vec3 camera_origin(const Camera& camera)
     return origin;
 }
 
-TEST_CASE("Camera controller starts in gameplay on cell 7 center", "[camera_controller]")
+TEST_CASE("Camera controller starts in gameplay looking at world origin", "[camera_controller]")
 {
     CameraController controller;
 
@@ -56,8 +56,8 @@ TEST_CASE("Camera controller starts in gameplay on cell 7 center", "[camera_cont
     glm::vec3 ground(0.0f);
     REQUIRE(center_ground(controller.active(), ground));
     CHECK(ground.y == 0.0f);
-    CHECK(ground.x == Catch::Approx(7.5f).margin(0.001f));
-    CHECK(ground.z == Catch::Approx(7.5f).margin(0.001f));
+    CHECK(ground.x == Catch::Approx(0.0f).margin(0.001f));
+    CHECK(ground.z == Catch::Approx(0.0f).margin(0.001f));
 }
 
 TEST_CASE("Gameplay camera pans on ground axes", "[camera_controller]")
@@ -73,8 +73,8 @@ TEST_CASE("Gameplay camera pans on ground axes", "[camera_controller]")
 
         glm::vec3 ground(0.0f);
         REQUIRE(center_ground(controller.active(), ground));
-        CHECK(ground.x == Catch::Approx(7.5f - sqrt_half * pan_distance).margin(0.001f));
-        CHECK(ground.z == Catch::Approx(7.5f - sqrt_half * pan_distance).margin(0.001f));
+        CHECK(ground.x == Catch::Approx(0.0f - sqrt_half * pan_distance).margin(0.001f));
+        CHECK(ground.z == Catch::Approx(0.0f - sqrt_half * pan_distance).margin(0.001f));
     }
 
     {
@@ -85,8 +85,8 @@ TEST_CASE("Gameplay camera pans on ground axes", "[camera_controller]")
 
         glm::vec3 ground(0.0f);
         REQUIRE(center_ground(controller.active(), ground));
-        CHECK(ground.x == Catch::Approx(7.5f + sqrt_half * pan_distance).margin(0.001f));
-        CHECK(ground.z == Catch::Approx(7.5f - sqrt_half * pan_distance).margin(0.001f));
+        CHECK(ground.x == Catch::Approx(0.0f + sqrt_half * pan_distance).margin(0.001f));
+        CHECK(ground.z == Catch::Approx(0.0f - sqrt_half * pan_distance).margin(0.001f));
     }
 }
 
@@ -119,15 +119,15 @@ TEST_CASE("Gameplay camera zooms around the center and clamps", "[camera_control
 
     glm::vec3 ground(0.0f);
     REQUIRE(center_ground(controller.active(), ground));
-    CHECK(ground.x == Catch::Approx(7.5f).margin(0.001f));
-    CHECK(ground.z == Catch::Approx(7.5f).margin(0.001f));
+    CHECK(ground.x == Catch::Approx(0.0f).margin(0.001f));
+    CHECK(ground.z == Catch::Approx(0.0f).margin(0.001f));
     CHECK(camera_origin(controller.active()).y == Catch::Approx(22.0f * sin45).margin(0.001f));
 
     input.zoom = 100.0f;
     controller.update(0.0f, input);
     REQUIRE(center_ground(controller.active(), ground));
-    CHECK(ground.x == Catch::Approx(7.5f).margin(0.001f));
-    CHECK(ground.z == Catch::Approx(7.5f).margin(0.001f));
+    CHECK(ground.x == Catch::Approx(0.0f).margin(0.001f));
+    CHECK(ground.z == Catch::Approx(0.0f).margin(0.001f));
     CHECK(camera_origin(controller.active()).y == Catch::Approx(6.0f * sin45).margin(0.001f));
 
     controller.update(0.0f, input);
@@ -136,8 +136,8 @@ TEST_CASE("Gameplay camera zooms around the center and clamps", "[camera_control
     input.zoom = -100.0f;
     controller.update(0.0f, input);
     REQUIRE(center_ground(controller.active(), ground));
-    CHECK(ground.x == Catch::Approx(7.5f).margin(0.05f));
-    CHECK(ground.z == Catch::Approx(7.5f).margin(0.05f));
+    CHECK(ground.x == Catch::Approx(0.0f).margin(0.05f));
+    CHECK(ground.z == Catch::Approx(0.0f).margin(0.05f));
     CHECK(camera_origin(controller.active()).y == Catch::Approx(120.0f * sin45).margin(0.001f));
 
     controller.update(0.0f, input);
@@ -168,12 +168,12 @@ TEST_CASE("Free camera starts at the previous free view and moves with WASD QE",
 
     glm::vec3 ground(0.0f);
     REQUIRE(center_ground(controller.active(), ground));
-    CHECK(ground.x == Catch::Approx(8.0f).margin(0.001f));
-    CHECK(ground.z == Catch::Approx(8.0f).margin(0.001f));
+    CHECK(ground.x == Catch::Approx(0.0f).margin(0.001f));
+    CHECK(ground.z == Catch::Approx(0.0f).margin(0.001f));
 
     Camera expected(
         glm::vec3(20.0f, 14.0f, 20.0f),
-        glm::vec3(8.0f, 0.0f, 8.0f)
+        glm::vec3(0.0f, 0.0f, 0.0f)
     );
     CHECK(same_view(controller.active(), view_probe(expected)));
 

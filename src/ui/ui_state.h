@@ -44,7 +44,8 @@ Selection pick_selection(
     const BuildingDefinitions& definitions,
     const Camera& camera,
     const ScreenInput& input,
-    const HoverCell& hover
+    const HoverCell& hover,
+    std::uint32_t terrain_cells
 );
 
 class UiState : public State {
@@ -71,5 +72,6 @@ const Agent* find_hovered_agent(
     const std::vector<Agent>& agents,
     const HoverCell& cell,
     const Camera& camera,
-    const ScreenInput& input
+    const ScreenInput& input,
+    std::uint32_t terrain_cells
 );

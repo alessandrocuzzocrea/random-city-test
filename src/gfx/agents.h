@@ -34,7 +34,8 @@ public:
         SDL_GPUCommandBuffer* cmd,
         SDL_GPURenderPass* pass,
         const glm::mat4& view_projection,
-        const std::vector<Agent>& agents
+        const std::vector<Agent>& agents,
+        std::uint32_t terrain_cells
     ) const;
 
 private:
@@ -42,7 +43,8 @@ private:
         SDL_GPUCommandBuffer* cmd,
         SDL_GPURenderPass* pass,
         const glm::mat4& view_projection,
-        const Agent& agent
+        const Agent& agent,
+        std::uint32_t terrain_cells
     ) const;
 
     GFX& gfx;

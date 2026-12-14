@@ -11,6 +11,5 @@ struct UiContext {
     GameState& game_state;
     EngineState& engine_state;
     EventBus& event_bus;
-    float cell_size = 1.0f;
     UiStateMachine* fsm = nullptr;
 };

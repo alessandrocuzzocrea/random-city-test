@@ -8,10 +8,10 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "game/game_state.h"
+#include "game/grid.h"
 #include "gfx/gfx.h"
 #include "gfx/render_pipeline.h"
 #include "gfx/scene_uniform.h"
-#include "gfx/terrain.h"
 #include "gfx/vertex.h"
 
 static bool has_street_cell(
@@ -303,7 +303,8 @@ void Streets::draw(
     SDL_GPUCommandBuffer* cmd,
     SDL_GPURenderPass* pass,
     const glm::mat4& view_projection,
-    const std::set<std::pair<std::uint32_t, std::uint32_t>>& cells
+    const std::set<std::pair<std::uint32_t, std::uint32_t>>& cells,
+    std::uint32_t terrain_cells
 ) const
 {
     if (!valid() || cells.empty()) {
@@ -330,15 +331,17 @@ void Streets::draw(
         const StreetTile tile =
             choose_street_tile(north, east, south, west);
 
+        const glm::vec3 world = cell_position_to_world(
+            static_cast<float>(cell.first),
+            static_cast<float>(cell.second),
+            terrain_cells
+        );
+
         SceneUniform scene_uniform = {};
         scene_uniform.view_projection = view_projection;
         scene_uniform.model = glm::translate(
             glm::mat4(1.0f),
-            glm::vec3(
-                static_cast<float>(cell.first) * Terrain::kCellSize,
-                0.005f,
-                static_cast<float>(cell.second) * Terrain::kCellSize
-            )
+            glm::vec3(world.x, 0.005f, world.z)
         );
 
         SDL_PushGPUVertexUniformData(

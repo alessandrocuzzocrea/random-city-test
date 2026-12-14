@@ -2,11 +2,11 @@
 
 #include <cstddef>
 
+#include "game/grid.h"
 #include "gfx/gfx.h"
 #include "gfx/render_pipeline.h"
 #include "gfx/vertex.h"
 
-const float Terrain::kCellSize = 1.0f;
 const float Terrain::kLineHeight = 0.01f;
 
 MeshData Terrain::buildTerrainMesh(std::uint32_t cells)
@@ -31,10 +31,16 @@ MeshData Terrain::buildTerrainMesh(std::uint32_t cells)
     // first one vertex per grid point
     for (std::uint32_t z = 0; z < side; ++z) {
         for (std::uint32_t x = 0; x < side; ++x) {
+            const glm::vec3 world = cell_position_to_world(
+                static_cast<float>(x),
+                static_cast<float>(z),
+                cells
+            );
+
             result.vertices.push_back(Vertex{
-                static_cast<float>(x) * kCellSize,
+                world.x,
                 0.0f,
-                static_cast<float>(z) * kCellSize,
+                world.z,
                 0.0f, 1.0f, 0.0f,
                 0.0f, 0.0f
             });
@@ -72,7 +78,12 @@ MeshData Terrain::buildGridLineMesh(std::uint32_t cells)
 
     const std::uint32_t side = cells + 1;
 
-    const float size = static_cast<float>(cells) * kCellSize;
+    const float start = cell_position_to_world(0.0f, 0.0f, cells).x;
+    const float end = cell_position_to_world(
+        static_cast<float>(cells),
+        static_cast<float>(cells),
+        cells
+    ).x;
 
     const std::size_t vertex_count =
         static_cast<std::size_t>(side) * 4;
@@ -81,18 +92,22 @@ MeshData Terrain::buildGridLineMesh(std::uint32_t cells)
     result.indices.reserve(vertex_count);
 
     for (std::uint32_t z = 0; z < side; ++z) {
-        const float offset = static_cast<float>(z) * kCellSize;
+        const float z_world = cell_position_to_world(
+            0.0f,
+            static_cast<float>(z),
+            cells
+        ).z;
 
         const std::uint32_t first =
             static_cast<std::uint32_t>(result.vertices.size());
 
         result.vertices.push_back(Vertex{
-            0.0f, kLineHeight, offset,
+            start, kLineHeight, z_world,
             0.0f, 1.0f, 0.0f,
             0.0f, 0.0f
         });
         result.vertices.push_back(Vertex{
-            size, kLineHeight, offset,
+            end, kLineHeight, z_world,
             0.0f, 1.0f, 0.0f,
             0.0f, 0.0f
         });
@@ -102,18 +117,22 @@ MeshData Terrain::buildGridLineMesh(std::uint32_t cells)
     }
 
     for (std::uint32_t x = 0; x < side; ++x) {
-        const float offset = static_cast<float>(x) * kCellSize;
+        const float x_world = cell_position_to_world(
+            static_cast<float>(x),
+            0.0f,
+            cells
+        ).x;
 
         const std::uint32_t first =
             static_cast<std::uint32_t>(result.vertices.size());
 
         result.vertices.push_back(Vertex{
-            offset, kLineHeight, 0.0f,
+            x_world, kLineHeight, start,
             0.0f, 1.0f, 0.0f,
             0.0f, 0.0f
         });
         result.vertices.push_back(Vertex{
-            offset, kLineHeight, size,
+            x_world, kLineHeight, end,
             0.0f, 1.0f, 0.0f,
             0.0f, 0.0f
         });

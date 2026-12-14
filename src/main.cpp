@@ -393,7 +393,6 @@ int main() {
     bool relative_mouse = false;
 
     UiContext ui_context{ camera, gameState, engineState, eventBus };
-    ui_context.cell_size = Terrain::kCellSize;
     UiStateMachine ui(ui_context);
     InspectorPanel inspector;
 
@@ -657,7 +656,8 @@ int main() {
                         definitions,
                         camera.active(),
                         screen_input,
-                        *hover
+                        *hover,
+                        engineState.terrain_cells
                     ));
                 }
             }
@@ -709,7 +709,8 @@ int main() {
                     gameState.agents(),
                     *hover,
                     camera.active(),
-                    screen_input
+                    screen_input,
+                    engineState.terrain_cells
                 );
 
                 draw_hover_label(
@@ -783,7 +784,13 @@ int main() {
 
             axes.draw(pass);
 
-            streets.draw(cmd, pass, view_projection, gameState.streetCells());
+            streets.draw(
+                cmd,
+                pass,
+                view_projection,
+                gameState.streetCells(),
+                engineState.terrain_cells
+            );
 
             const BuildingPlacement* preview = ui.preview();
 
@@ -792,10 +799,17 @@ int main() {
                 pass,
                 view_projection,
                 gameState.buildingPlacements(),
+                engineState.terrain_cells,
                 preview
             );
 
-            agents.draw(cmd, pass, view_projection, gameState.agents());
+            agents.draw(
+                cmd,
+                pass,
+                view_projection,
+                gameState.agents(),
+                engineState.terrain_cells
+            );
 
             SDL_EndGPURenderPass(pass);
 

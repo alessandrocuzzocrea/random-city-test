@@ -4,7 +4,9 @@
 
 #include <glm/glm.hpp>
 
+#include "engine_state.h"
 #include "game/building_definitions.h"
+#include "game/grid.h"
 #include "gfx/camera.h"
 #include "gfx/camera_controller.h"
 #include "ui/ui_context.h"
@@ -80,10 +82,8 @@ std::optional<HoverCell> compute_hover(
     }
 
     HoverCell cell;
-    cell.x = static_cast<std::int64_t>(
-        std::floor(ground.x / ctx.cell_size));
-    cell.z = static_cast<std::int64_t>(
-        std::floor(ground.z / ctx.cell_size));
+    cell.x = world_to_cell(ground.x, ctx.engine_state.terrain_cells);
+    cell.z = world_to_cell(ground.z, ctx.engine_state.terrain_cells);
 
     return cell;
 }
@@ -92,7 +92,8 @@ const Agent* find_hovered_agent(
     const std::vector<Agent>& agents,
     const HoverCell& cell,
     const Camera& camera,
-    const ScreenInput& input
+    const ScreenInput& input,
+    std::uint32_t terrain_cells
 )
 {
     glm::vec3 origin;
@@ -110,15 +111,20 @@ const Agent* find_hovered_agent(
         float best_distance = 0.0f;
 
         for (const Agent& agent : agents) {
+            const glm::vec3 world = cell_position_to_world(
+                agent.cell_x,
+                agent.cell_z,
+                terrain_cells
+            );
             const glm::vec3 minimum(
-                agent.cell_x - kAgentPickRadius,
+                world.x - kAgentPickRadius,
                 0.0f,
-                agent.cell_z - kAgentPickRadius
+                world.z - kAgentPickRadius
             );
             const glm::vec3 maximum(
-                agent.cell_x + kAgentPickRadius,
+                world.x + kAgentPickRadius,
                 kAgentPickHeight,
-                agent.cell_z + kAgentPickRadius
+                world.z + kAgentPickRadius
             );
 
             float distance = 0.0f;
@@ -190,11 +196,12 @@ Selection pick_selection(
     const BuildingDefinitions& definitions,
     const Camera& camera,
     const ScreenInput& input,
-    const HoverCell& hover
+    const HoverCell& hover,
+    std::uint32_t terrain_cells
 )
 {
     const Agent* agent = find_hovered_agent(
-        game_state.agents(), hover, camera, input);
+        game_state.agents(), hover, camera, input, terrain_cells);
 
     if (agent != nullptr) {
         const std::size_t index = static_cast<std::size_t>(

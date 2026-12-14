@@ -90,14 +90,14 @@ struct FreeCameraState : CameraControlState {
 
 CameraController::CameraController()
     : gameplay_camera(
-          glm::vec3(7.5f, 0.0f, 7.5f),
+          glm::vec3(0.0f, 0.0f, 0.0f),
           45.0f,
           -45.0f,
           24.0f
       ),
       free_camera(
           glm::vec3(20.0f, 14.0f, 20.0f),
-          glm::vec3(8.0f, 0.0f, 8.0f)
+          glm::vec3(0.0f, 0.0f, 0.0f)
       ),
       gameplay_distance(24.0f)
 {
