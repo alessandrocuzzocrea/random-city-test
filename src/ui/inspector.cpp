@@ -337,6 +337,37 @@ void InspectorPanel::draw(
                 );
                 draw_key_value("Footprint", footprint);
 
+                draw_section("INHABITANTS", accent);
+
+                bool has_inhabitants = false;
+
+                for (const Group& group : game_state.groups()) {
+                    if (group.home_building_id != placement.id) {
+                        continue;
+                    }
+
+                    for (AgentId member_id : group.members) {
+                        for (std::size_t i = 0; i < game_state.agents().size(); ++i) {
+                            const Agent& agent = game_state.agents()[i];
+
+                            if (agent.id != member_id) {
+                                continue;
+                            }
+
+                            const std::string label =
+                                capitalized(agent_kind_name(agent.kind))
+                                + " #" + std::to_string(i + 1);
+                            ImGui::TextUnformatted(label.c_str());
+                            has_inhabitants = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!has_inhabitants) {
+                    ImGui::TextColored(kLabelColor, "None");
+                }
+
                 draw_section("STATS", accent);
 
                 char buffer[64];
