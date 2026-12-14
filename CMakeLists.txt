@@ -72,6 +72,7 @@ add_executable(random_city
     src/fsm/state_machine.cpp
     src/game/building_definitions.cpp
     src/game/game_state.cpp
+    src/game/lua_game.cpp
     src/game/simulation.cpp
     src/gfx/buildings.cpp
     src/gfx/gfx.cpp
