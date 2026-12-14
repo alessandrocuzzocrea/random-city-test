@@ -6,8 +6,18 @@
 
 constexpr float kCellSize = 1.0f;
 
-// Converts a continuous cell coordinate to world space with the terrain
-// centered on the world origin.
+// Cell coordinates are signed and centered: cell (0, 0) is the cell adjacent
+// to the terrain center in the positive direction (the exact center cell for
+// odd terrain sizes). For even terrain sizes the origin is the vertex shared
+// by the four central cells.
+
+// First valid cell index (inclusive).
+std::int64_t min_cell_index(std::uint32_t terrain_cells);
+
+// One past the last valid cell index (exclusive).
+std::int64_t end_cell_index(std::uint32_t terrain_cells);
+
+// Converts a continuous cell coordinate to world space.
 glm::vec3 cell_position_to_world(
     float cell_x,
     float cell_z,

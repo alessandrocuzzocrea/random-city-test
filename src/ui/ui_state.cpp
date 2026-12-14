@@ -174,15 +174,10 @@ std::optional<std::size_t> find_building_at(
             continue;
         }
 
-        const std::int64_t building_x =
-            static_cast<std::int64_t>(placement.cell_x);
-        const std::int64_t building_z =
-            static_cast<std::int64_t>(placement.cell_z);
-
-        if (cell.x >= building_x &&
-            cell.x < building_x + definition->width_m &&
-            cell.z >= building_z &&
-            cell.z < building_z + definition->depth_m)
+        if (cell.x >= placement.cell_x &&
+            cell.x < placement.cell_x + definition->width_m &&
+            cell.z >= placement.cell_z &&
+            cell.z < placement.cell_z + definition->depth_m)
         {
             return i;
         }

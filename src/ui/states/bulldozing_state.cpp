@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "engine_state.h"
+#include "game/grid.h"
 #include "ui/ui_context.h"
 #include "ui/ui_fsm.h"
 
@@ -11,9 +12,11 @@ static bool bulldoze_cell_in_bounds(
     std::uint32_t terrain_cells
 )
 {
-    const std::int64_t limit = static_cast<std::int64_t>(terrain_cells);
+    const std::int64_t first_cell = min_cell_index(terrain_cells);
+    const std::int64_t last_cell = end_cell_index(terrain_cells);
 
-    return cell.x >= 0 && cell.z >= 0 && cell.x < limit && cell.z < limit;
+    return cell.x >= first_cell && cell.z >= first_cell
+        && cell.x < last_cell && cell.z < last_cell;
 }
 
 static void bulldoze_cell(UiContext& ctx, const HoverCell& cell)

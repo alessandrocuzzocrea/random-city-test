@@ -107,13 +107,13 @@ TEST_CASE("spawns an agent inside the terrain", "[agents]")
 
     GameState state;
 
-    const bool spawned = state.spawnAgent(AgentKind::Person, 8.0, 8.0, 1024, bus);
+    const bool spawned = state.spawnAgent(AgentKind::Person, -8.0, -8.0, 1024, bus);
 
     REQUIRE(spawned);
     REQUIRE(state.agents().size() == 1);
     CHECK(state.agents()[0].kind == AgentKind::Person);
-    CHECK(state.agents()[0].cell_x == 8.0f);
-    CHECK(state.agents()[0].cell_z == 8.0f);
+    CHECK(state.agents()[0].cell_x == -8.0f);
+    CHECK(state.agents()[0].cell_z == -8.0f);
     CHECK(state.agents()[0].state == AgentState::Idle);
     CHECK(state.agents()[0].duration >= 30.0f);
     CHECK(state.agents()[0].duration <= 120.0f);
@@ -127,7 +127,7 @@ TEST_CASE("spawns an agent inside the terrain", "[agents]")
     }
 
     REQUIRE(logs.size() == 1);
-    CHECK(logs[0] == "spawned person at cell (8, 8)");
+    CHECK(logs[0] == "spawned person at cell (-8, -8)");
 
     CHECK(state.agents()[0].id != kNoId);
     CHECK(state.agents()[0].group_id != kNoId);
@@ -168,7 +168,7 @@ TEST_CASE("spawning into a group houses its members in the group's building", "[
     EventBus bus;
     GameState state;
 
-    REQUIRE(state.placeBuilding("house_1", 10, 10, 8, 8, 1024, bus));
+    REQUIRE(state.placeBuilding("house_1", 10, 10, -5, -5, 1024, bus));
 
     const BuildingId home_id = state.buildingPlacements()[0].id;
     REQUIRE(home_id != kNoId);
@@ -179,7 +179,7 @@ TEST_CASE("spawning into a group houses its members in the group's building", "[
 
     for (int i = 0; i < 4; ++i) {
         REQUIRE(state.spawnAgentInGroup(
-            AgentKind::Person, 10.0 + i * 2.0, 4.0, 1024, group_id, bus));
+            AgentKind::Person, -3.0 + i * 2.0, -9.0, 1024, group_id, bus));
     }
 
     REQUIRE(state.agents().size() == 4);
@@ -195,9 +195,9 @@ TEST_CASE("spawning into a group houses its members in the group's building", "[
     }
 
     CHECK_FALSE(state.spawnAgentInGroup(
-        AgentKind::Person, 10.0, 4.0, 1024, kNoId, bus));
+        AgentKind::Person, -3.0, -9.0, 1024, kNoId, bus));
     CHECK_FALSE(state.spawnAgentInGroup(
-        AgentKind::Person, 10.0, 4.0, 1024, 999, bus));
+        AgentKind::Person, -3.0, -9.0, 1024, 999, bus));
     CHECK(state.agents().size() == 4);
     CHECK(state.groups()[0].members.size() == 4);
     CHECK(state.buildingPlacements()[0].current_occupancy == 4);
@@ -211,15 +211,15 @@ TEST_CASE("rejects an agent outside the terrain", "[agents]")
 
     GameState state;
 
-    CHECK_FALSE(state.spawnAgent(AgentKind::Person, -1.0, 0.0, 1024, bus));
+    CHECK_FALSE(state.spawnAgent(AgentKind::Person, -513.0, 0.0, 1024, bus));
     CHECK(state.agents().empty());
 
-    CHECK_FALSE(state.spawnAgent(AgentKind::Person, 1025.0, 0.0, 1024, bus));
+    CHECK_FALSE(state.spawnAgent(AgentKind::Person, 513.0, 0.0, 1024, bus));
     CHECK(state.agents().empty());
 
     REQUIRE(logs.size() == 2);
-    CHECK(logs[0] == "spawnAgent: position (-1, 0) is outside the terrain");
-    CHECK(logs[1] == "spawnAgent: position (1025, 0) is outside the terrain");
+    CHECK(logs[0] == "spawnAgent: position (-513, 0) is outside the terrain");
+    CHECK(logs[1] == "spawnAgent: position (513, 0) is outside the terrain");
 }
 
 TEST_CASE("needs rise with game time and stop at 100", "[agents]")
@@ -227,7 +227,7 @@ TEST_CASE("needs rise with game time and stop at 100", "[agents]")
     EventBus bus;
     GameState state;
 
-    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(state.spawnAgent(AgentKind::Person, 0.0, 0.0, 64, bus));
 
     state.updateAgents(100.0, 64);
 
@@ -248,7 +248,7 @@ TEST_CASE("agents walk towards their target", "[agents]")
     EventBus bus;
     GameState state;
 
-    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(state.spawnAgent(AgentKind::Person, 0.0, 0.0, 64, bus));
     REQUIRE(testHelperRunUntilState(state, AgentState::Wander, 2000));
 
     const Agent before = state.agents()[0];
@@ -264,10 +264,10 @@ TEST_CASE("agents walk towards their target", "[agents]")
     const float distance_after = std::sqrt(moved_x * moved_x + moved_z * moved_z);
 
     CHECK(distance_after < distance_before);
-    CHECK(after.cell_x >= 0.0f);
-    CHECK(after.cell_x <= 64.0f);
-    CHECK(after.cell_z >= 0.0f);
-    CHECK(after.cell_z <= 64.0f);
+    CHECK(after.cell_x >= -32.0f);
+    CHECK(after.cell_x <= 32.0f);
+    CHECK(after.cell_z >= -32.0f);
+    CHECK(after.cell_z <= 32.0f);
 }
 
 TEST_CASE("a zero delta leaves agents where they are", "[agents]")
@@ -275,7 +275,7 @@ TEST_CASE("a zero delta leaves agents where they are", "[agents]")
     EventBus bus;
     GameState state;
 
-    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(state.spawnAgent(AgentKind::Person, 0.0, 0.0, 64, bus));
 
     const float cell_x = state.agents()[0].cell_x;
     const float cell_z = state.agents()[0].cell_z;
@@ -295,7 +295,7 @@ TEST_CASE("arriving at the target starts the idle timer", "[agents]")
     EventBus bus;
     GameState state;
 
-    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(state.spawnAgent(AgentKind::Person, 0.0, 0.0, 64, bus));
     REQUIRE(testHelperRunUntilState(state, AgentState::Wander, 2000));
 
     const float target_x = state.agents()[0].target_cell_x;
@@ -317,7 +317,7 @@ TEST_CASE("training raises one attribute from zero", "[agents]")
     EventBus bus;
     GameState state;
 
-    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(state.spawnAgent(AgentKind::Person, 0.0, 0.0, 64, bus));
     REQUIRE(testHelperRunUntilState(state, AgentState::Train, 4000));
 
     const std::size_t trained = state.agents()[0].training_attribute;
@@ -342,7 +342,7 @@ TEST_CASE("a training session ends when its duration runs out", "[agents]")
     EventBus bus;
     GameState state;
 
-    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(state.spawnAgent(AgentKind::Person, 0.0, 0.0, 64, bus));
     REQUIRE(testHelperRunUntilState(state, AgentState::Train, 4000));
 
     const std::size_t trained = state.agents()[0].training_attribute;
@@ -371,7 +371,7 @@ TEST_CASE("a long tick clamps a trained attribute at 1", "[agents]")
     EventBus bus;
     GameState state;
 
-    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(state.spawnAgent(AgentKind::Person, 0.0, 0.0, 64, bus));
     REQUIRE(testHelperRunUntilState(state, AgentState::Train, 4000));
 
     const std::size_t trained = state.agents()[0].training_attribute;
@@ -388,7 +388,7 @@ TEST_CASE("essential needs demand attention before high needs do", "[agents]")
     EventBus bus;
     GameState state;
 
-    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(state.spawnAgent(AgentKind::Person, 0.0, 0.0, 64, bus));
 
     int tick = 0;
 
@@ -413,17 +413,17 @@ TEST_CASE("agents stay inside the terrain over a long run", "[agents]")
     EventBus bus;
     GameState state;
 
-    REQUIRE(state.spawnAgent(AgentKind::Person, 32.0, 32.0, 64, bus));
+    REQUIRE(state.spawnAgent(AgentKind::Person, 0.0, 0.0, 64, bus));
 
     for (int step = 0; step < 2000; ++step) {
         state.updateAgents(1.0, 64);
     }
 
     for (const Agent& agent : state.agents()) {
-        CHECK(agent.cell_x >= 0.0f);
-        CHECK(agent.cell_x <= 64.0f);
-        CHECK(agent.cell_z >= 0.0f);
-        CHECK(agent.cell_z <= 64.0f);
+        CHECK(agent.cell_x >= -32.0f);
+        CHECK(agent.cell_x <= 32.0f);
+        CHECK(agent.cell_z >= -32.0f);
+        CHECK(agent.cell_z <= 32.0f);
 
         for (std::size_t i = 0; i < kAgentNeedCount; ++i) {
             CHECK(agent.needs[i] >= 0.0f);

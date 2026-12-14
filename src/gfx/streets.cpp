@@ -2,7 +2,6 @@
 
 #include <cstring>
 #include <iostream>
-#include <limits>
 
 #include <SDL3/SDL.h>
 #include <glm/gtc/matrix_transform.hpp>
@@ -15,26 +14,12 @@
 #include "gfx/vertex.h"
 
 static bool has_street_cell(
-    const std::set<std::pair<std::uint32_t, std::uint32_t>>& cells,
+    const std::set<std::pair<std::int64_t, std::int64_t>>& cells,
     std::int64_t cell_x,
     std::int64_t cell_z
 )
 {
-    if (cell_x < 0 || cell_z < 0) {
-        return false;
-    }
-
-    const std::int64_t max_cell =
-        static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max());
-
-    if (cell_x > max_cell || cell_z > max_cell) {
-        return false;
-    }
-
-    return cells.count({
-        static_cast<std::uint32_t>(cell_x),
-        static_cast<std::uint32_t>(cell_z)
-    }) != 0;
+    return cells.count({ cell_x, cell_z }) != 0;
 }
 
 MeshData Streets::buildTileMesh()
@@ -303,7 +288,7 @@ void Streets::draw(
     SDL_GPUCommandBuffer* cmd,
     SDL_GPURenderPass* pass,
     const glm::mat4& view_projection,
-    const std::set<std::pair<std::uint32_t, std::uint32_t>>& cells,
+    const std::set<std::pair<std::int64_t, std::int64_t>>& cells,
     std::uint32_t terrain_cells
 ) const
 {
@@ -319,9 +304,9 @@ void Streets::draw(
     texture_binding.sampler = sampler;
     SDL_BindGPUFragmentSamplers(pass, 0, &texture_binding, 1);
 
-    for (const std::pair<std::uint32_t, std::uint32_t>& cell : cells) {
-        const std::int64_t cell_x = static_cast<std::int64_t>(cell.first);
-        const std::int64_t cell_z = static_cast<std::int64_t>(cell.second);
+    for (const std::pair<std::int64_t, std::int64_t>& cell : cells) {
+        const std::int64_t cell_x = cell.first;
+        const std::int64_t cell_z = cell.second;
 
         const bool north = has_street_cell(cells, cell_x, cell_z - 1);
         const bool east = has_street_cell(cells, cell_x + 1, cell_z);

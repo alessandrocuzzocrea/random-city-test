@@ -2,11 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <sstream>
 
 #include "events/event_bus.h"
 #include "events/events.h"
+#include "game/grid.h"
 
 float kPersonWalkSpeedPerGameSecond = 0.025f;
 float kMinTargetDistance = 3.0f;
@@ -203,22 +203,12 @@ bool GameState::placeBuilding(
     EventBus& event_bus
 )
 {
-    if (cell_x < 0 || cell_z < 0)
-    {
-        std::ostringstream stream;
-        stream << "placeBuilding: negative cell coordinates ("
-               << cell_x << ", " << cell_z << ")";
-        event_bus.publish(LogMessage{ stream.str() });
-        return false;
-    }
+    const std::int64_t first_cell = min_cell_index(terrain_cells);
+    const std::int64_t last_cell = end_cell_index(terrain_cells);
 
-    const std::uint64_t end_x = static_cast<std::uint64_t>(cell_x)
-        + static_cast<std::uint64_t>(width_m);
-    const std::uint64_t end_z = static_cast<std::uint64_t>(cell_z)
-        + static_cast<std::uint64_t>(depth_m);
-
-    if (end_x > static_cast<std::uint64_t>(terrain_cells)
-        || end_z > static_cast<std::uint64_t>(terrain_cells))
+    if (cell_x < first_cell || cell_z < first_cell
+        || cell_x > last_cell - width_m
+        || cell_z > last_cell - depth_m)
     {
         std::ostringstream stream;
         stream << "placeBuilding: " << name << " does not fit at cell ("
@@ -231,8 +221,8 @@ bool GameState::placeBuilding(
     placement.id = next_building_id;
     ++next_building_id;
     placement.name = name;
-    placement.cell_x = static_cast<std::uint32_t>(cell_x);
-    placement.cell_z = static_cast<std::uint32_t>(cell_z);
+    placement.cell_x = cell_x;
+    placement.cell_z = cell_z;
     placement.width_m = width_m;
     placement.depth_m = depth_m;
     placedBuildings.push_back(placement);
@@ -255,77 +245,37 @@ bool GameState::placeStreet(
     std::uint32_t terrain_cells
 )
 {
-    if (cell_x < 0 || cell_z < 0) {
-        return false;
-    }
+    const std::int64_t first_cell = min_cell_index(terrain_cells);
+    const std::int64_t last_cell = end_cell_index(terrain_cells);
 
-    const std::uint64_t x = static_cast<std::uint64_t>(cell_x);
-    const std::uint64_t z = static_cast<std::uint64_t>(cell_z);
-    const std::uint64_t limit = static_cast<std::uint64_t>(terrain_cells);
-
-    if (x >= limit || z >= limit) {
+    if (cell_x < first_cell || cell_z < first_cell
+        || cell_x >= last_cell || cell_z >= last_cell) {
         return false;
     }
 
     for (const BuildingPlacement& placement : placedBuildings) {
-        const std::int64_t building_x =
-            static_cast<std::int64_t>(placement.cell_x);
-        const std::int64_t building_z =
-            static_cast<std::int64_t>(placement.cell_z);
-
-        if (cell_x >= building_x &&
-            cell_x < building_x + placement.width_m &&
-            cell_z >= building_z &&
-            cell_z < building_z + placement.depth_m) {
+        if (cell_x >= placement.cell_x &&
+            cell_x < placement.cell_x + placement.width_m &&
+            cell_z >= placement.cell_z &&
+            cell_z < placement.cell_z + placement.depth_m) {
             return false;
         }
     }
 
-    return street_cells.emplace(
-        static_cast<std::uint32_t>(cell_x),
-        static_cast<std::uint32_t>(cell_z)
-    ).second;
+    return street_cells.emplace(cell_x, cell_z).second;
 }
 
 bool GameState::hasStreet(std::int64_t cell_x, std::int64_t cell_z) const
 {
-    if (cell_x < 0 || cell_z < 0) {
-        return false;
-    }
-
-    const std::int64_t max_cell =
-        static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max());
-
-    if (cell_x > max_cell || cell_z > max_cell) {
-        return false;
-    }
-
-    return street_cells.count({
-        static_cast<std::uint32_t>(cell_x),
-        static_cast<std::uint32_t>(cell_z)
-    }) != 0;
+    return street_cells.count({ cell_x, cell_z }) != 0;
 }
 
 bool GameState::removeStreet(std::int64_t cell_x, std::int64_t cell_z)
 {
-    if (cell_x < 0 || cell_z < 0) {
-        return false;
-    }
-
-    const std::int64_t max_cell =
-        static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max());
-
-    if (cell_x > max_cell || cell_z > max_cell) {
-        return false;
-    }
-
-    return street_cells.erase({
-        static_cast<std::uint32_t>(cell_x),
-        static_cast<std::uint32_t>(cell_z)
-    }) != 0;
+    return street_cells.erase({ cell_x, cell_z }) != 0;
 }
 
-const std::set<std::pair<std::uint32_t, std::uint32_t>>&
+const std::set<std::pair<std::int64_t, std::int64_t>>&
 GameState::streetCells() const
 {
     return street_cells;
@@ -333,21 +283,13 @@ GameState::streetCells() const
 
 bool GameState::removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z)
 {
-    if (cell_x < 0 || cell_z < 0) {
-        return false;
-    }
-
     for (std::size_t i = 0; i < placedBuildings.size(); ++i) {
         const BuildingPlacement& placement = placedBuildings[i];
-        const std::int64_t building_x =
-            static_cast<std::int64_t>(placement.cell_x);
-        const std::int64_t building_z =
-            static_cast<std::int64_t>(placement.cell_z);
 
-        if (cell_x >= building_x &&
-            cell_x < building_x + placement.width_m &&
-            cell_z >= building_z &&
-            cell_z < building_z + placement.depth_m) {
+        if (cell_x >= placement.cell_x &&
+            cell_x < placement.cell_x + placement.width_m &&
+            cell_z >= placement.cell_z &&
+            cell_z < placement.cell_z + placement.depth_m) {
             placedBuildings.erase(placedBuildings.begin() + i);
             return true;
         }
@@ -422,10 +364,14 @@ bool GameState::spawnAgentWithGroup(
     EventBus& event_bus
 )
 {
+    const double first_cell =
+        static_cast<double>(min_cell_index(terrain_cells));
+    const double last_cell =
+        static_cast<double>(end_cell_index(terrain_cells));
+
     if (!std::isfinite(cell_x) || !std::isfinite(cell_z)
-        || cell_x < 0.0 || cell_z < 0.0
-        || cell_x > static_cast<double>(terrain_cells)
-        || cell_z > static_cast<double>(terrain_cells))
+        || cell_x < first_cell || cell_z < first_cell
+        || cell_x > last_cell || cell_z > last_cell)
     {
         std::ostringstream stream;
         stream << "spawnAgent: position (" << cell_x << ", " << cell_z
@@ -618,10 +564,11 @@ void GameState::pickAgentTarget(Agent& agent, std::uint32_t terrain_cells)
 
     const float angle = angle_distribution(agent_random);
     const float distance = distance_distribution(agent_random);
-    const float limit = static_cast<float>(terrain_cells);
+    const float first_cell = static_cast<float>(min_cell_index(terrain_cells));
+    const float last_cell = static_cast<float>(end_cell_index(terrain_cells));
 
     agent.target_cell_x = std::clamp(
-        agent.cell_x + std::cos(angle) * distance, 0.0f, limit);
+        agent.cell_x + std::cos(angle) * distance, first_cell, last_cell);
     agent.target_cell_z = std::clamp(
-        agent.cell_z + std::sin(angle) * distance, 0.0f, limit);
+        agent.cell_z + std::sin(angle) * distance, first_cell, last_cell);
 }

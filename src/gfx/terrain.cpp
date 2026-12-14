@@ -29,11 +29,13 @@ MeshData Terrain::buildTerrainMesh(std::uint32_t cells)
     );
 
     // first one vertex per grid point
+    const std::int64_t first_cell = min_cell_index(cells);
+
     for (std::uint32_t z = 0; z < side; ++z) {
         for (std::uint32_t x = 0; x < side; ++x) {
             const glm::vec3 world = cell_position_to_world(
-                static_cast<float>(x),
-                static_cast<float>(z),
+                static_cast<float>(first_cell) + static_cast<float>(x),
+                static_cast<float>(first_cell) + static_cast<float>(z),
                 cells
             );
 
@@ -78,12 +80,13 @@ MeshData Terrain::buildGridLineMesh(std::uint32_t cells)
 
     const std::uint32_t side = cells + 1;
 
-    const float start = cell_position_to_world(0.0f, 0.0f, cells).x;
+    const float first_cell = static_cast<float>(min_cell_index(cells));
+    const float last_cell = static_cast<float>(end_cell_index(cells));
+
+    const float start = cell_position_to_world(
+        first_cell, first_cell, cells).x;
     const float end = cell_position_to_world(
-        static_cast<float>(cells),
-        static_cast<float>(cells),
-        cells
-    ).x;
+        last_cell, last_cell, cells).x;
 
     const std::size_t vertex_count =
         static_cast<std::size_t>(side) * 4;
@@ -93,8 +96,8 @@ MeshData Terrain::buildGridLineMesh(std::uint32_t cells)
 
     for (std::uint32_t z = 0; z < side; ++z) {
         const float z_world = cell_position_to_world(
-            0.0f,
-            static_cast<float>(z),
+            first_cell,
+            first_cell + static_cast<float>(z),
             cells
         ).z;
 
@@ -118,8 +121,8 @@ MeshData Terrain::buildGridLineMesh(std::uint32_t cells)
 
     for (std::uint32_t x = 0; x < side; ++x) {
         const float x_world = cell_position_to_world(
-            static_cast<float>(x),
-            0.0f,
+            first_cell + static_cast<float>(x),
+            first_cell,
             cells
         ).x;
 

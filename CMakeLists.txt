@@ -121,6 +121,7 @@ add_executable(lua_check
     src/events/event_bus.cpp
     src/game/building_definitions.cpp
     src/game/game_state.cpp
+    src/game/grid.cpp
     src/game/lua_game.cpp
 )
 

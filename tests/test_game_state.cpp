@@ -26,27 +26,27 @@ TEST_CASE("places a building inside the terrain", "[game_state]")
 
     GameState state;
 
-    const bool placed = state.placeBuilding("house_1", 10, 10, 8, 8, 1024, bus);
+    const bool placed = state.placeBuilding("house_1", 10, 10, -5, -5, 1024, bus);
 
     REQUIRE(placed);
     REQUIRE(state.buildingPlacements().size() == 1);
     CHECK(state.buildingPlacements()[0].id != kNoId);
     CHECK(state.buildingPlacements()[0].name == "house_1");
-    CHECK(state.buildingPlacements()[0].cell_x == 8);
-    CHECK(state.buildingPlacements()[0].cell_z == 8);
+    CHECK(state.buildingPlacements()[0].cell_x == -5);
+    CHECK(state.buildingPlacements()[0].cell_z == -5);
     CHECK(state.buildingPlacements()[0].current_occupancy == 0);
 
     REQUIRE(logs.size() == 1);
-    CHECK(logs[0] == "placed house_1 at cell (8, 8), occupying 10 x 10 cells");
+    CHECK(logs[0] == "placed house_1 at cell (-5, -5), occupying 10 x 10 cells");
 
-    REQUIRE(state.placeBuilding("house_2", 10, 10, 30, 30, 1024, bus));
+    REQUIRE(state.placeBuilding("house_2", 10, 10, 7, 7, 1024, bus));
 
     REQUIRE(state.buildingPlacements().size() == 2);
     CHECK(state.buildingPlacements()[1].id != kNoId);
     CHECK(state.buildingPlacements()[1].id != state.buildingPlacements()[0].id);
 }
 
-TEST_CASE("rejects negative cells", "[game_state]")
+TEST_CASE("rejects a building below the terrain", "[game_state]")
 {
     EventBus bus;
     std::vector<std::string> logs;
@@ -54,13 +54,13 @@ TEST_CASE("rejects negative cells", "[game_state]")
 
     GameState state;
 
-    const bool placed = state.placeBuilding("house_1", 10, 10, -1, 0, 1024, bus);
+    const bool placed = state.placeBuilding("house_1", 10, 10, -513, 0, 1024, bus);
 
     CHECK_FALSE(placed);
     CHECK(state.buildingPlacements().empty());
 
     REQUIRE(logs.size() == 1);
-    CHECK(logs[0] == "placeBuilding: negative cell coordinates (-1, 0)");
+    CHECK(logs[0] == "placeBuilding: house_1 does not fit at cell (-513, 0)");
 }
 
 TEST_CASE("rejects a building that does not fit", "[game_state]")
@@ -71,26 +71,27 @@ TEST_CASE("rejects a building that does not fit", "[game_state]")
 
     GameState state;
 
-    const bool placed = state.placeBuilding("house_1", 10, 10, 1020, 0, 1024, bus);
+    const bool placed = state.placeBuilding("house_1", 10, 10, 503, 0, 1024, bus);
 
     CHECK_FALSE(placed);
     CHECK(state.buildingPlacements().empty());
 
     REQUIRE(logs.size() == 1);
-    CHECK(logs[0] == "placeBuilding: house_1 does not fit at cell (1020, 0)");
+    CHECK(logs[0] == "placeBuilding: house_1 does not fit at cell (503, 0)");
 }
 
-TEST_CASE("accepts the last fitting cell", "[game_state]")
+TEST_CASE("accepts the first and last fitting cells", "[game_state]")
 {
     EventBus bus;
 
     GameState state;
 
-    const bool placed = state.placeBuilding("house_1", 10, 10, 1014, 0, 1024, bus);
+    REQUIRE(state.placeBuilding("house_1", 10, 10, -512, 0, 1024, bus));
+    REQUIRE(state.placeBuilding("house_2", 10, 10, 502, 0, 1024, bus));
 
-    REQUIRE(placed);
-    REQUIRE(state.buildingPlacements().size() == 1);
-    CHECK(state.buildingPlacements()[0].cell_x == 1014);
+    REQUIRE(state.buildingPlacements().size() == 2);
+    CHECK(state.buildingPlacements()[0].cell_x == -512);
+    CHECK(state.buildingPlacements()[1].cell_x == 502);
 }
 
 TEST_CASE("starts empty", "[game_state]")
@@ -111,22 +112,26 @@ TEST_CASE("places street cells sparsely and validates bounds", "[game_state]")
     CHECK_FALSE(state.placeStreet(0, 0, 16));
     CHECK(state.streetCells().size() == 1);
 
-    REQUIRE(state.placeStreet(15, 15, 16));
-    CHECK(state.hasStreet(15, 15));
+    REQUIRE(state.placeStreet(7, 7, 16));
+    CHECK(state.hasStreet(7, 7));
     CHECK(state.streetCells().size() == 2);
 
-    CHECK_FALSE(state.placeStreet(-1, 0, 16));
-    CHECK_FALSE(state.placeStreet(0, -1, 16));
-    CHECK_FALSE(state.placeStreet(16, 0, 16));
-    CHECK_FALSE(state.placeStreet(0, 16, 16));
+    REQUIRE(state.placeStreet(-8, -8, 16));
+    CHECK(state.hasStreet(-8, -8));
+    CHECK(state.streetCells().size() == 3);
+
+    CHECK_FALSE(state.placeStreet(-9, 0, 16));
+    CHECK_FALSE(state.placeStreet(0, -9, 16));
+    CHECK_FALSE(state.placeStreet(8, 0, 16));
+    CHECK_FALSE(state.placeStreet(0, 8, 16));
     CHECK_FALSE(state.placeStreet(
         static_cast<std::int64_t>(1) << 40, 0, 16));
-    CHECK(state.streetCells().size() == 2);
+    CHECK(state.streetCells().size() == 3);
 
-    CHECK_FALSE(state.hasStreet(-1, 0));
-    CHECK_FALSE(state.hasStreet(0, -1));
-    CHECK_FALSE(state.hasStreet(16, 0));
-    CHECK_FALSE(state.hasStreet(0, 16));
+    CHECK_FALSE(state.hasStreet(-9, 0));
+    CHECK_FALSE(state.hasStreet(0, -9));
+    CHECK_FALSE(state.hasStreet(8, 0));
+    CHECK_FALSE(state.hasStreet(0, 8));
     CHECK_FALSE(state.hasStreet(
         static_cast<std::int64_t>(1) << 40, 0));
 }
@@ -161,12 +166,12 @@ TEST_CASE("removes streets and buildings", "[game_state]")
     EventBus bus;
     GameState state;
 
-    REQUIRE(state.placeStreet(3, 4, 16));
-    CHECK(state.removeStreet(3, 4));
-    CHECK_FALSE(state.hasStreet(3, 4));
-    CHECK_FALSE(state.removeStreet(3, 4));
-    CHECK_FALSE(state.removeStreet(-1, 0));
-    CHECK_FALSE(state.removeStreet(0, -1));
+    REQUIRE(state.placeStreet(-3, -4, 16));
+    CHECK(state.removeStreet(-3, -4));
+    CHECK_FALSE(state.hasStreet(-3, -4));
+    CHECK_FALSE(state.removeStreet(-3, -4));
+    CHECK_FALSE(state.removeStreet(-9, 0));
+    CHECK_FALSE(state.removeStreet(0, -9));
 
     REQUIRE(state.placeBuilding("house_1", 4, 4, 2, 2, 16, bus));
     CHECK_FALSE(state.removeBuildingAt(1, 2));
@@ -175,8 +180,8 @@ TEST_CASE("removes streets and buildings", "[game_state]")
     CHECK(state.buildingPlacements().empty());
     CHECK_FALSE(state.removeBuildingAt(5, 5));
 
-    REQUIRE(state.placeStreet(5, 5, 16));
-    CHECK(state.hasStreet(5, 5));
+    REQUIRE(state.placeStreet(-8, -8, 16));
+    CHECK(state.hasStreet(-8, -8));
 }
 
 TEST_CASE("street auto-tiling picks frames from neighbors", "[game_state]")

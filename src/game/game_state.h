@@ -24,8 +24,8 @@ struct BuildingPlacement
 {
     BuildingId id = kNoId;
     std::string name;
-    std::uint32_t cell_x = 0;
-    std::uint32_t cell_z = 0;
+    std::int64_t cell_x = 0;
+    std::int64_t cell_z = 0;
     int width_m = 0;
     int depth_m = 0;
     int current_occupancy = 0;
@@ -114,7 +114,7 @@ struct Agent
     AgentId id = kNoId;
     GroupId group_id = kNoId;
     AgentKind kind = AgentKind::Person;
-    float cell_x = 0.0f;         // world position in terrain cells
+    float cell_x = 0.0f;         // continuous centered cell coordinate
     float cell_z = 0.0f;
     float target_cell_x = 0.0f;  // where it is walking to
     float target_cell_z = 0.0f;
@@ -151,7 +151,7 @@ public:
     );
     bool hasStreet(std::int64_t cell_x, std::int64_t cell_z) const;
     bool removeStreet(std::int64_t cell_x, std::int64_t cell_z);
-    const std::set<std::pair<std::uint32_t, std::uint32_t>>& streetCells() const;
+    const std::set<std::pair<std::int64_t, std::int64_t>>& streetCells() const;
 
     bool removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z);
 
@@ -185,7 +185,7 @@ private:
 
     std::vector<BuildingPlacement> placedBuildings;
 
-    std::set<std::pair<std::uint32_t, std::uint32_t>> street_cells;
+    std::set<std::pair<std::int64_t, std::int64_t>> street_cells;
 
     std::vector<Agent> agent_list;
     std::vector<Group> group_list;
