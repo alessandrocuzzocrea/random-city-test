@@ -184,6 +184,47 @@ TEST_CASE("removes streets and buildings", "[game_state]")
     CHECK(state.hasStreet(-8, -8));
 }
 
+TEST_CASE("allocates terrain cell data per cell", "[game_state]")
+{
+    GameState state;
+
+    CHECK(state.terrainCellData().empty());
+
+    state.initializeTerrainCells(3);
+    REQUIRE(state.terrainCellData().size() == 9);
+
+    TerrainCellData& cell = state.terrainCellData()[4];
+    cell.pollution = 1.5f;
+    cell.noise = 2.5f;
+    cell.radiation = 3.5f;
+    cell.beauty = 4.5f;
+    cell.crime = 5.5f;
+    cell.traffic = 6.5f;
+
+    const TerrainCellData& read_back = state.terrainCellData()[4];
+    CHECK(read_back.pollution == 1.5f);
+    CHECK(read_back.noise == 2.5f);
+    CHECK(read_back.radiation == 3.5f);
+    CHECK(read_back.beauty == 4.5f);
+    CHECK(read_back.crime == 5.5f);
+    CHECK(read_back.traffic == 6.5f);
+
+    state.initializeTerrainCells(2);
+    REQUIRE(state.terrainCellData().size() == 4);
+
+    for (const TerrainCellData& entry : state.terrainCellData()) {
+        CHECK(entry.pollution == 0.0f);
+        CHECK(entry.noise == 0.0f);
+        CHECK(entry.radiation == 0.0f);
+        CHECK(entry.beauty == 0.0f);
+        CHECK(entry.crime == 0.0f);
+        CHECK(entry.traffic == 0.0f);
+    }
+
+    state.initializeTerrainCells(0);
+    CHECK(state.terrainCellData().empty());
+}
+
 TEST_CASE("street auto-tiling picks frames from neighbors", "[game_state]")
 {
     CHECK(static_cast<int>(StreetTile::Vertical) == 0);

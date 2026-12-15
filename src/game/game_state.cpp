@@ -302,6 +302,24 @@ GameState::streetCells() const
     return street_cells;
 }
 
+void GameState::initializeTerrainCells(std::uint32_t cells)
+{
+    const std::size_t count =
+        static_cast<std::size_t>(cells) * static_cast<std::size_t>(cells);
+
+    terrain_cell_data.assign(count, TerrainCellData{});
+}
+
+std::vector<TerrainCellData>& GameState::terrainCellData()
+{
+    return terrain_cell_data;
+}
+
+const std::vector<TerrainCellData>& GameState::terrainCellData() const
+{
+    return terrain_cell_data;
+}
+
 bool GameState::removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z)
 {
     for (std::size_t i = 0; i < placedBuildings.size(); ++i) {
