@@ -620,6 +620,8 @@ int main() {
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
 
+            draw_game_menu(simulation);
+
             ScreenInput screen_input;
             const bool* keys = SDL_GetKeyboardState(nullptr);
             screen_input.move.forward =

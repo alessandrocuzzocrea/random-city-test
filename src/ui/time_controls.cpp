@@ -4,6 +4,39 @@
 
 #include "game/simulation.h"
 
+namespace
+{
+const char* const SPEED_LABELS[] = {
+    "Minutes", "Hours", "Days", "Weeks", "Months", "Years"
+};
+}
+
+void draw_game_menu(Simulation& simulation)
+{
+    if (!ImGui::BeginMainMenuBar()) {
+        return;
+    }
+
+    if (ImGui::BeginMenu("Game")) {
+        if (ImGui::BeginMenu("Speed")) {
+            for (int index = 1; index < Simulation::SPEED_COUNT; ++index) {
+                if (ImGui::MenuItem(
+                        SPEED_LABELS[index - 1],
+                        nullptr,
+                        simulation.speed_index() == index)) {
+                    simulation.set_speed(index);
+                }
+            }
+
+            ImGui::EndMenu();
+        }
+
+        ImGui::EndMenu();
+    }
+
+    ImGui::EndMainMenuBar();
+}
+
 void draw_time_controls(Simulation& simulation)
 {
     ImGui::Begin("Time");
@@ -21,9 +54,6 @@ void draw_time_controls(Simulation& simulation)
         simulation.toggle_pause();
     }
 
-    static const char* const labels[] = {
-        "Minutes", "Hours", "Days", "Weeks", "Months", "Years"
-    };
     for (int index = 1; index < Simulation::SPEED_COUNT; ++index) {
         ImGui::SameLine(0.0f, 6.0f);
 
@@ -35,7 +65,7 @@ void draw_time_controls(Simulation& simulation)
                 ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));
         }
 
-        if (ImGui::Button(labels[index - 1])) {
+        if (ImGui::Button(SPEED_LABELS[index - 1])) {
             simulation.set_speed(index);
         }
 
