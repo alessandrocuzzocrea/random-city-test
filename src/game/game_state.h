@@ -134,6 +134,8 @@ struct Agent
     std::size_t training_attribute = 0;          // index grown while training
 };
 
+std::string agent_display_name(const Agent& agent, std::size_t index);
+
 class GameState {
 public:
     bool createResource(const std::string& name, std::int64_t amount);
