@@ -95,7 +95,7 @@ static bool read_non_negative_integer(
 {
     sol::object object = props[key];
 
-    if (object.get_type() == sol::type::nil) {
+    if (object.get_type() == sol::type::lua_nil) {
         return true;
     }
 
@@ -130,7 +130,7 @@ static bool read_non_negative_number(
 {
     sol::object object = props[key];
 
-    if (object.get_type() == sol::type::nil) {
+    if (object.get_type() == sol::type::lua_nil) {
         return true;
     }
 
