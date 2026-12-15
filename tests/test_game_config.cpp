@@ -5,13 +5,13 @@
 #include <fstream>
 #include <string>
 
-#include "engine_config.h"
+#include "game_config.h"
 
 static std::filesystem::path configTempDir(const std::string& name)
 {
     const std::filesystem::path path =
         std::filesystem::temp_directory_path()
-        / ("random_city_engine_config_" + name);
+        / ("random_city_game_config_" + name);
 
     std::filesystem::remove_all(path);
     std::filesystem::create_directories(path);
@@ -24,15 +24,15 @@ static std::filesystem::path writeConfig(
     const std::string& content
 )
 {
-    const std::filesystem::path path = dir / "engine.ini";
+    const std::filesystem::path path = dir / "game.ini";
     std::ofstream file(path, std::ios::binary);
     file << content;
     return path;
 }
 
-static bool hasEngineIniPrefix(const std::string& error)
+static bool hasGameIniPrefix(const std::string& error)
 {
-    return error.rfind("engine.ini:", 0) == 0;
+    return error.rfind("game.ini:", 0) == 0;
 }
 
 static bool hasLineNumber(const std::string& error, int line_number)
@@ -50,29 +50,29 @@ static void checkInvalid(
     const std::filesystem::path dir = configTempDir(name);
     const std::filesystem::path path = writeConfig(dir, content);
 
-    EngineConfig config;
+    GameConfig config;
     config.fov = 42.0f;
     config.agent_simulation = false;
     std::string error;
 
-    const bool loaded = load_engine_config(path, config, error);
+    const bool loaded = load_game_config(path, config, error);
 
     CHECK_FALSE(loaded);
     CHECK_FALSE(error.empty());
-    CHECK(hasEngineIniPrefix(error));
+    CHECK(hasGameIniPrefix(error));
     CHECK(hasLineNumber(error, expected_line));
     CHECK(config.fov == 42.0f);
     CHECK_FALSE(config.agent_simulation);
 }
 
-TEST_CASE("load_engine_config treats a missing file as unchanged defaults", "[engine_config]")
+TEST_CASE("load_game_config treats a missing file as unchanged defaults", "[game_config]")
 {
     const std::filesystem::path dir = configTempDir("missing");
 
-    EngineConfig config;
+    GameConfig config;
     std::string error = "stale";
 
-    const bool loaded = load_engine_config(dir / "engine.ini", config, error);
+    const bool loaded = load_game_config(dir / "game.ini", config, error);
 
     CHECK(loaded);
     CHECK(error.empty());
@@ -80,7 +80,7 @@ TEST_CASE("load_engine_config treats a missing file as unchanged defaults", "[en
     CHECK(config.agent_simulation);
 }
 
-TEST_CASE("load_engine_config parses valid settings", "[engine_config]")
+TEST_CASE("load_game_config parses valid settings", "[game_config]")
 {
     const std::filesystem::path dir = configTempDir("valid");
     const std::string content =
@@ -97,10 +97,10 @@ TEST_CASE("load_engine_config parses valid settings", "[engine_config]")
 
     const std::filesystem::path path = writeConfig(dir, content);
 
-    EngineConfig config;
+    GameConfig config;
     std::string error = "stale";
 
-    const bool loaded = load_engine_config(path, config, error);
+    const bool loaded = load_game_config(path, config, error);
 
     REQUIRE(loaded);
     CHECK(error.empty());
@@ -108,7 +108,7 @@ TEST_CASE("load_engine_config parses valid settings", "[engine_config]")
     CHECK_FALSE(config.agent_simulation);
 }
 
-TEST_CASE("load_engine_config rejects invalid content", "[engine_config]")
+TEST_CASE("load_game_config rejects invalid content", "[game_config]")
 {
     checkInvalid("key_before_section", "fov = 60\n", 1);
     checkInvalid("unknown_section", "[audio]\n", 1);
@@ -137,20 +137,20 @@ TEST_CASE("load_engine_config rejects invalid content", "[engine_config]")
     checkInvalid("bool_missing", "[simulation]\nagent_simulation =\n", 2);
 }
 
-TEST_CASE("load_engine_config rejects an unreadable path", "[engine_config]")
+TEST_CASE("load_game_config rejects an unreadable path", "[game_config]")
 {
     const std::filesystem::path dir = configTempDir("unreadable");
 
-    EngineConfig config;
+    GameConfig config;
     config.fov = 42.0f;
     config.agent_simulation = false;
     std::string error;
 
-    const bool loaded = load_engine_config(dir, config, error);
+    const bool loaded = load_game_config(dir, config, error);
 
     CHECK_FALSE(loaded);
     CHECK_FALSE(error.empty());
-    CHECK(hasEngineIniPrefix(error));
+    CHECK(hasGameIniPrefix(error));
     CHECK(config.fov == 42.0f);
     CHECK_FALSE(config.agent_simulation);
 }

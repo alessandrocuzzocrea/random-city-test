@@ -3,13 +3,13 @@
 #include <filesystem>
 #include <string>
 
-struct EngineConfig {
+struct GameConfig {
     float fov = 60.0f;
     bool agent_simulation = true;
 };
 
-bool load_engine_config(
+bool load_game_config(
     const std::filesystem::path& path,
-    EngineConfig& config,
+    GameConfig& config,
     std::string& error
 );

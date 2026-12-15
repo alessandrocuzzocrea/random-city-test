@@ -20,7 +20,7 @@
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
-#include "engine_config.h"
+#include "game_config.h"
 #include "engine_state.h"
 #include "assets/asset_root.h"
 #include "ui/building_palette.h"
@@ -182,10 +182,10 @@ void enter_asset_root()
 int main() {
     enter_asset_root();
 
-    EngineConfig config;
+    GameConfig config;
     std::string config_error;
 
-    if (!load_engine_config("engine.ini", config, config_error)) {
+    if (!load_game_config("game.ini", config, config_error)) {
         std::cerr << config_error << '\n';
         return 1;
     }

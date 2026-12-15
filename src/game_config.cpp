@@ -1,4 +1,4 @@
-#include "engine_config.h"
+#include "game_config.h"
 
 #include <cctype>
 #include <cmath>
@@ -39,7 +39,7 @@ std::string lowercase(const std::string& text)
 
 std::string line_error(int line_number, const std::string& message)
 {
-    return "engine.ini: line " + std::to_string(line_number) + ": " + message;
+    return "game.ini: line " + std::to_string(line_number) + ": " + message;
 }
 
 bool parse_fov(const std::string& value, float& fov)
@@ -65,9 +65,9 @@ bool parse_fov(const std::string& value, float& fov)
 
 }
 
-bool load_engine_config(
+bool load_game_config(
     const std::filesystem::path& path,
-    EngineConfig& config,
+    GameConfig& config,
     std::string& error
 )
 {
@@ -75,7 +75,7 @@ bool load_engine_config(
     const bool exists = std::filesystem::exists(path, exists_error);
 
     if (exists_error) {
-        error = "engine.ini: cannot access file";
+        error = "game.ini: cannot access file";
         return false;
     }
 
@@ -86,17 +86,17 @@ bool load_engine_config(
 
     std::error_code file_error;
     if (!std::filesystem::is_regular_file(path, file_error) || file_error) {
-        error = "engine.ini: cannot read file";
+        error = "game.ini: cannot read file";
         return false;
     }
 
     std::ifstream file(path, std::ios::binary);
     if (!file) {
-        error = "engine.ini: cannot read file";
+        error = "game.ini: cannot read file";
         return false;
     }
 
-    EngineConfig parsed;
+    GameConfig parsed;
     bool has_section = false;
     bool graphics_section = false;
     bool seen_fov = false;
@@ -237,7 +237,7 @@ bool load_engine_config(
     }
 
     if (file.bad()) {
-        error = "engine.ini: cannot read file";
+        error = "game.ini: cannot read file";
         return false;
     }
 
