@@ -419,7 +419,7 @@ void register_game_api(
 
     game.set_function(
         "setTerrainSize",
-        [&engine_state, &event_bus](lua_Integer cells) {
+        [&game_state, &engine_state, &event_bus](lua_Integer cells) {
             if (cells <= 0) {
                 event_bus.publish(LogMessage{
                     "setTerrainSize: terrain size must be greater than 0"
@@ -438,6 +438,7 @@ void register_game_api(
             }
 
             engine_state.terrain_cells = static_cast<std::uint32_t>(cells);
+            game_state.initializeTerrainCells(engine_state.terrain_cells);
 
             event_bus.publish(LogMessage{
                 "terrain size set to " + std::to_string(cells) + " cells"

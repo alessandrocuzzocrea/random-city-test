@@ -123,6 +123,17 @@ const char* agent_kind_name(AgentKind kind)
     return kind == AgentKind::Person ? "person" : "unknown";
 }
 
+std::string agent_display_name(const Agent& agent, std::size_t index)
+{
+    std::string name = agent_kind_name(agent.kind);
+
+    if (!name.empty() && name[0] >= 'a' && name[0] <= 'z') {
+        name[0] = static_cast<char>(name[0] - 'a' + 'A');
+    }
+
+    return name + " #" + std::to_string(index + 1);
+}
+
 bool agent_kind_from_name(const std::string& name, AgentKind& kind)
 {
     if (name == "person")
@@ -289,6 +300,24 @@ const std::set<std::pair<std::int64_t, std::int64_t>>&
 GameState::streetCells() const
 {
     return street_cells;
+}
+
+void GameState::initializeTerrainCells(std::uint32_t cells)
+{
+    const std::size_t count =
+        static_cast<std::size_t>(cells) * static_cast<std::size_t>(cells);
+
+    terrain_cell_data.assign(count, TerrainCellData{});
+}
+
+std::vector<TerrainCellData>& GameState::terrainCellData()
+{
+    return terrain_cell_data;
+}
+
+const std::vector<TerrainCellData>& GameState::terrainCellData() const
+{
+    return terrain_cell_data;
 }
 
 bool GameState::removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z)
