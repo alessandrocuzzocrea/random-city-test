@@ -11,10 +11,10 @@
 #include "events/event_bus.h"
 #include "events/events.h"
 #include "game/building_definitions.h"
+#include "game/grid.h"
 #include "gfx/gfx.h"
 #include "gfx/render_pipeline.h"
 #include "gfx/scene_uniform.h"
-#include "gfx/terrain.h"
 
 Buildings::Model::Model(Mesh&& new_mesh, const glm::vec3& min_corner)
     : mesh(std::move(new_mesh)),
@@ -173,6 +173,7 @@ void Buildings::draw(
     SDL_GPURenderPass* pass,
     const glm::mat4& view_projection,
     const std::vector<BuildingPlacement>& placements,
+    std::uint32_t terrain_cells,
     const BuildingPlacement* preview
 ) const
 {
@@ -185,13 +186,13 @@ void Buildings::draw(
 
     for (const BuildingPlacement& placement : placements)
     {
-        drawPlacement(cmd, pass, view_projection, placement);
+        drawPlacement(cmd, pass, view_projection, placement, terrain_cells);
     }
 
     if (preview)
     {
         SDL_BindGPUGraphicsPipeline(pass, preview_pipeline);
-        drawPlacement(cmd, pass, view_projection, *preview);
+        drawPlacement(cmd, pass, view_projection, *preview, terrain_cells);
     }
 }
 
@@ -199,7 +200,8 @@ void Buildings::drawPlacement(
     SDL_GPUCommandBuffer* cmd,
     SDL_GPURenderPass* pass,
     const glm::mat4& view_projection,
-    const BuildingPlacement& placement
+    const BuildingPlacement& placement,
+    std::uint32_t terrain_cells
 ) const
 {
     const auto found = by_name.find(placement.name);
@@ -211,19 +213,20 @@ void Buildings::drawPlacement(
 
     const Model& model = models[found->second];
 
-    const float world_x =
-        static_cast<float>(placement.cell_x) * Terrain::kCellSize;
-    const float world_z =
-        static_cast<float>(placement.cell_z) * Terrain::kCellSize;
+    const glm::vec3 world = cell_position_to_world(
+        static_cast<float>(placement.cell_x),
+        static_cast<float>(placement.cell_z),
+        terrain_cells
+    );
 
     SceneUniform scene_uniform = {};
     scene_uniform.view_projection = view_projection;
     scene_uniform.model = glm::translate(
         glm::mat4(1.0f),
         glm::vec3(
-            world_x - model.bounds_min.x,
+            world.x - model.bounds_min.x,
             -model.bounds_min.y,
-            world_z - model.bounds_min.z
+            world.z - model.bounds_min.z
         )
     );
 

@@ -2,39 +2,24 @@
 
 #include <cstring>
 #include <iostream>
-#include <limits>
 
 #include <SDL3/SDL.h>
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "game/game_state.h"
+#include "game/grid.h"
 #include "gfx/gfx.h"
 #include "gfx/render_pipeline.h"
 #include "gfx/scene_uniform.h"
-#include "gfx/terrain.h"
 #include "gfx/vertex.h"
 
 static bool has_street_cell(
-    const std::set<std::pair<std::uint32_t, std::uint32_t>>& cells,
+    const std::set<std::pair<std::int64_t, std::int64_t>>& cells,
     std::int64_t cell_x,
     std::int64_t cell_z
 )
 {
-    if (cell_x < 0 || cell_z < 0) {
-        return false;
-    }
-
-    const std::int64_t max_cell =
-        static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max());
-
-    if (cell_x > max_cell || cell_z > max_cell) {
-        return false;
-    }
-
-    return cells.count({
-        static_cast<std::uint32_t>(cell_x),
-        static_cast<std::uint32_t>(cell_z)
-    }) != 0;
+    return cells.count({ cell_x, cell_z }) != 0;
 }
 
 MeshData Streets::buildTileMesh()
@@ -303,7 +288,8 @@ void Streets::draw(
     SDL_GPUCommandBuffer* cmd,
     SDL_GPURenderPass* pass,
     const glm::mat4& view_projection,
-    const std::set<std::pair<std::uint32_t, std::uint32_t>>& cells
+    const std::set<std::pair<std::int64_t, std::int64_t>>& cells,
+    std::uint32_t terrain_cells
 ) const
 {
     if (!valid() || cells.empty()) {
@@ -318,9 +304,9 @@ void Streets::draw(
     texture_binding.sampler = sampler;
     SDL_BindGPUFragmentSamplers(pass, 0, &texture_binding, 1);
 
-    for (const std::pair<std::uint32_t, std::uint32_t>& cell : cells) {
-        const std::int64_t cell_x = static_cast<std::int64_t>(cell.first);
-        const std::int64_t cell_z = static_cast<std::int64_t>(cell.second);
+    for (const std::pair<std::int64_t, std::int64_t>& cell : cells) {
+        const std::int64_t cell_x = cell.first;
+        const std::int64_t cell_z = cell.second;
 
         const bool north = has_street_cell(cells, cell_x, cell_z - 1);
         const bool east = has_street_cell(cells, cell_x + 1, cell_z);
@@ -330,15 +316,17 @@ void Streets::draw(
         const StreetTile tile =
             choose_street_tile(north, east, south, west);
 
+        const glm::vec3 world = cell_position_to_world(
+            static_cast<float>(cell.first),
+            static_cast<float>(cell.second),
+            terrain_cells
+        );
+
         SceneUniform scene_uniform = {};
         scene_uniform.view_projection = view_projection;
         scene_uniform.model = glm::translate(
             glm::mat4(1.0f),
-            glm::vec3(
-                static_cast<float>(cell.first) * Terrain::kCellSize,
-                0.005f,
-                static_cast<float>(cell.second) * Terrain::kCellSize
-            )
+            glm::vec3(world.x, 0.005f, world.z)
         );
 
         SDL_PushGPUVertexUniformData(

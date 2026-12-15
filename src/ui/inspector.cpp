@@ -325,9 +325,9 @@ void InspectorPanel::draw(
             std::snprintf(
                 position,
                 sizeof(position),
-                "(%u, %u)",
-                static_cast<unsigned int>(placement.cell_x),
-                static_cast<unsigned int>(placement.cell_z)
+                "(%lld, %lld)",
+                static_cast<long long>(placement.cell_x),
+                static_cast<long long>(placement.cell_z)
             );
             draw_key_value("Position", position);
 

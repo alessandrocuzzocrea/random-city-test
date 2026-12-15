@@ -13,6 +13,7 @@
 #include "events/events.h"
 #include "game/building_definitions.h"
 #include "game/game_state.h"
+#include "game/grid.h"
 #include "gfx/camera.h"
 #include "gfx/camera_controller.h"
 #include "ui/ui_context.h"
@@ -84,6 +85,28 @@ struct UiFixture {
     UiStateMachine ui;
 };
 
+static ScreenInput input_for_cell(UiFixture& fixture, float cell_x, float cell_z)
+{
+    const float aspect = 800.0f / 600.0f;
+    const glm::mat4 view_projection =
+        fixture.camera.active().viewProjection(aspect);
+    const glm::vec3 world = cell_position_to_world(
+        cell_x + 0.5f,
+        cell_z + 0.5f,
+        fixture.engine.terrain_cells
+    );
+    const glm::vec4 clip = view_projection *
+        glm::vec4(world.x, world.y, world.z, 1.0f);
+    const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+
+    ScreenInput input;
+    input.display_w = 800.0f;
+    input.display_h = 600.0f;
+    input.mouse_x = (ndc.x * 0.5f + 0.5f) * input.display_w;
+    input.mouse_y = (1.0f - (ndc.y * 0.5f + 0.5f)) * input.display_h;
+    return input;
+}
+
 void collect_logs(EventBus& bus, std::vector<std::string>& logs)
 {
     bus.subscribe([&logs](const Event& event) {
@@ -148,12 +171,13 @@ TEST_CASE("UI machine Esc only cancels placing", "[ui_fsm]")
 TEST_CASE("UI machine hover only when looking at ground", "[ui_fsm]")
 {
     UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
     const ScreenInput input = center_input();
 
     fixture.ui.update(0.0f, input);
     REQUIRE(fixture.ui.hover().has_value());
-    CHECK(fixture.ui.hover()->x == 7);
-    CHECK(fixture.ui.hover()->z == 7);
+    CHECK(fixture.ui.hover()->x == 0);
+    CHECK(fixture.ui.hover()->z == 0);
 
     ScreenInput over_ui = input;
     over_ui.mouse_over_ui = true;
@@ -189,19 +213,19 @@ TEST_CASE("UI machine preview and placement", "[ui_fsm]")
 
     REQUIRE(fixture.ui.preview() != nullptr);
     CHECK(fixture.ui.preview()->name == "house_1");
-    CHECK(fixture.ui.preview()->cell_x == 7);
-    CHECK(fixture.ui.preview()->cell_z == 7);
+    CHECK(fixture.ui.preview()->cell_x == 0);
+    CHECK(fixture.ui.preview()->cell_z == 0);
 
     ScreenInput click = center_input();
     click.confirm_clicked = true;
     fixture.ui.update(0.0f, click);
 
     REQUIRE(fixture.game.buildingPlacements().size() == 1);
-    CHECK(fixture.game.buildingPlacements()[0].cell_x == 7);
+    CHECK(fixture.game.buildingPlacements()[0].cell_x == 0);
     CHECK(fixture.ui.top_is(StateKind::Placing));
 
     REQUIRE(logs.size() == 1);
-    CHECK(logs[0] == "placed house_1 at cell (7, 7), occupying 4 x 4 cells");
+    CHECK(logs[0] == "placed house_1 at cell (0, 0), occupying 4 x 4 cells");
 }
 
 TEST_CASE("UI machine out-of-bounds click is still validated", "[ui_fsm]")
@@ -215,7 +239,7 @@ TEST_CASE("UI machine out-of-bounds click is still validated", "[ui_fsm]")
 
     fixture.ui.begin_placing(&house);
 
-    ScreenInput click = center_input();
+    ScreenInput click = input_for_cell(fixture, 2.0f, 2.0f);
     click.confirm_clicked = true;
     fixture.ui.update(0.0f, click);
 
@@ -223,7 +247,7 @@ TEST_CASE("UI machine out-of-bounds click is still validated", "[ui_fsm]")
     CHECK(fixture.game.buildingPlacements().empty());
 
     REQUIRE(logs.size() == 1);
-    CHECK(logs[0] == "placeBuilding: house_1 does not fit at cell (7, 7)");
+    CHECK(logs[0] == "placeBuilding: house_1 does not fit at cell (2, 2)");
 }
 
 TEST_CASE("UI machine click without hover does nothing", "[ui_fsm]")
@@ -249,13 +273,17 @@ TEST_CASE("hover picks the agent under the cursor ray", "[ui_fsm]")
     EventBus bus;
     REQUIRE(game.spawnAgent(AgentKind::Person, 5.0, 5.0, 64, bus));
 
-    Camera camera(glm::vec3(5.0f, 10.0f, 15.0f), glm::vec3(5.0f, 0.9f, 5.0f));
+    const glm::vec3 world = cell_position_to_world(5.0f, 5.0f, 64);
+    Camera camera(
+        glm::vec3(world.x, 10.0f, world.z + 10.0f),
+        glm::vec3(world.x, 0.9f, world.z)
+    );
     HoverCell cell;
     cell.x = 5;
     cell.z = 5;
 
     const Agent* hovered =
-        find_hovered_agent(game.agents(), cell, camera, center_input());
+        find_hovered_agent(game.agents(), cell, camera, center_input(), 64);
 
     REQUIRE(hovered != nullptr);
     CHECK(hovered == &game.agents()[0]);
@@ -273,7 +301,7 @@ TEST_CASE("hover picks the agent standing on the hovered cell", "[ui_fsm]")
     cell.z = 5;
 
     const Agent* hovered =
-        find_hovered_agent(game.agents(), cell, camera, center_input());
+        find_hovered_agent(game.agents(), cell, camera, center_input(), 64);
 
     REQUIRE(hovered != nullptr);
     CHECK(hovered == &game.agents()[0]);
@@ -281,7 +309,7 @@ TEST_CASE("hover picks the agent standing on the hovered cell", "[ui_fsm]")
     cell.x = 6;
     cell.z = 6;
     CHECK(find_hovered_agent(
-        game.agents(), cell, camera, center_input()) == nullptr);
+        game.agents(), cell, camera, center_input(), 64) == nullptr);
 }
 
 TEST_CASE("building footprint picking covers the placement", "[ui_fsm]")
@@ -320,6 +348,7 @@ TEST_CASE("building footprint picking covers the placement", "[ui_fsm]")
 TEST_CASE("selection picks agents over buildings over terrain", "[ui_fsm]")
 {
     UiFixture fixture;
+    fixture.engine.terrain_cells = 64;
     const BuildingDefinitions definitions = make_selection_definitions();
 
     REQUIRE(fixture.game.placeBuilding(
@@ -330,7 +359,8 @@ TEST_CASE("selection picks agents over buildings over terrain", "[ui_fsm]")
         definitions,
         fixture.camera.active(),
         center_input(),
-        HoverCell{ 4, 4 }
+        HoverCell{ 4, 4 },
+        fixture.engine.terrain_cells
     );
     CHECK(building_selection.kind == SelectionKind::Building);
     CHECK(building_selection.index == 0);
@@ -340,7 +370,8 @@ TEST_CASE("selection picks agents over buildings over terrain", "[ui_fsm]")
         definitions,
         fixture.camera.active(),
         center_input(),
-        HoverCell{ 10, 10 }
+        HoverCell{ 10, 10 },
+        fixture.engine.terrain_cells
     );
     CHECK(terrain_selection.kind == SelectionKind::Terrain);
     CHECK(terrain_selection.cell_x == 10);
@@ -349,9 +380,10 @@ TEST_CASE("selection picks agents over buildings over terrain", "[ui_fsm]")
     REQUIRE(fixture.game.spawnAgent(
         AgentKind::Person, 4.0, 4.0, 64, fixture.bus));
 
+    const glm::vec3 world = cell_position_to_world(4.0f, 4.0f, 64);
     Camera camera(
-        glm::vec3(4.0f, 10.0f, 14.0f),
-        glm::vec3(4.0f, 0.9f, 4.0f)
+        glm::vec3(world.x, 10.0f, world.z + 10.0f),
+        glm::vec3(world.x, 0.9f, world.z)
     );
 
     Selection agent_selection = pick_selection(
@@ -359,27 +391,32 @@ TEST_CASE("selection picks agents over buildings over terrain", "[ui_fsm]")
         definitions,
         camera,
         center_input(),
-        HoverCell{ 4, 4 }
+        HoverCell{ 4, 4 },
+        fixture.engine.terrain_cells
     );
     CHECK(agent_selection.kind == SelectionKind::Agent);
     CHECK(agent_selection.index == 0);
 }
 
-static ScreenInput input_for_cell(UiFixture& fixture, float cell_x, float cell_z)
+TEST_CASE("hover maps centered world coordinates to cells", "[ui_fsm]")
 {
-    const float aspect = 800.0f / 600.0f;
-    const glm::mat4 view_projection =
-        fixture.camera.active().viewProjection(aspect);
-    const glm::vec4 clip = view_projection *
-        glm::vec4(cell_x + 0.5f, 0.0f, cell_z + 0.5f, 1.0f);
-    const glm::vec3 ndc = glm::vec3(clip) / clip.w;
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 7;
 
-    ScreenInput input;
-    input.display_w = 800.0f;
-    input.display_h = 600.0f;
-    input.mouse_x = (ndc.x * 0.5f + 0.5f) * input.display_w;
-    input.mouse_y = (1.0f - (ndc.y * 0.5f + 0.5f)) * input.display_h;
-    return input;
+    fixture.ui.update(0.0f, center_input());
+    REQUIRE(fixture.ui.hover().has_value());
+    CHECK(fixture.ui.hover()->x == 0);
+    CHECK(fixture.ui.hover()->z == 0);
+
+    fixture.ui.update(0.0f, input_for_cell(fixture, -3.0f, -3.0f));
+    REQUIRE(fixture.ui.hover().has_value());
+    CHECK(fixture.ui.hover()->x == -3);
+    CHECK(fixture.ui.hover()->z == -3);
+
+    fixture.ui.update(0.0f, input_for_cell(fixture, 3.0f, 3.0f));
+    REQUIRE(fixture.ui.hover().has_value());
+    CHECK(fixture.ui.hover()->x == 3);
+    CHECK(fixture.ui.hover()->z == 3);
 }
 
 TEST_CASE("street tool enters street mode without building preview", "[ui_fsm]")
@@ -407,9 +444,9 @@ TEST_CASE("street tool click paints one cell and stays active", "[ui_fsm]")
     fixture.ui.update(0.0f, click);
 
     REQUIRE(fixture.ui.hover().has_value());
-    CHECK(fixture.ui.hover()->x == 7);
-    CHECK(fixture.ui.hover()->z == 7);
-    CHECK(fixture.game.hasStreet(7, 7));
+    CHECK(fixture.ui.hover()->x == 0);
+    CHECK(fixture.ui.hover()->z == 0);
+    CHECK(fixture.game.hasStreet(0, 0));
     CHECK(fixture.game.streetCells().size() == 1);
     CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
     CHECK(fixture.ui.placing() == nullptr);
@@ -427,32 +464,33 @@ TEST_CASE("street tool drag paints the line between hover cells", "[ui_fsm]")
     click.confirm_clicked = true;
     click.confirm_held = true;
     fixture.ui.update(0.0f, click);
-    REQUIRE(fixture.game.hasStreet(7, 7));
+    REQUIRE(fixture.game.hasStreet(0, 0));
 
-    ScreenInput drag = input_for_cell(fixture, 9.0f, 9.0f);
+    ScreenInput drag = input_for_cell(fixture, 2.0f, 2.0f);
     drag.confirm_held = true;
     fixture.ui.update(0.0f, drag);
 
-    CHECK(fixture.game.hasStreet(8, 8));
-    CHECK(fixture.game.hasStreet(9, 9));
-    CHECK_FALSE(fixture.game.hasStreet(8, 7));
-    CHECK_FALSE(fixture.game.hasStreet(7, 8));
+    CHECK(fixture.game.hasStreet(0, 0));
+    CHECK(fixture.game.hasStreet(1, 1));
+    CHECK(fixture.game.hasStreet(2, 2));
+    CHECK_FALSE(fixture.game.hasStreet(1, 0));
+    CHECK_FALSE(fixture.game.hasStreet(0, 1));
     CHECK(fixture.game.streetCells().size() == 3);
 
     ScreenInput release = drag;
     release.confirm_held = false;
     fixture.ui.update(0.0f, release);
 
-    ScreenInput stray_drag = input_for_cell(fixture, 10.0f, 7.0f);
+    ScreenInput stray_drag = input_for_cell(fixture, 3.0f, 0.0f);
     stray_drag.confirm_held = true;
     fixture.ui.update(0.0f, stray_drag);
     CHECK(fixture.game.streetCells().size() == 3);
 
-    ScreenInput click_again = input_for_cell(fixture, 10.0f, 7.0f);
+    ScreenInput click_again = input_for_cell(fixture, 3.0f, 0.0f);
     click_again.confirm_clicked = true;
     click_again.confirm_held = true;
     fixture.ui.update(0.0f, click_again);
-    CHECK(fixture.game.hasStreet(10, 7));
+    CHECK(fixture.game.hasStreet(3, 0));
 }
 
 TEST_CASE("street tool paints nothing when terrain is too small", "[ui_fsm]")
@@ -462,7 +500,7 @@ TEST_CASE("street tool paints nothing when terrain is too small", "[ui_fsm]")
 
     fixture.ui.begin_street_tool();
 
-    ScreenInput click = center_input();
+    ScreenInput click = input_for_cell(fixture, 4.0f, 4.0f);
     click.confirm_clicked = true;
     click.confirm_held = true;
     fixture.ui.update(0.0f, click);
@@ -470,8 +508,8 @@ TEST_CASE("street tool paints nothing when terrain is too small", "[ui_fsm]")
     CHECK(fixture.game.streetCells().empty());
     CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
     REQUIRE(fixture.ui.hover().has_value());
-    CHECK(fixture.ui.hover()->x == 7);
-    CHECK(fixture.ui.hover()->z == 7);
+    CHECK(fixture.ui.hover()->x == 4);
+    CHECK(fixture.ui.hover()->z == 4);
 }
 
 TEST_CASE("street tool Esc exits and keeps placed streets", "[ui_fsm]")
@@ -489,7 +527,7 @@ TEST_CASE("street tool Esc exits and keeps placed streets", "[ui_fsm]")
     fixture.ui.cancel();
 
     CHECK(fixture.ui.top_is(StateKind::Explore));
-    CHECK(fixture.game.hasStreet(7, 7));
+    CHECK(fixture.game.hasStreet(0, 0));
 }
 
 TEST_CASE("street tool and building placement replace each other", "[ui_fsm]")
@@ -517,7 +555,7 @@ TEST_CASE("street tool does not paint on a building footprint", "[ui_fsm]")
     fixture.engine.terrain_cells = 16;
 
     REQUIRE(fixture.game.placeBuilding(
-        "house_1", 4, 4, 7, 7, 16, fixture.bus));
+        "house_1", 4, 4, -1, -1, 16, fixture.bus));
 
     fixture.ui.begin_street_tool();
 
@@ -526,7 +564,7 @@ TEST_CASE("street tool does not paint on a building footprint", "[ui_fsm]")
     click.confirm_held = true;
     fixture.ui.update(0.0f, click);
 
-    CHECK_FALSE(fixture.game.hasStreet(7, 7));
+    CHECK_FALSE(fixture.game.hasStreet(0, 0));
     CHECK(fixture.game.streetCells().empty());
     CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
 }
@@ -548,7 +586,7 @@ TEST_CASE("bulldozer click removes streets and buildings", "[ui_fsm]")
     UiFixture fixture;
     fixture.engine.terrain_cells = 16;
 
-    REQUIRE(fixture.game.placeStreet(7, 7, 16));
+    REQUIRE(fixture.game.placeStreet(0, 0, 16));
 
     fixture.ui.begin_bulldozer_tool();
 
@@ -557,12 +595,12 @@ TEST_CASE("bulldozer click removes streets and buildings", "[ui_fsm]")
     click.confirm_held = true;
     fixture.ui.update(0.0f, click);
 
-    CHECK_FALSE(fixture.game.hasStreet(7, 7));
+    CHECK_FALSE(fixture.game.hasStreet(0, 0));
     CHECK(fixture.game.streetCells().empty());
     CHECK(fixture.ui.top_is(StateKind::Bulldozing));
 
     REQUIRE(fixture.game.placeBuilding(
-        "house_1", 4, 4, 7, 7, 16, fixture.bus));
+        "house_1", 4, 4, -1, -1, 16, fixture.bus));
 
     fixture.ui.update(0.0f, click);
 
@@ -574,10 +612,10 @@ TEST_CASE("bulldozer drag removes the line between hover cells", "[ui_fsm]")
     UiFixture fixture;
     fixture.engine.terrain_cells = 16;
 
-    for (std::int64_t i = 7; i <= 9; ++i) {
+    for (std::int64_t i = 0; i <= 2; ++i) {
         REQUIRE(fixture.game.placeStreet(i, i, 16));
     }
-    REQUIRE(fixture.game.placeStreet(8, 7, 16));
+    REQUIRE(fixture.game.placeStreet(1, 0, 16));
 
     fixture.ui.begin_bulldozer_tool();
 
@@ -586,14 +624,14 @@ TEST_CASE("bulldozer drag removes the line between hover cells", "[ui_fsm]")
     click.confirm_held = true;
     fixture.ui.update(0.0f, click);
 
-    ScreenInput drag = input_for_cell(fixture, 9.0f, 9.0f);
+    ScreenInput drag = input_for_cell(fixture, 2.0f, 2.0f);
     drag.confirm_held = true;
     fixture.ui.update(0.0f, drag);
 
-    CHECK_FALSE(fixture.game.hasStreet(7, 7));
-    CHECK_FALSE(fixture.game.hasStreet(8, 8));
-    CHECK_FALSE(fixture.game.hasStreet(9, 9));
-    CHECK(fixture.game.hasStreet(8, 7));
+    CHECK_FALSE(fixture.game.hasStreet(0, 0));
+    CHECK_FALSE(fixture.game.hasStreet(1, 1));
+    CHECK_FALSE(fixture.game.hasStreet(2, 2));
+    CHECK(fixture.game.hasStreet(1, 0));
     CHECK(fixture.game.streetCells().size() == 1);
 }
 
@@ -602,17 +640,17 @@ TEST_CASE("bulldozer ignores out-of-bounds hover", "[ui_fsm]")
     UiFixture fixture;
     fixture.engine.terrain_cells = 16;
 
-    REQUIRE(fixture.game.placeStreet(7, 7, 16));
+    REQUIRE(fixture.game.placeStreet(0, 0, 16));
     fixture.engine.terrain_cells = 7;
 
     fixture.ui.begin_bulldozer_tool();
 
-    ScreenInput click = center_input();
+    ScreenInput click = input_for_cell(fixture, 4.0f, 4.0f);
     click.confirm_clicked = true;
     click.confirm_held = true;
     fixture.ui.update(0.0f, click);
 
-    CHECK(fixture.game.hasStreet(7, 7));
+    CHECK(fixture.game.hasStreet(0, 0));
     CHECK(fixture.ui.top_is(StateKind::Bulldozing));
 }
 
@@ -621,7 +659,7 @@ TEST_CASE("bulldozer Esc exits and keeps changes", "[ui_fsm]")
     UiFixture fixture;
     fixture.engine.terrain_cells = 16;
 
-    REQUIRE(fixture.game.placeStreet(7, 7, 16));
+    REQUIRE(fixture.game.placeStreet(0, 0, 16));
 
     fixture.ui.begin_bulldozer_tool();
 
@@ -633,7 +671,7 @@ TEST_CASE("bulldozer Esc exits and keeps changes", "[ui_fsm]")
     fixture.ui.cancel();
 
     CHECK(fixture.ui.top_is(StateKind::Explore));
-    CHECK_FALSE(fixture.game.hasStreet(7, 7));
+    CHECK_FALSE(fixture.game.hasStreet(0, 0));
 }
 
 TEST_CASE("bulldozer replaces and is replaced by other tools", "[ui_fsm]")

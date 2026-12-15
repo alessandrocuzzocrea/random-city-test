@@ -8,6 +8,8 @@
 #include <queue>
 #include <vector>
 
+#include "game/grid.h"
+
 namespace
 {
 struct OpenNode
@@ -72,7 +74,7 @@ bool find_grid_path(
     int goal_z,
     std::uint32_t terrain_cells,
     const std::vector<BuildingPlacement>& buildings,
-    const std::set<std::pair<std::uint32_t, std::uint32_t>>& streets,
+    const std::set<std::pair<std::int64_t, std::int64_t>>& streets,
     std::vector<PathCell>& path
 )
 {
@@ -83,13 +85,17 @@ bool find_grid_path(
         return false;
     }
 
-    const std::int64_t terrain_size = static_cast<std::int64_t>(terrain_cells);
+    const std::int64_t first_cell = min_cell_index(terrain_cells);
+    const std::int64_t end_cell = end_cell_index(terrain_cells);
 
-    if (start_x < 0 || start_z < 0 || goal_x < 0 || goal_z < 0 ||
-        static_cast<std::int64_t>(start_x) >= terrain_size ||
-        static_cast<std::int64_t>(start_z) >= terrain_size ||
-        static_cast<std::int64_t>(goal_x) >= terrain_size ||
-        static_cast<std::int64_t>(goal_z) >= terrain_size)
+    if (static_cast<std::int64_t>(start_x) < first_cell ||
+        static_cast<std::int64_t>(start_z) < first_cell ||
+        static_cast<std::int64_t>(goal_x) < first_cell ||
+        static_cast<std::int64_t>(goal_z) < first_cell ||
+        static_cast<std::int64_t>(start_x) >= end_cell ||
+        static_cast<std::int64_t>(start_z) >= end_cell ||
+        static_cast<std::int64_t>(goal_x) >= end_cell ||
+        static_cast<std::int64_t>(goal_z) >= end_cell)
     {
         return false;
     }
@@ -101,11 +107,15 @@ bool find_grid_path(
 
     const std::size_t side = static_cast<std::size_t>(terrain_cells);
     const std::size_t start_index =
-        static_cast<std::size_t>(start_z) * side
-        + static_cast<std::size_t>(start_x);
+        static_cast<std::size_t>(
+            static_cast<std::int64_t>(start_z) - first_cell) * side
+        + static_cast<std::size_t>(
+            static_cast<std::int64_t>(start_x) - first_cell);
     const std::size_t goal_index =
-        static_cast<std::size_t>(goal_z) * side
-        + static_cast<std::size_t>(goal_x);
+        static_cast<std::size_t>(
+            static_cast<std::int64_t>(goal_z) - first_cell) * side
+        + static_cast<std::size_t>(
+            static_cast<std::int64_t>(goal_x) - first_cell);
 
     const std::size_t cell_count = side * side;
     const int max_cost = std::numeric_limits<int>::max();
@@ -144,8 +154,12 @@ bool find_grid_path(
             while (true)
             {
                 reversed.push_back(PathCell{
-                    static_cast<int>(current % side),
-                    static_cast<int>(current / side)
+                    static_cast<int>(
+                        first_cell
+                        + static_cast<std::int64_t>(current % side)),
+                    static_cast<int>(
+                        first_cell
+                        + static_cast<std::int64_t>(current / side))
                 });
 
                 if (current == start_index)
@@ -161,17 +175,22 @@ bool find_grid_path(
             return true;
         }
 
-        const int current_x = static_cast<int>(node.index % side);
-        const int current_z = static_cast<int>(node.index / side);
+        const int current_x = static_cast<int>(
+            first_cell
+            + static_cast<std::int64_t>(node.index % side));
+        const int current_z = static_cast<int>(
+            first_cell
+            + static_cast<std::int64_t>(node.index / side));
 
         for (int direction = 0; direction < 4; ++direction)
         {
             const int next_x = current_x + dx[direction];
             const int next_z = current_z + dz[direction];
 
-            if (next_x < 0 || next_z < 0 ||
-                static_cast<std::int64_t>(next_x) >= terrain_size ||
-                static_cast<std::int64_t>(next_z) >= terrain_size)
+            if (static_cast<std::int64_t>(next_x) < first_cell ||
+                static_cast<std::int64_t>(next_z) < first_cell ||
+                static_cast<std::int64_t>(next_x) >= end_cell ||
+                static_cast<std::int64_t>(next_z) >= end_cell)
             {
                 continue;
             }
@@ -182,12 +201,14 @@ bool find_grid_path(
             }
 
             const std::size_t next_index =
-                static_cast<std::size_t>(next_z) * side
-                + static_cast<std::size_t>(next_x);
+                static_cast<std::size_t>(
+                    static_cast<std::int64_t>(next_z) - first_cell) * side
+                + static_cast<std::size_t>(
+                    static_cast<std::int64_t>(next_x) - first_cell);
 
             const bool is_street = streets.count({
-                static_cast<std::uint32_t>(next_x),
-                static_cast<std::uint32_t>(next_z)
+                static_cast<std::int64_t>(next_x),
+                static_cast<std::int64_t>(next_z)
             }) != 0;
             const int step_cost = is_street ? 1 : 4;
             const int next_g = node.g + step_cost;

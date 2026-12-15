@@ -9,11 +9,11 @@
 
 #include "events/event_bus.h"
 #include "events/events.h"
+#include "game/grid.h"
 #include "gfx/gfx.h"
 #include "gfx/mesh_data.h"
 #include "gfx/render_pipeline.h"
 #include "gfx/scene_uniform.h"
-#include "gfx/terrain.h"
 #include "gfx/vertex.h"
 
 namespace
@@ -166,7 +166,8 @@ void Agents::draw(
     SDL_GPUCommandBuffer* cmd,
     SDL_GPURenderPass* pass,
     const glm::mat4& view_projection,
-    const std::vector<Agent>& agents
+    const std::vector<Agent>& agents,
+    std::uint32_t terrain_cells
 ) const
 {
     if (!valid())
@@ -178,7 +179,7 @@ void Agents::draw(
 
     for (const Agent& agent : agents)
     {
-        drawAgent(cmd, pass, view_projection, agent);
+        drawAgent(cmd, pass, view_projection, agent, terrain_cells);
     }
 }
 
@@ -186,7 +187,8 @@ void Agents::drawAgent(
     SDL_GPUCommandBuffer* cmd,
     SDL_GPURenderPass* pass,
     const glm::mat4& view_projection,
-    const Agent& agent
+    const Agent& agent,
+    std::uint32_t terrain_cells
 ) const
 {
     const std::size_t index = static_cast<std::size_t>(agent.kind);
@@ -198,15 +200,17 @@ void Agents::drawAgent(
 
     const Mesh& model = models[index];
 
+    const glm::vec3 world = cell_position_to_world(
+        agent.cell_x,
+        agent.cell_z,
+        terrain_cells
+    );
+
     SceneUniform scene_uniform = {};
     scene_uniform.view_projection = view_projection;
     scene_uniform.model = glm::translate(
         glm::mat4(1.0f),
-        glm::vec3(
-            agent.cell_x * Terrain::kCellSize,
-            0.0f,
-            agent.cell_z * Terrain::kCellSize
-        )
+        glm::vec3(world.x, 0.0f, world.z)
     );
 
     SDL_PushGPUVertexUniformData(

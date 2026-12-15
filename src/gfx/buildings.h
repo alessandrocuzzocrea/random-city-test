@@ -39,6 +39,7 @@ public:
         SDL_GPURenderPass* pass,
         const glm::mat4& view_projection,
         const std::vector<BuildingPlacement>& placements,
+        std::uint32_t terrain_cells,
         const BuildingPlacement* preview = nullptr
     ) const;
 
@@ -47,7 +48,8 @@ private:
         SDL_GPUCommandBuffer* cmd,
         SDL_GPURenderPass* pass,
         const glm::mat4& view_projection,
-        const BuildingPlacement& placement
+        const BuildingPlacement& placement,
+        std::uint32_t terrain_cells
     ) const;
 
     struct Model {

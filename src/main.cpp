@@ -33,10 +33,12 @@
 #include "events/events.h"
 #include "game/building_definitions.h"
 #include "game/game_state.h"
+#include "game/grid.h"
 #include "game/lua_game.h"
 #include "game/simulation.h"
 #include "gfx/camera_controller.h"
 #include "gfx/agents.h"
+#include "gfx/axes.h"
 #include "gfx/buildings.h"
 #include "gfx/gfx.h"
 #include "gfx/scene_uniform.h"
@@ -392,7 +394,6 @@ int main() {
     bool relative_mouse = false;
 
     UiContext ui_context{ camera, gameState, engineState, eventBus };
-    ui_context.cell_size = Terrain::kCellSize;
     UiStateMachine ui(ui_context);
     InspectorPanel inspector;
 
@@ -421,6 +422,17 @@ int main() {
         }
 
         std::cout << "Terrain ready!\n";
+
+        Axes axes(
+            gfx,
+            SDL_GetGPUSwapchainTextureFormat(gpu, window),
+            scene_depth_format
+        );
+
+        if (!axes.valid()) {
+            std::cerr << "Axes creation failed\n";
+            return 1;
+        }
 
         Streets streets(
             gfx,
@@ -645,7 +657,8 @@ int main() {
                         definitions,
                         camera.active(),
                         screen_input,
-                        *hover
+                        *hover,
+                        engineState.terrain_cells
                     ));
                 }
             }
@@ -698,10 +711,10 @@ int main() {
                     selection.index < gameState.agents().size())
                 {
                     const Agent& agent = gameState.agents()[selection.index];
-                    camera.focus_on(glm::vec3(
-                        agent.cell_x * Terrain::kCellSize,
-                        0.0f,
-                        agent.cell_z * Terrain::kCellSize
+                    camera.focus_on(cell_position_to_world(
+                        agent.cell_x,
+                        agent.cell_z,
+                        engineState.terrain_cells
                     ));
                 }
                 else if (selection.kind == SelectionKind::Building &&
@@ -711,14 +724,16 @@ int main() {
                     const BuildingPlacement& placement =
                         gameState.buildingPlacements()[selection.index];
                     const float center_x =
-                        (static_cast<float>(placement.cell_x)
-                            + static_cast<float>(placement.width_m) * 0.5f)
-                        * Terrain::kCellSize;
+                        static_cast<float>(placement.cell_x)
+                        + static_cast<float>(placement.width_m) * 0.5f;
                     const float center_z =
-                        (static_cast<float>(placement.cell_z)
-                            + static_cast<float>(placement.depth_m) * 0.5f)
-                        * Terrain::kCellSize;
-                    camera.focus_on(glm::vec3(center_x, 0.0f, center_z));
+                        static_cast<float>(placement.cell_z)
+                        + static_cast<float>(placement.depth_m) * 0.5f;
+                    camera.focus_on(cell_position_to_world(
+                        center_x,
+                        center_z,
+                        engineState.terrain_cells
+                    ));
                 }
             }
 
@@ -729,7 +744,8 @@ int main() {
                     gameState.agents(),
                     *hover,
                     camera.active(),
-                    screen_input
+                    screen_input,
+                    engineState.terrain_cells
                 );
 
                 draw_hover_label(
@@ -739,6 +755,22 @@ int main() {
                     hovered_agent
                 );
             }
+
+            float aspect = 1.0f;
+            if (swapchain_height > 0) {
+                aspect = static_cast<float>(swapchain_width) /
+                         static_cast<float>(swapchain_height);
+            }
+
+            const glm::mat4 view_projection =
+                camera.active().viewProjection(aspect);
+
+            draw_axis_labels(
+                view_projection,
+                Axes::x_label_position(),
+                Axes::y_label_position(),
+                Axes::z_label_position()
+            );
 
             ImGui::Render();
 
@@ -773,19 +805,6 @@ int main() {
             viewport.max_depth = 1.0f;
             SDL_SetGPUViewport(pass, &viewport);
 
-            int pixel_width = 0;
-            int pixel_height = 0;
-            SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height);
-
-            float aspect = 1.0f;
-            if (pixel_height > 0) {
-                aspect = static_cast<float>(pixel_width) /
-                         static_cast<float>(pixel_height);
-            }
-
-            const glm::mat4 view_projection =
-                camera.active().viewProjection(aspect);
-
             // The terrain and grid also use the mesh shader. Give them an
             // identity model matrix so they stay where they are.
             SceneUniform scene_uniform = {};
@@ -798,7 +817,15 @@ int main() {
 
             terrain.draw(pass);
 
-            streets.draw(cmd, pass, view_projection, gameState.streetCells());
+            axes.draw(pass);
+
+            streets.draw(
+                cmd,
+                pass,
+                view_projection,
+                gameState.streetCells(),
+                engineState.terrain_cells
+            );
 
             const BuildingPlacement* preview = ui.preview();
 
@@ -807,10 +834,17 @@ int main() {
                 pass,
                 view_projection,
                 gameState.buildingPlacements(),
+                engineState.terrain_cells,
                 preview
             );
 
-            agents.draw(cmd, pass, view_projection, gameState.agents());
+            agents.draw(
+                cmd,
+                pass,
+                view_projection,
+                gameState.agents(),
+                engineState.terrain_cells
+            );
 
             SDL_EndGPURenderPass(pass);
 

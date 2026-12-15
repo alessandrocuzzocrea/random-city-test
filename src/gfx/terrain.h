@@ -10,8 +10,6 @@ class GFX;
 
 class Terrain {
 public:
-    static const float kCellSize;
-
     Terrain(
         GFX& gfx,
         std::uint32_t cells,

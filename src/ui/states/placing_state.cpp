@@ -4,6 +4,7 @@
 
 #include "engine_state.h"
 #include "game/building_definitions.h"
+#include "game/grid.h"
 #include "gfx/camera_controller.h"
 #include "ui/ui_context.h"
 #include "ui/ui_fsm.h"
@@ -31,21 +32,21 @@ void PlacingState::on_update(float, const ScreenInput& input)
         return;
     }
 
-    const std::int64_t terrain_cells =
-        static_cast<std::int64_t>(ctx.engine_state.terrain_cells);
+    const std::int64_t first_cell =
+        min_cell_index(ctx.engine_state.terrain_cells);
+    const std::int64_t last_cell =
+        end_cell_index(ctx.engine_state.terrain_cells);
 
     const bool fits =
-        hover_cell->x >= 0 &&
-        hover_cell->z >= 0 &&
-        hover_cell->x + definition->width_m <= terrain_cells &&
-        hover_cell->z + definition->depth_m <= terrain_cells;
+        hover_cell->x >= first_cell &&
+        hover_cell->z >= first_cell &&
+        hover_cell->x <= last_cell - definition->width_m &&
+        hover_cell->z <= last_cell - definition->depth_m;
 
     if (fits) {
         preview_placement.name = definition->name;
-        preview_placement.cell_x =
-            static_cast<std::uint32_t>(hover_cell->x);
-        preview_placement.cell_z =
-            static_cast<std::uint32_t>(hover_cell->z);
+        preview_placement.cell_x = hover_cell->x;
+        preview_placement.cell_z = hover_cell->z;
         preview_valid = true;
     }
 

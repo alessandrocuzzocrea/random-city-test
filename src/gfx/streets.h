@@ -31,7 +31,8 @@ public:
         SDL_GPUCommandBuffer* cmd,
         SDL_GPURenderPass* pass,
         const glm::mat4& view_projection,
-        const std::set<std::pair<std::uint32_t, std::uint32_t>>& cells
+        const std::set<std::pair<std::int64_t, std::int64_t>>& cells,
+        std::uint32_t terrain_cells
     ) const;
 
 private:
