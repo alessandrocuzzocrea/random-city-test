@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <iostream>
 #include <string>
 
@@ -47,6 +48,16 @@ int main()
     } else if (engine_state.terrain_cells == 0) {
         std::cerr << "lua check failed: game.setTerrainSize was not called\n";
         return 1;
+    } else {
+        const std::size_t expected =
+            static_cast<std::size_t>(engine_state.terrain_cells)
+            * static_cast<std::size_t>(engine_state.terrain_cells);
+
+        if (game_state.terrainCellData().size() != expected) {
+            std::cerr
+                << "lua check failed: terrain cell data was not initialized\n";
+            return 1;
+        }
     }
 
     if (!initialized || lua_error) {

@@ -136,6 +136,16 @@ struct Agent
 
 std::string agent_display_name(const Agent& agent, std::size_t index);
 
+struct TerrainCellData
+{
+    float pollution = 0.0f;
+    float noise = 0.0f;
+    float radiation = 0.0f;
+    float beauty = 0.0f;
+    float crime = 0.0f;
+    float traffic = 0.0f;
+};
+
 class GameState {
 public:
     bool createResource(const std::string& name, std::int64_t amount);
@@ -162,6 +172,11 @@ public:
     bool hasStreet(std::int64_t cell_x, std::int64_t cell_z) const;
     bool removeStreet(std::int64_t cell_x, std::int64_t cell_z);
     const std::set<std::pair<std::int64_t, std::int64_t>>& streetCells() const;
+
+    void initializeTerrainCells(std::uint32_t cells);
+
+    std::vector<TerrainCellData>& terrainCellData();
+    const std::vector<TerrainCellData>& terrainCellData() const;
 
     bool removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z);
 
@@ -196,6 +211,8 @@ private:
     std::vector<BuildingPlacement> placedBuildings;
 
     std::set<std::pair<std::int64_t, std::int64_t>> street_cells;
+
+    std::vector<TerrainCellData> terrain_cell_data;
 
     std::vector<Agent> agent_list;
     std::vector<Group> group_list;
