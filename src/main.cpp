@@ -703,8 +703,6 @@ int main() {
                 }
             }
 
-            draw_time_controls(simulation);
-
             inspector.draw(gameState, definitions, engineState);
 
             if (inspector.is_open())

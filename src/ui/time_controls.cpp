@@ -1,5 +1,7 @@
 #include "time_controls.h"
 
+#include <cstdio>
+
 #include <imgui.h>
 
 #include "game/simulation.h"
@@ -34,15 +36,11 @@ void draw_game_menu(Simulation& simulation)
         ImGui::EndMenu();
     }
 
-    ImGui::EndMainMenuBar();
-}
-
-void draw_time_controls(Simulation& simulation)
-{
-    ImGui::Begin("Time");
-
     const GameClock clock = simulation.clock();
-    ImGui::Text(
+    char time_text[64];
+    std::snprintf(
+        time_text,
+        sizeof(time_text),
         "Year %d Month %d Day %d  %02d:%02d",
         clock.year,
         clock.month,
@@ -50,29 +48,13 @@ void draw_time_controls(Simulation& simulation)
         clock.hour,
         clock.minute);
 
-    if (ImGui::Button(simulation.paused() ? "Resume" : "Pause")) {
-        simulation.toggle_pause();
-    }
+    const float text_width = ImGui::CalcTextSize(time_text).x;
+    ImGui::SameLine();
+    ImGui::SetCursorPosX(
+        ImGui::GetWindowWidth()
+        - text_width
+        - ImGui::GetStyle().WindowPadding.x);
+    ImGui::TextUnformatted(time_text);
 
-    for (int index = 1; index < Simulation::SPEED_COUNT; ++index) {
-        ImGui::SameLine(0.0f, 6.0f);
-
-        const bool selected = simulation.speed_index() == index;
-
-        if (selected) {
-            ImGui::PushStyleColor(
-                ImGuiCol_Button,
-                ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));
-        }
-
-        if (ImGui::Button(SPEED_LABELS[index - 1])) {
-            simulation.set_speed(index);
-        }
-
-        if (selected) {
-            ImGui::PopStyleColor();
-        }
-    }
-
-    ImGui::End();
+    ImGui::EndMainMenuBar();
 }
