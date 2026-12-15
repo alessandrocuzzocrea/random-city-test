@@ -17,9 +17,22 @@ void draw_time_controls(Simulation& simulation)
 
     static const char* const labels[] = {"Hours", "Days", "Weeks", "Months", "Years"};
     for (int index = 1; index < Simulation::SPEED_COUNT; ++index) {
-        ImGui::SameLine();
-        if (ImGui::Selectable(labels[index - 1], simulation.speed_index() == index)) {
+        ImGui::SameLine(0.0f, 6.0f);
+
+        const bool selected = simulation.speed_index() == index;
+
+        if (selected) {
+            ImGui::PushStyleColor(
+                ImGuiCol_Button,
+                ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));
+        }
+
+        if (ImGui::Button(labels[index - 1])) {
             simulation.set_speed(index);
+        }
+
+        if (selected) {
+            ImGui::PopStyleColor();
         }
     }
 
