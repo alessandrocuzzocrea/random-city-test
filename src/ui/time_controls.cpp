@@ -15,10 +15,6 @@ const char* const SPEED_LABELS[] = {
 
 void draw_game_menu(Simulation& simulation)
 {
-    if (!ImGui::BeginMainMenuBar()) {
-        return;
-    }
-
     if (ImGui::BeginMenu("Game")) {
         if (ImGui::BeginMenu("Speed")) {
             for (int index = 1; index < Simulation::SPEED_COUNT; ++index) {
@@ -35,7 +31,10 @@ void draw_game_menu(Simulation& simulation)
 
         ImGui::EndMenu();
     }
+}
 
+void draw_game_time(Simulation& simulation)
+{
     const GameClock clock = simulation.clock();
     char time_text[64];
     std::snprintf(
@@ -55,6 +54,4 @@ void draw_game_menu(Simulation& simulation)
         - text_width
         - ImGui::GetStyle().WindowPadding.x);
     ImGui::TextUnformatted(time_text);
-
-    ImGui::EndMainMenuBar();
 }

@@ -193,7 +193,6 @@ int main() {
     });
 
     Console console(eventBus);
-    BuildingPalette building_palette;
 
     GameState gameState;
     Simulation simulation;
@@ -620,7 +619,17 @@ int main() {
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
 
-            draw_game_menu(simulation);
+            PaletteAction menu_action;
+            if (ImGui::BeginMainMenuBar()) {
+                draw_game_menu(simulation);
+                menu_action = draw_build_menu(
+                    definitions,
+                    ui.placing(),
+                    ui.top_is(StateKind::StreetPlacing),
+                    ui.top_is(StateKind::Bulldozing));
+                draw_game_time(simulation);
+                ImGui::EndMainMenuBar();
+            }
 
             ScreenInput screen_input;
             const bool* keys = SDL_GetKeyboardState(nullptr);
@@ -674,26 +683,19 @@ int main() {
 
             ImGui::End();
 
-            const PaletteAction palette_action = building_palette.draw(
-                definitions,
-                ui.placing(),
-                ui.top_is(StateKind::StreetPlacing),
-                ui.top_is(StateKind::Bulldozing)
-            );
-
-            if (palette_action.street) {
+            if (menu_action.street) {
                 ui.begin_street_tool();
             }
 
-            if (palette_action.bulldoze) {
+            if (menu_action.bulldoze) {
                 ui.begin_bulldozer_tool();
             }
 
-            if (palette_action.select != nullptr) {
-                ui.begin_placing(palette_action.select);
+            if (menu_action.select != nullptr) {
+                ui.begin_placing(menu_action.select);
             }
 
-            if (palette_action.cancel) {
+            if (menu_action.cancel) {
                 if (ui.top_is(StateKind::StreetPlacing)) {
                     ui.cancel_street_tool();
                 } else if (ui.top_is(StateKind::Bulldozing)) {
