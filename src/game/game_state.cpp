@@ -6,6 +6,7 @@
 
 #include "events/event_bus.h"
 #include "events/events.h"
+#include "game/building_definitions.h"
 #include "game/grid.h"
 #include "game/navigation.h"
 
@@ -187,6 +188,29 @@ HousingStatus group_housing_status(const Group& group)
         : HousingStatus::Housed;
 }
 
+void GameState::setBuildingDefinitions(
+    const BuildingDefinitions& new_definitions
+)
+{
+    definitions = &new_definitions;
+    refreshPowerGrid();
+}
+
+void GameState::refreshPowerGrid()
+{
+    if (definitions == nullptr) {
+        power_grid = PowerGridSummary{};
+        return;
+    }
+
+    power_grid = calculate_power_grid(placedBuildings, *definitions);
+}
+
+const PowerGridSummary& GameState::powerGrid() const
+{
+    return power_grid;
+}
+
 bool GameState::createResource(const std::string& name, std::int64_t amount)
 {
     if (name.empty()) {
@@ -236,6 +260,7 @@ bool GameState::placeBuilding(
     placement.width_m = width_m;
     placement.depth_m = depth_m;
     placedBuildings.push_back(placement);
+    refreshPowerGrid();
 
     std::ostringstream stream;
     stream << "placed " << name << " at cell (" << cell_x << ", " << cell_z
@@ -301,6 +326,7 @@ bool GameState::removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z)
             cell_z >= placement.cell_z &&
             cell_z < placement.cell_z + placement.depth_m) {
             placedBuildings.erase(placedBuildings.begin() + i);
+            refreshPowerGrid();
             return true;
         }
     }

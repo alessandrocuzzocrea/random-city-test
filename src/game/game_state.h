@@ -9,7 +9,10 @@
 #include <utility>
 #include <vector>
 
+#include "game/power_grid.h"
+
 class EventBus;
+class BuildingDefinitions;
 
 enum class StreetTile { Vertical = 0, Horizontal = 1, Intersection = 2 };
 
@@ -136,6 +139,8 @@ struct Agent
 
 class GameState {
 public:
+    void setBuildingDefinitions(const BuildingDefinitions& new_definitions);
+
     bool createResource(const std::string& name, std::int64_t amount);
 
     std::int64_t resourceAmount(const std::string& name) const;
@@ -151,6 +156,8 @@ public:
     );
 
     const std::vector<BuildingPlacement>& buildingPlacements() const;
+
+    const PowerGridSummary& powerGrid() const;
 
     bool placeStreet(
         std::int64_t cell_x,
@@ -193,6 +200,9 @@ private:
 
     std::vector<BuildingPlacement> placedBuildings;
 
+    const BuildingDefinitions* definitions = nullptr;
+    PowerGridSummary power_grid;
+
     std::set<std::pair<std::int64_t, std::int64_t>> street_cells;
 
     std::vector<Agent> agent_list;
@@ -202,6 +212,7 @@ private:
     BuildingId next_building_id = 1;
     std::mt19937 agent_random{ 2024u };
 
+    void refreshPowerGrid();
     bool pickAgentTarget(Agent& agent, std::uint32_t terrain_cells);
     bool spawnAgentWithGroup(
         AgentKind kind,

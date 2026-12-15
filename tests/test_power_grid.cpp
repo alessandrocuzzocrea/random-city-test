@@ -65,19 +65,28 @@ TEST_CASE("power grid sums production and consumption", "[power_grid]")
     REQUIRE(definitions.find("base:power_plan_1") != nullptr);
 
     GameState game_state;
+    game_state.setBuildingDefinitions(definitions);
 
     REQUIRE(game_state.placeBuilding(
         "base:house_1", 10, 10, 0, 0, 1024, event_bus));
     REQUIRE(game_state.placeBuilding(
         "base:power_plan_1", 10, 10, 20, 0, 1024, event_bus));
 
-    const PowerGridSummary grid =
-        calculate_power_grid(game_state.buildingPlacements(), definitions);
+    const PowerGridSummary& grid = game_state.powerGrid();
 
     CHECK(grid.production == Catch::Approx(25.0));
     CHECK(grid.consumption == Catch::Approx(10.0));
     CHECK(grid.satisfaction == Catch::Approx(1.0));
     CHECK(grid.powered == true);
+
+    CHECK(game_state.removeBuildingAt(20, 0));
+
+    const PowerGridSummary& after_removal = game_state.powerGrid();
+
+    CHECK(after_removal.production == Catch::Approx(0.0));
+    CHECK(after_removal.consumption == Catch::Approx(10.0));
+    CHECK(after_removal.satisfaction == Catch::Approx(0.0));
+    CHECK(after_removal.powered == false);
 }
 
 TEST_CASE("power grid equality counts as powered", "[power_grid]")
@@ -96,14 +105,14 @@ TEST_CASE("power grid equality counts as powered", "[power_grid]")
     REQUIRE(definitions.load(lua, event_bus, dir));
 
     GameState game_state;
+    game_state.setBuildingDefinitions(definitions);
 
     REQUIRE(game_state.placeBuilding(
         "base:house_1", 10, 10, 0, 0, 1024, event_bus));
     REQUIRE(game_state.placeBuilding(
         "base:power_plan_1", 10, 10, 20, 0, 1024, event_bus));
 
-    const PowerGridSummary grid =
-        calculate_power_grid(game_state.buildingPlacements(), definitions);
+    const PowerGridSummary& grid = game_state.powerGrid();
 
     CHECK(grid.production == Catch::Approx(10.0));
     CHECK(grid.consumption == Catch::Approx(10.0));
@@ -128,14 +137,14 @@ TEST_CASE("power grid shortage lowers satisfaction", "[power_grid]")
     REQUIRE(definitions.load(lua, event_bus, dir));
 
     GameState game_state;
+    game_state.setBuildingDefinitions(definitions);
 
     REQUIRE(game_state.placeBuilding(
         "base:house_1", 10, 10, 0, 0, 1024, event_bus));
     REQUIRE(game_state.placeBuilding(
         "base:power_plan_1", 10, 10, 20, 0, 1024, event_bus));
 
-    const PowerGridSummary grid =
-        calculate_power_grid(game_state.buildingPlacements(), definitions);
+    const PowerGridSummary& grid = game_state.powerGrid();
 
     CHECK(grid.production == Catch::Approx(5.0));
     CHECK(grid.consumption == Catch::Approx(10.0));
@@ -159,9 +168,9 @@ TEST_CASE("empty power grid is satisfied", "[power_grid]")
     REQUIRE(definitions.load(lua, event_bus, dir));
 
     GameState game_state;
+    game_state.setBuildingDefinitions(definitions);
 
-    const PowerGridSummary grid =
-        calculate_power_grid(game_state.buildingPlacements(), definitions);
+    const PowerGridSummary& grid = game_state.powerGrid();
 
     CHECK(grid.production == Catch::Approx(0.0));
     CHECK(grid.consumption == Catch::Approx(0.0));

@@ -666,8 +666,7 @@ int main() {
 
             ImGui::Begin("Loller City");
 
-            const PowerGridSummary power_grid = calculate_power_grid(
-                gameState.buildingPlacements(), definitions);
+            const PowerGridSummary& power_grid = gameState.powerGrid();
             ImGui::Text(
                 "Power: %.2f produced / %.2f used (%.0f%%)",
                 power_grid.production,

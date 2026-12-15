@@ -315,9 +315,8 @@ void register_game_api(
 
     game.set_function(
         "powerGrid",
-        [&lua, &game_state, &definitions]() {
-            const PowerGridSummary summary = calculate_power_grid(
-                game_state.buildingPlacements(), definitions);
+        [&lua, &game_state]() {
+            const PowerGridSummary& summary = game_state.powerGrid();
             sol::table result = lua.create_table();
             result["production"] = summary.production;
             result["consumption"] = summary.consumption;
@@ -535,6 +534,7 @@ bool init_game_lua(
     }
 
     definitions.load(lua, event_bus, *mods);
+    game_state.setBuildingDefinitions(definitions);
 
     load_mod_scripts(lua, event_bus, *mods, current_mod);
 
