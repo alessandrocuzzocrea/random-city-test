@@ -216,8 +216,7 @@ void InspectorPanel::draw(
 
         if (selection.kind == SelectionKind::Agent) {
             const Agent& agent = game_state.agents()[selection.index];
-            title = capitalized(agent_kind_name(agent.kind))
-                + " #" + std::to_string(selection.index + 1);
+            title = agent_display_name(agent, selection.index);
         } else if (selection.kind == SelectionKind::Building) {
             const BuildingPlacement& placement =
                 game_state.buildingPlacements()[selection.index];
@@ -409,8 +408,7 @@ void InspectorPanel::draw(
                             }
 
                             const std::string label =
-                                capitalized(agent_kind_name(agent.kind))
-                                + " #" + std::to_string(i + 1);
+                                agent_display_name(agent, i);
                             if (draw_link_row(label)) {
                                 requested = Selection{
                                     SelectionKind::Agent, i, 0, 0

@@ -123,6 +123,17 @@ const char* agent_kind_name(AgentKind kind)
     return kind == AgentKind::Person ? "person" : "unknown";
 }
 
+std::string agent_display_name(const Agent& agent, std::size_t index)
+{
+    std::string name = agent_kind_name(agent.kind);
+
+    if (!name.empty() && name[0] >= 'a' && name[0] <= 'z') {
+        name[0] = static_cast<char>(name[0] - 'a' + 'A');
+    }
+
+    return name + " #" + std::to_string(index + 1);
+}
+
 bool agent_kind_from_name(const std::string& name, AgentKind& kind)
 {
     if (name == "person")

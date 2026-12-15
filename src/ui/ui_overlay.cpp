@@ -120,7 +120,21 @@ void draw_hover_label(
     );
 
     if (hovered_agent) {
-        ImGui::TextUnformatted(agent_kind_name(hovered_agent->kind));
+        std::size_t agent_index = 0;
+        bool found_agent = false;
+
+        for (std::size_t i = 0; i < game_state.agents().size(); ++i) {
+            if (&game_state.agents()[i] == hovered_agent) {
+                agent_index = i;
+                found_agent = true;
+                break;
+            }
+        }
+
+        const std::string label = found_agent
+            ? agent_display_name(*hovered_agent, agent_index)
+            : agent_kind_name(hovered_agent->kind);
+        ImGui::TextUnformatted(label.c_str());
     } else if (hovered_building) {
         ImGui::TextUnformatted(hovered_building->display_name.c_str());
     } else {
