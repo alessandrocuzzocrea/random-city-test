@@ -208,7 +208,6 @@ int main() {
     });
 
     Console console(eventBus);
-    BuildingPalette building_palette;
 
     GameState gameState;
     Simulation simulation;
@@ -521,7 +520,7 @@ int main() {
                     if (event.key.scancode == SDL_SCANCODE_SPACE) {
                         simulation.toggle_pause();
                     } else if (event.key.scancode >= SDL_SCANCODE_1 &&
-                               event.key.scancode <= SDL_SCANCODE_4) {
+                               event.key.scancode <= SDL_SCANCODE_6) {
                         simulation.set_speed(
                             static_cast<int>(event.key.scancode - SDL_SCANCODE_1) + 1);
                     } else if (event.key.scancode == SDL_SCANCODE_C) {
@@ -563,9 +562,11 @@ int main() {
             dt = 0.1f;
         }
 
-        const double game_seconds = simulation.advance(dt);
+        const std::int64_t game_minutes = simulation.advance(dt);
         if (config.agent_simulation) {
-            gameState.updateAgents(game_seconds, engineState.terrain_cells);
+            gameState.updateAgents(
+                static_cast<double>(game_minutes) * 60.0,
+                engineState.terrain_cells);
         }
 
         // quick and dirty fps counter
@@ -634,6 +635,18 @@ int main() {
             ImGui_ImplSDLGPU3_NewFrame();
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
+
+            PaletteAction menu_action;
+            if (ImGui::BeginMainMenuBar()) {
+                draw_game_menu(simulation);
+                menu_action = draw_build_menu(
+                    definitions,
+                    ui.placing(),
+                    ui.top_is(StateKind::StreetPlacing),
+                    ui.top_is(StateKind::Bulldozing));
+                draw_game_time(simulation);
+                ImGui::EndMainMenuBar();
+            }
 
             ScreenInput screen_input;
             const bool* keys = SDL_GetKeyboardState(nullptr);
@@ -704,26 +717,19 @@ int main() {
 
             ImGui::End();
 
-            const PaletteAction palette_action = building_palette.draw(
-                definitions,
-                ui.placing(),
-                ui.top_is(StateKind::StreetPlacing),
-                ui.top_is(StateKind::Bulldozing)
-            );
-
-            if (palette_action.street) {
+            if (menu_action.street) {
                 ui.begin_street_tool();
             }
 
-            if (palette_action.bulldoze) {
+            if (menu_action.bulldoze) {
                 ui.begin_bulldozer_tool();
             }
 
-            if (palette_action.select != nullptr) {
-                ui.begin_placing(palette_action.select);
+            if (menu_action.select != nullptr) {
+                ui.begin_placing(menu_action.select);
             }
 
-            if (palette_action.cancel) {
+            if (menu_action.cancel) {
                 if (ui.top_is(StateKind::StreetPlacing)) {
                     ui.cancel_street_tool();
                 } else if (ui.top_is(StateKind::Bulldozing)) {
@@ -732,8 +738,6 @@ int main() {
                     ui.cancel_placing();
                 }
             }
-
-            draw_time_controls(simulation);
 
             inspector.draw(gameState, definitions, engineState);
 

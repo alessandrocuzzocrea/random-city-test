@@ -4,7 +4,7 @@
 
 #include "game/building_definitions.h"
 
-PaletteAction BuildingPalette::draw(
+PaletteAction draw_build_menu(
     const BuildingDefinitions& definitions,
     const BuildingDefinition* placing,
     bool street_placing,
@@ -13,66 +13,46 @@ PaletteAction BuildingPalette::draw(
 {
     PaletteAction action;
 
-    ImGui::Begin("Build Menu");
-
-    if (ImGui::Button("Buildings")) {
-        catalogue_open = !catalogue_open;
+    if (!ImGui::BeginMenu("Build")) {
+        return action;
     }
 
-    if (ImGui::Selectable("Street tool", street_placing)) {
-        action.street = true;
-    }
-
-    if (ImGui::Selectable("Bulldozer", bulldozing)) {
-        action.bulldoze = true;
-    }
-
-    if (catalogue_open) {
-        ImGui::Separator();
-
+    if (ImGui::BeginMenu("Buildings")) {
         if (definitions.definitions().empty()) {
-            ImGui::TextUnformatted("No buildings available");
+            ImGui::MenuItem("No buildings available", nullptr, false, false);
         }
 
         for (const BuildingDefinition& definition : definitions.definitions()) {
             const bool is_selected = placing == &definition;
 
-            if (ImGui::Selectable(definition.display_name.c_str(), is_selected)) {
+            if (ImGui::MenuItem(
+                    definition.display_name.c_str(),
+                    nullptr,
+                    is_selected)) {
                 action.select = &definition;
-                catalogue_open = false;
             }
         }
+
+        ImGui::EndMenu();
     }
 
-    if (street_placing) {
-        ImGui::Separator();
-        ImGui::TextUnformatted("Street tool: click or drag the ground. Esc to cancel.");
+    if (ImGui::MenuItem("Street tool", nullptr, street_placing)) {
+        action.street = true;
+    }
 
-        if (ImGui::Button("Cancel")) {
+    if (ImGui::MenuItem("Bulldozer", nullptr, bulldozing)) {
+        action.bulldoze = true;
+    }
+
+    if (street_placing || bulldozing || placing != nullptr) {
+        ImGui::Separator();
+
+        if (ImGui::MenuItem("Cancel")) {
             action.cancel = true;
         }
     }
 
-    if (bulldozing) {
-        ImGui::Separator();
-        ImGui::TextUnformatted("Bulldozer: click or drag to demolish. Esc to cancel.");
-
-        if (ImGui::Button("Cancel")) {
-            action.cancel = true;
-        }
-    }
-
-    if (placing != nullptr) {
-        ImGui::Separator();
-        ImGui::Text("Placing: %s", placing->display_name.c_str());
-        ImGui::TextUnformatted("Click the ground to place. Esc to cancel.");
-
-        if (ImGui::Button("Cancel")) {
-            action.cancel = true;
-        }
-    }
-
-    ImGui::End();
+    ImGui::EndMenu();
 
     return action;
 }

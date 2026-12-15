@@ -10,16 +10,9 @@ struct PaletteAction {
     bool bulldoze = false;
 };
 
-class BuildingPalette
-{
-public:
-    PaletteAction draw(
-        const BuildingDefinitions& definitions,
-        const BuildingDefinition* placing,
-        bool street_placing,
-        bool bulldozing
-    );
-
-private:
-    bool catalogue_open = false;
-};
+PaletteAction draw_build_menu(
+    const BuildingDefinitions& definitions,
+    const BuildingDefinition* placing,
+    bool street_placing,
+    bool bulldozing
+);
