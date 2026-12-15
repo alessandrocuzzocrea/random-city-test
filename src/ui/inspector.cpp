@@ -38,6 +38,14 @@ void draw_key_value(const char* label, const char* value)
     ImGui::TextUnformatted(value);
 }
 
+bool draw_link_row(const std::string& label)
+{
+    ImGui::PushStyleColor(ImGuiCol_Text, kAgentAccent);
+    const bool clicked = ImGui::Selectable(label.c_str(), false);
+    ImGui::PopStyleColor();
+    return clicked;
+}
+
 void draw_section(const char* title, const ImVec4& accent)
 {
     ImGui::Spacing();
@@ -189,6 +197,8 @@ void InspectorPanel::draw(
         ImGui::ColorConvertFloat4ToU32(accent)
     );
 
+    Selection requested;
+
     if (selection.kind != SelectionKind::None)
     {
         ImGui::TextColored(accent, "%s", category_name(selection.kind));
@@ -206,8 +216,7 @@ void InspectorPanel::draw(
 
         if (selection.kind == SelectionKind::Agent) {
             const Agent& agent = game_state.agents()[selection.index];
-            title = capitalized(agent_kind_name(agent.kind))
-                + " #" + std::to_string(selection.index + 1);
+            title = agent_display_name(agent, selection.index);
         } else if (selection.kind == SelectionKind::Building) {
             const BuildingPlacement& placement =
                 game_state.buildingPlacements()[selection.index];
@@ -272,6 +281,45 @@ void InspectorPanel::draw(
                 draw_key_value("Family", family);
             } else {
                 draw_key_value("Family", "None");
+            }
+
+            std::size_t home_index = 0;
+            bool has_home = false;
+
+            if (group != nullptr && group->home_building_id != kNoId) {
+                for (std::size_t i = 0;
+                     i < game_state.buildingPlacements().size();
+                     ++i)
+                {
+                    if (game_state.buildingPlacements()[i].id ==
+                        group->home_building_id)
+                    {
+                        home_index = i;
+                        has_home = true;
+                        break;
+                    }
+                }
+            }
+
+            if (has_home) {
+                const BuildingPlacement& placement =
+                    game_state.buildingPlacements()[home_index];
+                const BuildingDefinition* definition =
+                    definitions.find(placement.name);
+                const std::string house_name = definition != nullptr
+                    ? definition->display_name
+                    : placement.name;
+
+                ImGui::TextColored(kLabelColor, "%s", "House");
+                ImGui::SameLine(ImGui::GetFontSize() * 10.0f);
+
+                if (draw_link_row(house_name)) {
+                    requested = Selection{
+                        SelectionKind::Building, home_index, 0, 0
+                    };
+                }
+            } else {
+                draw_key_value("House", "None");
             }
 
             if (agent.state == AgentState::Train &&
@@ -360,9 +408,12 @@ void InspectorPanel::draw(
                             }
 
                             const std::string label =
-                                capitalized(agent_kind_name(agent.kind))
-                                + " #" + std::to_string(i + 1);
-                            ImGui::TextUnformatted(label.c_str());
+                                agent_display_name(agent, i);
+                            if (draw_link_row(label)) {
+                                requested = Selection{
+                                    SelectionKind::Agent, i, 0, 0
+                                };
+                            }
                             has_inhabitants = true;
                             break;
                         }
@@ -568,4 +619,9 @@ void InspectorPanel::draw(
 
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor();
+
+    if (requested.kind != SelectionKind::None) {
+        selection = requested;
+        open = true;
+    }
 }

@@ -47,6 +47,7 @@ MeshData GFX::extractMesh(const aiMesh* mesh) {
 
     const bool has_normals = mesh->HasNormals();
     const bool has_uvs = mesh->HasTextureCoords(0);
+    const bool has_colors = mesh->HasVertexColors(0);
 
     for (unsigned int i = 0; i < mesh->mNumVertices; i++) {
         const auto& p = mesh->mVertices[i];
@@ -62,11 +63,20 @@ MeshData GFX::extractMesh(const aiMesh* mesh) {
             uv = mesh->mTextureCoords[0][i];
         }
 
-        result.vertices.push_back({
+        Vertex vertex{
             p.x, p.y, p.z,
             normal.x, normal.y, normal.z,
             uv.x, uv.y
-        });
+        };
+
+        if (has_colors) {
+            const aiColor4D& color = mesh->mColors[0][i];
+            vertex.r = color.r;
+            vertex.g = color.g;
+            vertex.b = color.b;
+        }
+
+        result.vertices.push_back(vertex);
     }
 
     for (unsigned int i = 0; i < mesh->mNumFaces; i++) {
