@@ -38,6 +38,14 @@ void draw_key_value(const char* label, const char* value)
     ImGui::TextUnformatted(value);
 }
 
+bool draw_link_row(const std::string& label)
+{
+    ImGui::PushStyleColor(ImGuiCol_Text, kAgentAccent);
+    const bool clicked = ImGui::Selectable(label.c_str(), false);
+    ImGui::PopStyleColor();
+    return clicked;
+}
+
 void draw_section(const char* title, const ImVec4& accent)
 {
     ImGui::Spacing();
@@ -188,6 +196,8 @@ void InspectorPanel::draw(
         ),
         ImGui::ColorConvertFloat4ToU32(accent)
     );
+
+    Selection requested;
 
     if (selection.kind != SelectionKind::None)
     {
@@ -362,7 +372,11 @@ void InspectorPanel::draw(
                             const std::string label =
                                 capitalized(agent_kind_name(agent.kind))
                                 + " #" + std::to_string(i + 1);
-                            ImGui::TextUnformatted(label.c_str());
+                            if (draw_link_row(label)) {
+                                requested = Selection{
+                                    SelectionKind::Agent, i, 0, 0
+                                };
+                            }
                             has_inhabitants = true;
                             break;
                         }
@@ -560,4 +574,9 @@ void InspectorPanel::draw(
 
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor();
+
+    if (requested.kind != SelectionKind::None) {
+        selection = requested;
+        open = true;
+    }
 }
