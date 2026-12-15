@@ -284,6 +284,45 @@ void InspectorPanel::draw(
                 draw_key_value("Family", "None");
             }
 
+            std::size_t home_index = 0;
+            bool has_home = false;
+
+            if (group != nullptr && group->home_building_id != kNoId) {
+                for (std::size_t i = 0;
+                     i < game_state.buildingPlacements().size();
+                     ++i)
+                {
+                    if (game_state.buildingPlacements()[i].id ==
+                        group->home_building_id)
+                    {
+                        home_index = i;
+                        has_home = true;
+                        break;
+                    }
+                }
+            }
+
+            if (has_home) {
+                const BuildingPlacement& placement =
+                    game_state.buildingPlacements()[home_index];
+                const BuildingDefinition* definition =
+                    definitions.find(placement.name);
+                const std::string house_name = definition != nullptr
+                    ? definition->display_name
+                    : placement.name;
+
+                ImGui::TextColored(kLabelColor, "%s", "House");
+                ImGui::SameLine(ImGui::GetFontSize() * 10.0f);
+
+                if (draw_link_row(house_name)) {
+                    requested = Selection{
+                        SelectionKind::Building, home_index, 0, 0
+                    };
+                }
+            } else {
+                draw_key_value("House", "None");
+            }
+
             if (agent.state == AgentState::Train &&
                 agent.training_attribute < kAgentAttributeCount)
             {
