@@ -315,6 +315,15 @@ static bool read_definition(
     }
 
     if (!read_non_negative_number(
+            props, "electricity_production",
+            definition.electricity_production)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": electricity_production must be a non-negative number");
+        return false;
+    }
+
+    if (!read_non_negative_number(
             props, "electricity_consumption",
             definition.electricity_consumption)) {
         publish_log(event_bus,
