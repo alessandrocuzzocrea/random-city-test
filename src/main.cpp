@@ -506,7 +506,7 @@ int main() {
                     if (event.key.scancode == SDL_SCANCODE_SPACE) {
                         simulation.toggle_pause();
                     } else if (event.key.scancode >= SDL_SCANCODE_1 &&
-                               event.key.scancode <= SDL_SCANCODE_5) {
+                               event.key.scancode <= SDL_SCANCODE_6) {
                         simulation.set_speed(
                             static_cast<int>(event.key.scancode - SDL_SCANCODE_1) + 1);
                     } else if (event.key.scancode == SDL_SCANCODE_C) {
@@ -548,8 +548,10 @@ int main() {
             dt = 0.1f;
         }
 
-        const double game_seconds = simulation.advance(dt);
-        gameState.updateAgents(game_seconds, engineState.terrain_cells);
+        const std::int64_t game_minutes = simulation.advance(dt);
+        gameState.updateAgents(
+            static_cast<double>(game_minutes) * 60.0,
+            engineState.terrain_cells);
 
         // quick and dirty fps counter
         float fps = 0.0f;

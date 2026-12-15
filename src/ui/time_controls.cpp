@@ -21,7 +21,9 @@ void draw_time_controls(Simulation& simulation)
         simulation.toggle_pause();
     }
 
-    static const char* const labels[] = {"Hours", "Days", "Weeks", "Months", "Years"};
+    static const char* const labels[] = {
+        "Minutes", "Hours", "Days", "Weeks", "Months", "Years"
+    };
     for (int index = 1; index < Simulation::SPEED_COUNT; ++index) {
         ImGui::SameLine(0.0f, 6.0f);
 
