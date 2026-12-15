@@ -60,6 +60,7 @@ local stat_keys = {
     "total_no_occupancy",
     "empty_upkeep",
     "current_occupancy",
+    "electricity_production",
     "electricity_consumption",
     "water_consumption",
     "sewage_production",
@@ -90,6 +91,15 @@ for i, building in ipairs(buildings) do
         or building.current_occupancy > building.total_no_occupancy then
         error("building " .. i .. ": current_occupancy is out of range")
     end
+end
+
+local grid = game.powerGrid()
+
+if type(grid.production) ~= "number"
+    or type(grid.consumption) ~= "number"
+    or type(grid.satisfaction) ~= "number"
+    or type(grid.powered) ~= "boolean" then
+    error("powerGrid: production, consumption, satisfaction must be numbers and powered must be a boolean")
 end
 )lua",
         sol::script_pass_on_error);

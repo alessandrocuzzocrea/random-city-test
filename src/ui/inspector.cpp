@@ -406,6 +406,14 @@ void InspectorPanel::draw(
                     buffer,
                     sizeof(buffer),
                     "%.2f",
+                    definition->electricity_production
+                );
+                draw_key_value("Electricity production", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%.2f",
                     definition->electricity_consumption
                 );
                 draw_key_value("Electricity", buffer);

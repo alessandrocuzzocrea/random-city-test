@@ -20,6 +20,7 @@ struct BuildingDefinition
     int construction_cost = 0;
     int total_no_occupancy = 0;
     int empty_upkeep = 0;
+    double electricity_production = 0.0;
     double electricity_consumption = 0.0;
     double water_consumption = 0.0;
     double sewage_production = 0.0;

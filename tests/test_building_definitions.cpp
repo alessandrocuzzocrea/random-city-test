@@ -288,7 +288,7 @@ TEST_CASE("loads building stats", "[building_definitions]")
         "return { display_name = \"House 1\", "
         "footprint = { width = 10, depth = 10 }, "
         "construction_cost = 100, total_no_occupancy = 6, empty_upkeep = 2, "
-        "electricity_consumption = 4.5, water_consumption = 3, "
+        "electricity_production = 12.5, electricity_consumption = 4.5, water_consumption = 3, "
         "sewage_production = 2.5, garbage_production = 1.2, "
         "heating_consumption = 2, noise_pollution = 0.5, "
         "air_pollution = 0.3, happiness = 5, health = 1, education = 0, "
@@ -310,6 +310,7 @@ TEST_CASE("loads building stats", "[building_definitions]")
     CHECK(definition.construction_cost == 100);
     CHECK(definition.total_no_occupancy == 6);
     CHECK(definition.empty_upkeep == 2);
+    CHECK(definition.electricity_production == Catch::Approx(12.5));
     CHECK(definition.electricity_consumption == Catch::Approx(4.5));
     CHECK(definition.water_consumption == Catch::Approx(3.0));
     CHECK(definition.sewage_production == Catch::Approx(2.5));
@@ -351,6 +352,7 @@ TEST_CASE("omitted building stats default to zero", "[building_definitions]")
     CHECK(definition.construction_cost == 0);
     CHECK(definition.total_no_occupancy == 0);
     CHECK(definition.empty_upkeep == 0);
+    CHECK(definition.electricity_production == 0.0);
     CHECK(definition.electricity_consumption == 0.0);
     CHECK(definition.water_consumption == 0.0);
     CHECK(definition.sewage_production == 0.0);
@@ -396,6 +398,35 @@ TEST_CASE("rejects invalid building stats", "[building_definitions]")
         CHECK(testHelperContainsText(
             logs,
             "building base:house_1: electricity_consumption must be a non-negative number"
+        ));
+    }
+
+    SECTION("negative electricity production")
+    {
+        const std::filesystem::path dir =
+            testHelperMakeTempDir("stats_negative_production");
+
+        testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
+        testHelperWriteTextFile(
+            testHelperModelsDir(dir) / "house_1.lua",
+            "return { footprint = { width = 10, depth = 10 }, "
+            "electricity_production = -1 }"
+        );
+
+        EventBus event_bus;
+        std::vector<std::string> logs;
+        testHelperCollectLogs(event_bus, logs);
+
+        sol::state lua;
+        lua.open_libraries(sol::lib::base);
+
+        BuildingDefinitions definitions;
+
+        CHECK(definitions.load(lua, event_bus, dir));
+        CHECK(definitions.definitions().empty());
+        CHECK(testHelperContainsText(
+            logs,
+            "building base:house_1: electricity_production must be a non-negative number"
         ));
     }
 

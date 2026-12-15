@@ -14,6 +14,7 @@
 #include "events/events.h"
 #include "game/building_definitions.h"
 #include "game/game_state.h"
+#include "game/power_grid.h"
 
 namespace
 {
@@ -286,6 +287,8 @@ void register_game_api(
                 entry["empty_upkeep"] = stats.empty_upkeep;
                 entry["current_occupancy"] =
                     placements[i].current_occupancy;
+                entry["electricity_production"] =
+                    stats.electricity_production;
                 entry["electricity_consumption"] =
                     stats.electricity_consumption;
                 entry["water_consumption"] = stats.water_consumption;
@@ -306,6 +309,20 @@ void register_game_api(
                 result[i + 1] = entry;
             }
 
+            return result;
+        }
+    );
+
+    game.set_function(
+        "powerGrid",
+        [&lua, &game_state, &definitions]() {
+            const PowerGridSummary summary = calculate_power_grid(
+                game_state.buildingPlacements(), definitions);
+            sol::table result = lua.create_table();
+            result["production"] = summary.production;
+            result["consumption"] = summary.consumption;
+            result["satisfaction"] = summary.satisfaction;
+            result["powered"] = summary.powered;
             return result;
         }
     );
