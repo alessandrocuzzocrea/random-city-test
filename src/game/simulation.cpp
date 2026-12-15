@@ -2,7 +2,20 @@
 
 namespace
 {
-constexpr double SPEED_MULTIPLIERS[Simulation::SPEED_COUNT] = {0.0, 1.0, 2.0, 4.0, 8.0};
+constexpr double SECONDS_PER_HOUR = 3600.0;
+constexpr double SECONDS_PER_DAY = SECONDS_PER_HOUR * 24.0;
+constexpr double SECONDS_PER_WEEK = SECONDS_PER_DAY * 7.0;
+constexpr double SECONDS_PER_MONTH = SECONDS_PER_DAY * 30.0;
+constexpr double SECONDS_PER_YEAR = SECONDS_PER_DAY * 365.0;
+
+constexpr double GAME_SECONDS_PER_REAL_SECOND[Simulation::SPEED_COUNT] = {
+    0.0,
+    SECONDS_PER_HOUR,
+    SECONDS_PER_DAY,
+    SECONDS_PER_WEEK,
+    SECONDS_PER_MONTH,
+    SECONDS_PER_YEAR,
+};
 }
 
 void Simulation::toggle_pause()
@@ -39,9 +52,9 @@ int Simulation::speed_index() const
     return current_speed_index;
 }
 
-double Simulation::speed_multiplier() const
+double Simulation::game_seconds_per_real_second() const
 {
-    return SPEED_MULTIPLIERS[current_speed_index];
+    return GAME_SECONDS_PER_REAL_SECOND[current_speed_index];
 }
 
 GameClock Simulation::clock() const
@@ -60,12 +73,12 @@ std::int64_t Simulation::game_seconds() const
 
 double Simulation::advance(double real_seconds)
 {
-    if (speed_multiplier() <= 0.0 || real_seconds <= 0.0) {
+    if (game_seconds_per_real_second() <= 0.0 || real_seconds <= 0.0) {
         return 0.0;
     }
 
     const double game_seconds =
-        real_seconds * GAME_SECONDS_PER_REAL_SECOND * speed_multiplier();
+        real_seconds * game_seconds_per_real_second();
 
     pending_game_seconds += game_seconds;
 

@@ -15,7 +15,7 @@ void draw_time_controls(Simulation& simulation)
         simulation.toggle_pause();
     }
 
-    static const char* const labels[] = {"1x", "2x", "4x", "8x"};
+    static const char* const labels[] = {"Hours", "Days", "Weeks", "Months", "Years"};
     for (int index = 1; index < Simulation::SPEED_COUNT; ++index) {
         ImGui::SameLine();
         if (ImGui::Selectable(labels[index - 1], simulation.speed_index() == index)) {

@@ -506,7 +506,7 @@ int main() {
                     if (event.key.scancode == SDL_SCANCODE_SPACE) {
                         simulation.toggle_pause();
                     } else if (event.key.scancode >= SDL_SCANCODE_1 &&
-                               event.key.scancode <= SDL_SCANCODE_4) {
+                               event.key.scancode <= SDL_SCANCODE_5) {
                         simulation.set_speed(
                             static_cast<int>(event.key.scancode - SDL_SCANCODE_1) + 1);
                     } else if (event.key.scancode == SDL_SCANCODE_C) {

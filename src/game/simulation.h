@@ -12,15 +12,14 @@ struct GameClock
 class Simulation
 {
 public:
-    // 0 is paused; 1-4 are 1x, 2x, 4x, 8x
-    static constexpr int SPEED_COUNT = 5;
-    static constexpr double GAME_SECONDS_PER_REAL_SECOND = 60.0;
+    // 0 is paused; 1-5 are hours, days, weeks, months, years per real second
+    static constexpr int SPEED_COUNT = 6;
 
     void toggle_pause();
     void set_speed(int index);
     bool paused() const;
     int speed_index() const;
-    double speed_multiplier() const;
+    double game_seconds_per_real_second() const;
     GameClock clock() const;
     std::int64_t game_seconds() const;
 
