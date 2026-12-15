@@ -270,6 +270,28 @@ TEST_CASE("Camera controller focus centers the active camera on a ground target"
     CHECK(ground.z == Catch::Approx(18.0f).margin(0.01f));
 }
 
+TEST_CASE("Camera controller applies configured FOV to both modes", "[camera_controller]")
+{
+    CameraController normal;
+    CameraController wide(90.0f);
+
+    glm::vec3 normal_hit(0.0f);
+    glm::vec3 wide_hit(0.0f);
+    REQUIRE(normal.active().intersectGroundPlane(
+        600.0f, 300.0f, 800.0f, 600.0f, normal_hit));
+    REQUIRE(wide.active().intersectGroundPlane(
+        600.0f, 300.0f, 800.0f, 600.0f, wide_hit));
+    CHECK(glm::length(normal_hit - wide_hit) > 0.1f);
+
+    normal.switch_mode(CameraMode::Free);
+    wide.switch_mode(CameraMode::Free);
+    REQUIRE(normal.active().intersectGroundPlane(
+        600.0f, 300.0f, 800.0f, 600.0f, normal_hit));
+    REQUIRE(wide.active().intersectGroundPlane(
+        600.0f, 300.0f, 800.0f, 600.0f, wide_hit));
+    CHECK(glm::length(normal_hit - wide_hit) > 0.1f);
+}
+
 TEST_CASE("Switching modes preserves camera poses and zoom", "[camera_controller]")
 {
     CameraController controller;

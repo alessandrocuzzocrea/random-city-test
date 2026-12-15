@@ -4,12 +4,17 @@
 
 class Camera {
 public:
-    Camera(const glm::vec3& position, const glm::vec3& target);
+    Camera(
+        const glm::vec3& position,
+        const glm::vec3& target,
+        float fov_degrees = 60.0f
+    );
     Camera(
         const glm::vec3& focus,
         float yaw_degrees,
         float pitch_degrees,
-        float distance
+        float distance,
+        float fov_degrees = 60.0f
     );
 
     void look(float yaw_delta, float pitch_delta);
@@ -45,4 +50,5 @@ private:
     glm::vec3 position;
     float yaw = 0.0f;
     float pitch = 0.0f;
+    float fov_degrees = 60.0f;
 };

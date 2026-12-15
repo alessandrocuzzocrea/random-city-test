@@ -88,16 +88,18 @@ struct FreeCameraState : CameraControlState {
     bool looking_active = false;
 };
 
-CameraController::CameraController()
+CameraController::CameraController(float fov_degrees)
     : gameplay_camera(
           glm::vec3(0.0f, 0.0f, 0.0f),
           45.0f,
           -45.0f,
-          24.0f
+          24.0f,
+          fov_degrees
       ),
       free_camera(
           glm::vec3(20.0f, 14.0f, 20.0f),
-          glm::vec3(0.0f, 0.0f, 0.0f)
+          glm::vec3(0.0f, 0.0f, 0.0f),
+          fov_degrees
       ),
       gameplay_distance(24.0f)
 {
