@@ -9,7 +9,13 @@ void draw_time_controls(Simulation& simulation)
     ImGui::Begin("Time");
 
     const GameClock clock = simulation.clock();
-    ImGui::Text("Day %d  %02d:%02d", clock.day, clock.hour, clock.minute);
+    ImGui::Text(
+        "Year %d Month %d Day %d  %02d:%02d",
+        clock.year,
+        clock.month,
+        clock.day,
+        clock.hour,
+        clock.minute);
 
     if (ImGui::Button(simulation.paused() ? "Resume" : "Pause")) {
         simulation.toggle_pause();

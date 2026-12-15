@@ -4,6 +4,8 @@
 
 struct GameClock
 {
+    int year = 1;
+    int month = 1;
     int day = 1;
     int hour = 0;
     int minute = 0;
