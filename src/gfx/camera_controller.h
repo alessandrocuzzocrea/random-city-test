@@ -9,7 +9,7 @@ struct ScreenInput;
 
 class CameraController {
 public:
-    CameraController();
+    explicit CameraController(float fov_degrees = 60.0f);
     CameraController(const CameraController&) = delete;
     CameraController& operator=(const CameraController&) = delete;
 

@@ -20,6 +20,7 @@
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
+#include "engine_config.h"
 #include "engine_state.h"
 #include "assets/asset_root.h"
 #include "ui/building_palette.h"
@@ -180,6 +181,19 @@ void enter_asset_root()
 
 int main() {
     enter_asset_root();
+
+    EngineConfig config;
+    std::string config_error;
+
+    if (!load_engine_config("engine.ini", config, config_error)) {
+        std::cerr << config_error << '\n';
+        return 1;
+    }
+
+    std::cout << "Engine config: fov=" << config.fov
+              << " agent_simulation="
+              << (config.agent_simulation ? "true" : "false")
+              << '\n';
 
     std::cout << "Hello, world!!!\n";
 
@@ -382,7 +396,7 @@ int main() {
     bool running = true;
     SDL_Event event;
 
-    CameraController camera;
+    CameraController camera(config.fov);
 
     eventBus.subscribe([&camera](const Event& event) {
         const auto* switch_camera = dynamic_cast<const SwitchCamera*>(&event);
@@ -549,7 +563,9 @@ int main() {
         }
 
         const double game_seconds = simulation.advance(dt);
-        gameState.updateAgents(game_seconds, engineState.terrain_cells);
+        if (config.agent_simulation) {
+            gameState.updateAgents(game_seconds, engineState.terrain_cells);
+        }
 
         // quick and dirty fps counter
         float fps = 0.0f;

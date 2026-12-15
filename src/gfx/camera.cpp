@@ -6,14 +6,18 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
-const float FOV = 60.0f;
 const float NEAR_PLANE = 0.1f;
 const float FAR_PLANE = 1000.0f;
 const float MAX_PITCH = 89.0f;
 
-Camera::Camera(const glm::vec3& position, const glm::vec3& target)
+Camera::Camera(
+    const glm::vec3& position,
+    const glm::vec3& target,
+    float fov_degrees
+)
 {
     this->position = position;
+    this->fov_degrees = fov_degrees;
 
     glm::vec3 direction = glm::normalize(target - position);
     pitch = glm::degrees(asin(direction.y));
@@ -24,11 +28,13 @@ Camera::Camera(
     const glm::vec3& focus,
     float yaw_degrees,
     float pitch_degrees,
-    float distance
+    float distance,
+    float fov_degrees
 )
 {
     yaw = yaw_degrees;
     pitch = pitch_degrees;
+    this->fov_degrees = fov_degrees;
     position = focus - getForward() * distance;
 }
 
@@ -119,7 +125,7 @@ glm::mat4 Camera::viewProjection(float aspect) const
     glm::mat4 view = glm::lookAtRH(position, position + getForward(), up);
 
     glm::mat4 projection = glm::perspectiveRH_ZO(
-        glm::radians(FOV),
+        glm::radians(fov_degrees),
         aspect,
         NEAR_PLANE,
         FAR_PLANE
