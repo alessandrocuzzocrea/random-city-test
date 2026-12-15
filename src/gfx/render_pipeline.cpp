@@ -88,7 +88,7 @@ SDL_GPUGraphicsPipeline* createRenderPipeline(
     vertex_buffer_description.input_rate =
         SDL_GPU_VERTEXINPUTRATE_VERTEX;
 
-    SDL_GPUVertexAttribute attributes[3]{};
+    SDL_GPUVertexAttribute attributes[4]{};
 
     // Position
     attributes[0].location = 0;
@@ -108,6 +108,12 @@ SDL_GPUGraphicsPipeline* createRenderPipeline(
     attributes[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2;
     attributes[2].offset = offsetof(Vertex, u);
 
+    // Color
+    attributes[3].location = 3;
+    attributes[3].buffer_slot = 0;
+    attributes[3].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
+    attributes[3].offset = offsetof(Vertex, r);
+
     SDL_GPUGraphicsPipelineCreateInfo info{};
 
     info.vertex_shader = vertex_shader;
@@ -119,7 +125,7 @@ SDL_GPUGraphicsPipeline* createRenderPipeline(
         &vertex_buffer_description;
     info.vertex_input_state.num_vertex_buffers = 1;
     info.vertex_input_state.vertex_attributes = attributes;
-    info.vertex_input_state.num_vertex_attributes = 3;
+    info.vertex_input_state.num_vertex_attributes = 4;
 
     info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     info.rasterizer_state.cull_mode = cull_mode;

@@ -10,6 +10,7 @@ game.setTerrainSize(1024)
 
 game.placeBuilding("house_1", 5, 5)
 game.placeBuilding("house_2", 16, 7)
+game.placeBuilding("power_plan_1", -10, 5)
 
 -- one family of four living in house_1
 local house_one_id = game.buildings()[1].id
