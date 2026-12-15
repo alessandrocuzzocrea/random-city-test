@@ -20,6 +20,7 @@
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlgpu3.h>
+#include "game_config.h"
 #include "engine_state.h"
 #include "assets/asset_root.h"
 #include "ui/building_palette.h"
@@ -35,6 +36,7 @@
 #include "game/game_state.h"
 #include "game/grid.h"
 #include "game/lua_game.h"
+#include "game/power_grid.h"
 #include "game/simulation.h"
 #include "gfx/camera_controller.h"
 #include "gfx/agents.h"
@@ -180,6 +182,19 @@ void enter_asset_root()
 
 int main() {
     enter_asset_root();
+
+    GameConfig config;
+    std::string config_error;
+
+    if (!load_game_config("game.ini", config, config_error)) {
+        std::cerr << config_error << '\n';
+        return 1;
+    }
+
+    std::cout << "Engine config: fov=" << config.fov
+              << " agent_simulation="
+              << (config.agent_simulation ? "true" : "false")
+              << '\n';
 
     std::cout << "Hello, world!!!\n";
 
@@ -381,7 +396,7 @@ int main() {
     bool running = true;
     SDL_Event event;
 
-    CameraController camera;
+    CameraController camera(config.fov);
 
     eventBus.subscribe([&camera](const Event& event) {
         const auto* switch_camera = dynamic_cast<const SwitchCamera*>(&event);
@@ -548,9 +563,11 @@ int main() {
         }
 
         const std::int64_t game_minutes = simulation.advance(dt);
-        gameState.updateAgents(
-            static_cast<double>(game_minutes) * 60.0,
-            engineState.terrain_cells);
+        if (config.agent_simulation) {
+            gameState.updateAgents(
+                static_cast<double>(game_minutes) * 60.0,
+                engineState.terrain_cells);
+        }
 
         // quick and dirty fps counter
         float fps = 0.0f;
@@ -677,6 +694,23 @@ int main() {
             }
 
             ImGui::Begin("Loller City");
+
+            const PowerGridSummary& power_grid = gameState.powerGrid();
+            double used_percent = 0.0;
+
+            if (power_grid.production > 0.0) {
+                used_percent =
+                    power_grid.consumption / power_grid.production * 100.0;
+            } else if (power_grid.consumption > 0.0) {
+                used_percent = 100.0;
+            }
+
+            ImGui::Text(
+                "Power: %.2f used // %.2f produced (used %.0f%%)",
+                power_grid.consumption,
+                power_grid.production,
+                used_percent
+            );
 
             ImGui::Text("FPS: %.1f", fps);
             ImGui::Text("mode: %s", ui.mode_name());

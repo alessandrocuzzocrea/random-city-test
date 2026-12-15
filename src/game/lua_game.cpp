@@ -14,6 +14,7 @@
 #include "events/events.h"
 #include "game/building_definitions.h"
 #include "game/game_state.h"
+#include "game/power_grid.h"
 
 namespace
 {
@@ -286,6 +287,8 @@ void register_game_api(
                 entry["empty_upkeep"] = stats.empty_upkeep;
                 entry["current_occupancy"] =
                     placements[i].current_occupancy;
+                entry["electricity_production"] =
+                    stats.electricity_production;
                 entry["electricity_consumption"] =
                     stats.electricity_consumption;
                 entry["water_consumption"] = stats.water_consumption;
@@ -306,6 +309,19 @@ void register_game_api(
                 result[i + 1] = entry;
             }
 
+            return result;
+        }
+    );
+
+    game.set_function(
+        "powerGrid",
+        [&lua, &game_state]() {
+            const PowerGridSummary& summary = game_state.powerGrid();
+            sol::table result = lua.create_table();
+            result["production"] = summary.production;
+            result["consumption"] = summary.consumption;
+            result["satisfaction"] = summary.satisfaction;
+            result["powered"] = summary.powered;
             return result;
         }
     );
@@ -419,7 +435,7 @@ void register_game_api(
 
     game.set_function(
         "setTerrainSize",
-        [&engine_state, &event_bus](lua_Integer cells) {
+        [&game_state, &engine_state, &event_bus](lua_Integer cells) {
             if (cells <= 0) {
                 event_bus.publish(LogMessage{
                     "setTerrainSize: terrain size must be greater than 0"
@@ -438,6 +454,7 @@ void register_game_api(
             }
 
             engine_state.terrain_cells = static_cast<std::uint32_t>(cells);
+            game_state.initializeTerrainCells(engine_state.terrain_cells);
 
             event_bus.publish(LogMessage{
                 "terrain size set to " + std::to_string(cells) + " cells"
@@ -518,6 +535,7 @@ bool init_game_lua(
     }
 
     definitions.load(lua, event_bus, *mods);
+    game_state.setBuildingDefinitions(definitions);
 
     load_mod_scripts(lua, event_bus, *mods, current_mod);
 
