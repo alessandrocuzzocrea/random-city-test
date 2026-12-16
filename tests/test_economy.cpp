@@ -52,6 +52,22 @@ static void testHelperAddEconomyBuilding(
     );
 }
 
+static void testHelperAddEconomyRecipeBuilding(
+    const std::filesystem::path& dir,
+    const std::string& name,
+    const std::string& stats
+)
+{
+    const std::filesystem::path models = dir / "base" / "models";
+
+    testHelperWriteEconomyFile(models / (name + ".glb"), "");
+    testHelperWriteEconomyFile(
+        models / (name + ".lua"),
+        "return { display_name = \"" + name + "\", "
+        "footprint = { width = 4, depth = 4 }, " + stats + " }"
+    );
+}
+
 static void testHelperLoadEconomyDefinitions(
     const std::filesystem::path& dir,
     EventBus& event_bus,
@@ -95,6 +111,59 @@ TEST_CASE("resources lists all created currencies with amounts", "[economy]")
     CHECK(game_state.resources().at(kCurrencyResource) == 150);
     CHECK(game_state.resources().at("base:gold") == 10);
     CHECK(game_state.resources().at("base:diamond") == 1);
+}
+
+TEST_CASE("building recipes consume inputs and produce outputs monthly", "[economy]")
+{
+    const std::filesystem::path dir =
+        testHelperMakeEconomyDir("economy_recipes");
+
+    testHelperAddEconomyBuilding(dir, "house_1", 100, 2);
+    testHelperAddEconomyBuilding(dir, "power_plan_1", 500, 20);
+    testHelperAddEconomyBuilding(dir, "park", 0, 20);
+    testHelperAddEconomyRecipeBuilding(
+        dir,
+        "smelter",
+        "construction_cost = 0, empty_upkeep = 0, "
+        "inputs = { uranium = 2 }, "
+        "outputs = { gold = 5, electricity = 3 }"
+    );
+
+    EventBus event_bus;
+
+    BuildingDefinitions definitions;
+
+    testHelperLoadEconomyDefinitions(dir, event_bus, definitions);
+
+    GameState game_state;
+    game_state.setBuildingDefinitions(definitions);
+    REQUIRE(game_state.createResource(kCurrencyResource, 100));
+    REQUIRE(game_state.createResource("base:uranium", 5));
+
+    REQUIRE(game_state.placeBuilding(
+        "base:smelter", 4, 4, 0, 0, 1024, event_bus));
+    CHECK(game_state.buildingPlacements()[0].active);
+    CHECK_FALSE(game_state.hasResource("base:gold"));
+
+    const std::int64_t month = Simulation::MINUTES_PER_MONTH;
+
+    game_state.updateEconomy(month);
+    CHECK(game_state.resourceAmount("base:uranium") == 3);
+    CHECK(game_state.resourceAmount("base:gold") == 5);
+    CHECK_FALSE(game_state.hasResource("base:electricity"));
+    CHECK_FALSE(game_state.hasResource("electricity"));
+    CHECK(game_state.resources().size() == 3);
+    CHECK(game_state.buildingPlacements()[0].active);
+
+    game_state.updateEconomy(2 * month);
+    CHECK(game_state.resourceAmount("base:uranium") == 1);
+    CHECK(game_state.resourceAmount("base:gold") == 10);
+    CHECK(game_state.buildingPlacements()[0].active);
+
+    game_state.updateEconomy(3 * month);
+    CHECK(game_state.resourceAmount("base:uranium") == 1);
+    CHECK(game_state.resourceAmount("base:gold") == 10);
+    CHECK_FALSE(game_state.buildingPlacements()[0].active);
 }
 
 TEST_CASE("construction charges currency and rejects shortfall", "[economy]")

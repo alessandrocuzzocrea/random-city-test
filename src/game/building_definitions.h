@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -9,6 +10,8 @@
 #include <sol/sol.hpp>
 
 class EventBus;
+
+bool is_flow_resource(const std::string& name);
 
 struct BuildingDefinition
 {
@@ -20,12 +23,8 @@ struct BuildingDefinition
     int construction_cost = 0;
     int total_no_occupancy = 0;
     int empty_upkeep = 0;
-    double electricity_production = 0.0;
-    double electricity_consumption = 0.0;
-    double water_consumption = 0.0;
-    double sewage_production = 0.0;
-    double garbage_production = 0.0;
-    double heating_consumption = 0.0;
+    std::map<std::string, double> inputs;
+    std::map<std::string, double> outputs;
     double noise_pollution = 0.0;
     double air_pollution = 0.0;
     double happiness = 0.0;

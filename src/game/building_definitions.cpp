@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <limits>
 #include <sstream>
@@ -145,6 +146,112 @@ static bool read_non_negative_number(
     }
 
     value = number;
+
+    return true;
+}
+
+bool is_flow_resource(const std::string& name)
+{
+    return name == "electricity"
+        || name == "water"
+        || name == "sewage"
+        || name == "garbage"
+        || name == "heating";
+}
+
+static std::string resolve_recipe_name(
+    const std::string& mod_name,
+    const std::string& field
+)
+{
+    if (is_flow_resource(field)
+        || field.find(':') != std::string::npos
+        || mod_name.empty()) {
+        return field;
+    }
+
+    return mod_name + ":" + field;
+}
+
+static bool read_recipe(
+    const sol::table& props,
+    const char* table_key,
+    const std::string& mod_name,
+    const std::string& building_name,
+    EventBus& event_bus,
+    std::map<std::string, double>& result
+)
+{
+    sol::object object = props[table_key];
+
+    if (object.get_type() == sol::type::lua_nil) {
+        return true;
+    }
+
+    if (object.get_type() != sol::type::table) {
+        publish_log(event_bus,
+            "building " + building_name + ": " + table_key
+                + " must be a table");
+        return false;
+    }
+
+    sol::table entries = object.as<sol::table>();
+
+    for (const auto& pair : entries) {
+        sol::object key_object = pair.first;
+        sol::object value_object = pair.second;
+
+        if (key_object.get_type() != sol::type::string) {
+            publish_log(event_bus,
+                "building " + building_name + ": " + table_key
+                    + " keys must be strings");
+            return false;
+        }
+
+        const std::string field = key_object.as<std::string>();
+
+        if (field.empty()) {
+            publish_log(event_bus,
+                "building " + building_name + ": " + table_key
+                    + " has an empty name");
+            return false;
+        }
+
+        const bool flow = is_flow_resource(field);
+        const char* kind = flow ? "number" : "integer";
+
+        if (value_object.get_type() != sol::type::number) {
+            publish_log(event_bus,
+                "building " + building_name + ": " + table_key + "."
+                    + field + " must be a non-negative " + kind);
+            return false;
+        }
+
+        const double number = value_object.as<double>();
+
+        if (!std::isfinite(number) || number < 0.0) {
+            publish_log(event_bus,
+                "building " + building_name + ": " + table_key + "."
+                    + field + " must be a non-negative " + kind);
+            return false;
+        }
+
+        if (!flow) {
+            if (std::floor(number) != number
+                || number >= static_cast<double>(
+                    std::numeric_limits<std::int64_t>::max())) {
+                publish_log(event_bus,
+                    "building " + building_name + ": " + table_key + "."
+                        + field + " must be a non-negative integer");
+                return false;
+            }
+        }
+
+        const std::string resolved =
+            resolve_recipe_name(mod_name, field);
+
+        result[resolved] += number;
+    }
 
     return true;
 }
@@ -314,53 +421,13 @@ static bool read_definition(
         return false;
     }
 
-    if (!read_non_negative_number(
-            props, "electricity_production",
-            definition.electricity_production)) {
-        publish_log(event_bus,
-            "building " + name
-                + ": electricity_production must be a non-negative number");
+    if (!read_recipe(
+            props, "inputs", mod_name, name, event_bus, definition.inputs)) {
         return false;
     }
 
-    if (!read_non_negative_number(
-            props, "electricity_consumption",
-            definition.electricity_consumption)) {
-        publish_log(event_bus,
-            "building " + name
-                + ": electricity_consumption must be a non-negative number");
-        return false;
-    }
-
-    if (!read_non_negative_number(
-            props, "water_consumption", definition.water_consumption)) {
-        publish_log(event_bus,
-            "building " + name
-                + ": water_consumption must be a non-negative number");
-        return false;
-    }
-
-    if (!read_non_negative_number(
-            props, "sewage_production", definition.sewage_production)) {
-        publish_log(event_bus,
-            "building " + name
-                + ": sewage_production must be a non-negative number");
-        return false;
-    }
-
-    if (!read_non_negative_number(
-            props, "garbage_production", definition.garbage_production)) {
-        publish_log(event_bus,
-            "building " + name
-                + ": garbage_production must be a non-negative number");
-        return false;
-    }
-
-    if (!read_non_negative_number(
-            props, "heating_consumption", definition.heating_consumption)) {
-        publish_log(event_bus,
-            "building " + name
-                + ": heating_consumption must be a non-negative number");
+    if (!read_recipe(
+            props, "outputs", mod_name, name, event_bus, definition.outputs)) {
         return false;
     }
 

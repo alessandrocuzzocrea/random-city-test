@@ -253,6 +253,80 @@ const std::map<std::string, std::int64_t>& GameState::resources() const
     return resource_amounts;
 }
 
+bool GameState::canRunBuilding(const BuildingDefinition& definition) const
+{
+    for (const auto& entry : definition.inputs) {
+        if (is_flow_resource(entry.first)) {
+            continue;
+        }
+
+        const std::int64_t required =
+            static_cast<std::int64_t>(entry.second);
+
+        if (resourceAmount(entry.first) < required) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void GameState::runBuildingRecipes()
+{
+    for (BuildingPlacement& placement : placedBuildings) {
+        const BuildingDefinition* definition =
+            definitions != nullptr
+                ? definitions->find(placement.name)
+                : nullptr;
+
+        if (definition == nullptr) {
+            placement.active = true;
+            continue;
+        }
+
+        if (!canRunBuilding(*definition)) {
+            placement.active = false;
+            continue;
+        }
+
+        for (const auto& entry : definition->inputs) {
+            if (is_flow_resource(entry.first)) {
+                continue;
+            }
+
+            const std::int64_t amount =
+                static_cast<std::int64_t>(entry.second);
+
+            if (amount <= 0) {
+                continue;
+            }
+
+            const auto resource = resource_amounts.find(entry.first);
+
+            if (resource != resource_amounts.end()) {
+                resource->second -= amount;
+            }
+        }
+
+        for (const auto& entry : definition->outputs) {
+            if (is_flow_resource(entry.first)) {
+                continue;
+            }
+
+            const std::int64_t amount =
+                static_cast<std::int64_t>(entry.second);
+
+            if (amount <= 0) {
+                continue;
+            }
+
+            resource_amounts[entry.first] += amount;
+        }
+
+        placement.active = true;
+    }
+}
+
 void GameState::updateEconomy(std::int64_t total_game_minutes)
 {
     if (total_game_minutes < 0) {
@@ -273,29 +347,33 @@ void GameState::updateEconomy(std::int64_t total_game_minutes)
         return;
     }
 
-    std::int64_t upkeep = 0;
+    for (std::int64_t month = 0; month < months; ++month) {
+        std::int64_t upkeep = 0;
 
-    if (definitions != nullptr) {
-        for (const BuildingPlacement& placement : placedBuildings) {
-            const BuildingDefinition* definition =
-                definitions->find(placement.name);
+        if (definitions != nullptr) {
+            for (const BuildingPlacement& placement : placedBuildings) {
+                const BuildingDefinition* definition =
+                    definitions->find(placement.name);
 
-            if (definition != nullptr) {
-                upkeep +=
-                    static_cast<std::int64_t>(definition->empty_upkeep);
+                if (definition != nullptr) {
+                    upkeep +=
+                        static_cast<std::int64_t>(definition->empty_upkeep);
+                }
             }
         }
+
+        if (upkeep > 0) {
+            const auto resource = resource_amounts.find(kCurrencyResource);
+
+            if (resource != resource_amounts.end()) {
+                resource->second -= upkeep;
+            }
+        }
+
+        runBuildingRecipes();
     }
 
-    if (upkeep <= 0) {
-        return;
-    }
-
-    const auto resource = resource_amounts.find(kCurrencyResource);
-
-    if (resource != resource_amounts.end()) {
-        resource->second -= upkeep * months;
-    }
+    refreshPowerGrid();
 }
 
 bool GameState::placeBuilding(
@@ -349,7 +427,6 @@ bool GameState::placeBuilding(
     placement.width_m = width_m;
     placement.depth_m = depth_m;
     placedBuildings.push_back(placement);
-    refreshPowerGrid();
 
     if (definition != nullptr && hasResource(kCurrencyResource)) {
         const auto resource = resource_amounts.find(kCurrencyResource);
@@ -359,6 +436,10 @@ bool GameState::placeBuilding(
                 static_cast<std::int64_t>(definition->construction_cost);
         }
     }
+
+    placedBuildings.back().active =
+        definition == nullptr || canRunBuilding(*definition);
+    refreshPowerGrid();
 
     std::ostringstream stream;
     stream << "placed " << name << " at cell (" << cell_x << ", " << cell_z

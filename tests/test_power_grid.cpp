@@ -9,6 +9,7 @@
 #include "game/building_definitions.h"
 #include "game/game_state.h"
 #include "game/power_grid.h"
+#include "game/simulation.h"
 
 static std::filesystem::path testHelperMakePowerDir(const std::string& name)
 {
@@ -51,8 +52,8 @@ TEST_CASE("power grid sums production and consumption", "[power_grid]")
 {
     const std::filesystem::path dir = testHelperMakePowerDir("power_grid_sum");
 
-    testHelperAddBuilding(dir, "house_1", "electricity_consumption = 10");
-    testHelperAddBuilding(dir, "power_plan_1", "electricity_production = 25");
+    testHelperAddBuilding(dir, "house_1", "inputs = { electricity = 10 }");
+    testHelperAddBuilding(dir, "power_plan_1", "outputs = { electricity = 25 }");
 
     EventBus event_bus;
     sol::state lua;
@@ -93,8 +94,8 @@ TEST_CASE("power grid equality counts as powered", "[power_grid]")
 {
     const std::filesystem::path dir = testHelperMakePowerDir("power_grid_equal");
 
-    testHelperAddBuilding(dir, "house_1", "electricity_consumption = 10");
-    testHelperAddBuilding(dir, "power_plan_1", "electricity_production = 10");
+    testHelperAddBuilding(dir, "house_1", "inputs = { electricity = 10 }");
+    testHelperAddBuilding(dir, "power_plan_1", "outputs = { electricity = 10 }");
 
     EventBus event_bus;
     sol::state lua;
@@ -125,8 +126,8 @@ TEST_CASE("power grid shortage lowers satisfaction", "[power_grid]")
     const std::filesystem::path dir =
         testHelperMakePowerDir("power_grid_shortage");
 
-    testHelperAddBuilding(dir, "house_1", "electricity_consumption = 10");
-    testHelperAddBuilding(dir, "power_plan_1", "electricity_production = 5");
+    testHelperAddBuilding(dir, "house_1", "inputs = { electricity = 10 }");
+    testHelperAddBuilding(dir, "power_plan_1", "outputs = { electricity = 5 }");
 
     EventBus event_bus;
     sol::state lua;
@@ -157,7 +158,7 @@ TEST_CASE("empty power grid is satisfied", "[power_grid]")
     const std::filesystem::path dir =
         testHelperMakePowerDir("power_grid_empty");
 
-    testHelperAddBuilding(dir, "house_1", "electricity_consumption = 10");
+    testHelperAddBuilding(dir, "house_1", "inputs = { electricity = 10 }");
 
     EventBus event_bus;
     sol::state lua;
@@ -176,4 +177,49 @@ TEST_CASE("empty power grid is satisfied", "[power_grid]")
     CHECK(grid.consumption == Catch::Approx(0.0));
     CHECK(grid.satisfaction == Catch::Approx(1.0));
     CHECK(grid.powered == true);
+}
+
+TEST_CASE("inactive buildings are excluded from power grid", "[power_grid]")
+{
+    const std::filesystem::path dir =
+        testHelperMakePowerDir("power_grid_active");
+
+    testHelperAddBuilding(
+        dir,
+        "reactor",
+        "inputs = { uranium = 2 }, outputs = { electricity = 25 }"
+    );
+
+    EventBus event_bus;
+    sol::state lua;
+    lua.open_libraries(sol::lib::base);
+
+    BuildingDefinitions definitions;
+
+    REQUIRE(definitions.load(lua, event_bus, dir));
+
+    GameState game_state;
+    game_state.setBuildingDefinitions(definitions);
+    REQUIRE(game_state.createResource(kCurrencyResource, 100));
+    REQUIRE(game_state.placeBuilding(
+        "base:reactor", 10, 10, 0, 0, 1024, event_bus));
+
+    CHECK_FALSE(game_state.buildingPlacements()[0].active);
+    CHECK(game_state.powerGrid().production == Catch::Approx(0.0));
+
+    REQUIRE(game_state.createResource("base:uranium", 4));
+
+    game_state.updateEconomy(Simulation::MINUTES_PER_MONTH);
+    CHECK(game_state.resourceAmount("base:uranium") == 2);
+    CHECK(game_state.buildingPlacements()[0].active);
+    CHECK(game_state.powerGrid().production == Catch::Approx(25.0));
+
+    game_state.updateEconomy(2 * Simulation::MINUTES_PER_MONTH);
+    CHECK(game_state.resourceAmount("base:uranium") == 0);
+    CHECK(game_state.buildingPlacements()[0].active);
+    CHECK(game_state.powerGrid().production == Catch::Approx(25.0));
+
+    game_state.updateEconomy(3 * Simulation::MINUTES_PER_MONTH);
+    CHECK_FALSE(game_state.buildingPlacements()[0].active);
+    CHECK(game_state.powerGrid().production == Catch::Approx(0.0));
 }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 
@@ -51,6 +52,43 @@ void draw_section(const char* title, const ImVec4& accent)
     ImGui::Spacing();
     ImGui::TextColored(accent, "%s", title);
     ImGui::Separator();
+}
+
+void draw_recipe_section(
+    const char* title,
+    const std::map<std::string, double>& entries,
+    const ImVec4& accent
+)
+{
+    draw_section(title, accent);
+
+    if (entries.empty()) {
+        ImGui::TextColored(kLabelColor, "None");
+        return;
+    }
+
+    for (const auto& entry : entries) {
+        char buffer[64];
+
+        if (is_flow_resource(entry.first)) {
+            std::snprintf(
+                buffer,
+                sizeof(buffer),
+                "%.2f / month",
+                entry.second
+            );
+        } else {
+            std::snprintf(
+                buffer,
+                sizeof(buffer),
+                "%lld / month",
+                static_cast<long long>(
+                    static_cast<std::int64_t>(entry.second))
+            );
+        }
+
+        draw_key_value(entry.first.c_str(), buffer);
+    }
 }
 
 void draw_meter(
@@ -457,54 +495,6 @@ void InspectorPanel::draw(
                     buffer,
                     sizeof(buffer),
                     "%.2f",
-                    definition->electricity_production
-                );
-                draw_key_value("Electricity production", buffer);
-
-                std::snprintf(
-                    buffer,
-                    sizeof(buffer),
-                    "%.2f",
-                    definition->electricity_consumption
-                );
-                draw_key_value("Electricity", buffer);
-
-                std::snprintf(
-                    buffer,
-                    sizeof(buffer),
-                    "%.2f",
-                    definition->water_consumption
-                );
-                draw_key_value("Water", buffer);
-
-                std::snprintf(
-                    buffer,
-                    sizeof(buffer),
-                    "%.2f",
-                    definition->sewage_production
-                );
-                draw_key_value("Sewage", buffer);
-
-                std::snprintf(
-                    buffer,
-                    sizeof(buffer),
-                    "%.2f",
-                    definition->garbage_production
-                );
-                draw_key_value("Garbage", buffer);
-
-                std::snprintf(
-                    buffer,
-                    sizeof(buffer),
-                    "%.2f",
-                    definition->heating_consumption
-                );
-                draw_key_value("Heating", buffer);
-
-                std::snprintf(
-                    buffer,
-                    sizeof(buffer),
-                    "%.2f",
                     definition->noise_pollution
                 );
                 draw_key_value("Noise", buffer);
@@ -580,6 +570,9 @@ void InspectorPanel::draw(
                     definition->maintenance_level
                 );
                 draw_key_value("Maintenance level", buffer);
+
+                draw_recipe_section("INPUTS", definition->inputs, accent);
+                draw_recipe_section("OUTPUTS", definition->outputs, accent);
             }
         }
         else

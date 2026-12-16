@@ -13,6 +13,10 @@ PowerGridSummary calculate_power_grid(
     PowerGridSummary summary;
 
     for (std::size_t i = 0; i < placements.size(); ++i) {
+        if (!placements[i].active) {
+            continue;
+        }
+
         const BuildingDefinition* definition =
             definitions.find(placements[i].name);
 
@@ -20,8 +24,17 @@ PowerGridSummary calculate_power_grid(
             continue;
         }
 
-        summary.production += definition->electricity_production;
-        summary.consumption += definition->electricity_consumption;
+        const auto production = definition->outputs.find("electricity");
+
+        if (production != definition->outputs.end()) {
+            summary.production += production->second;
+        }
+
+        const auto consumption = definition->inputs.find("electricity");
+
+        if (consumption != definition->inputs.end()) {
+            summary.consumption += consumption->second;
+        }
     }
 
     if (summary.consumption <= 0.0) {

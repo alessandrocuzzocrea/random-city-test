@@ -71,12 +71,6 @@ local stat_keys = {
     "total_no_occupancy",
     "empty_upkeep",
     "current_occupancy",
-    "electricity_production",
-    "electricity_consumption",
-    "water_consumption",
-    "sewage_production",
-    "garbage_production",
-    "heating_consumption",
     "noise_pollution",
     "air_pollution",
     "happiness",
@@ -95,6 +89,21 @@ for i, building in ipairs(buildings) do
     for _, key in ipairs(stat_keys) do
         if type(building[key]) ~= "number" then
             error("building " .. i .. ": " .. key .. " must be a number")
+        end
+    end
+
+    for _, table_key in ipairs({ "inputs", "outputs" }) do
+        local recipe = building[table_key]
+
+        if type(recipe) ~= "table" then
+            error("building " .. i .. ": " .. table_key .. " must be a table")
+        end
+
+        for name, amount in pairs(recipe) do
+            if type(name) ~= "string" or type(amount) ~= "number" then
+                error("building " .. i .. ": " .. table_key
+                    .. " must map strings to numbers")
+            end
         end
     end
 
