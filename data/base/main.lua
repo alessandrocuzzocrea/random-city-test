@@ -2,9 +2,8 @@ print("==base/main.lua==")
 print("hello from LUA!!")
 
 -- asd
-game.createResource("currency", 1000)
-game.createResource("gold", 10)
-game.createResource("diamond", 1)
+game.createResource("currency", 20000)
+game.createResource("uranium", 88)
 
 game.setTerrainSize(1024)
 
