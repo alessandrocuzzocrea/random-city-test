@@ -100,7 +100,7 @@ TEST_CASE("each speed advances one unit of its name per real second", "[simulati
         Simulation simulation;
         simulation.set_speed(6);
         simulation.advance(1.0);
-        CHECK(simulation.game_minutes() == 525600);
+        CHECK(simulation.game_minutes() == 518400);
         CHECK(simulation.clock().year == 2);
         CHECK(simulation.clock().month == 1);
         CHECK(simulation.clock().day == 1);
@@ -175,17 +175,17 @@ TEST_CASE("speed index is clamped", "[simulation]")
     CHECK(simulation.paused());
 }
 
-TEST_CASE("months are 30 days and years are 365 days", "[simulation]")
+TEST_CASE("years are 12 months of 30 days", "[simulation]")
 {
     Simulation simulation;
     simulation.set_speed(2);
 
-    simulation.advance(24.0 * 360.0);
+    simulation.advance(24.0 * 359.0);
     CHECK(simulation.clock().year == 1);
-    CHECK(simulation.clock().month == 13);
-    CHECK(simulation.clock().day == 1);
+    CHECK(simulation.clock().month == 12);
+    CHECK(simulation.clock().day == 30);
 
-    simulation.advance(24.0 * 5.0);
+    simulation.advance(24.0);
     CHECK(simulation.clock().year == 2);
     CHECK(simulation.clock().month == 1);
     CHECK(simulation.clock().day == 1);
