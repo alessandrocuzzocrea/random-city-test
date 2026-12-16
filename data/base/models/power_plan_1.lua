@@ -1,5 +1,5 @@
 return {
-    display_name = "Power Plant",
+    display_name = "Nuclear Power Plant",
     footprint = { width = 10, depth = 10 },
     construction_cost = 500,
     total_no_occupancy = 0,
