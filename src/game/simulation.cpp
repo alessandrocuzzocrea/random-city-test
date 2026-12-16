@@ -6,7 +6,7 @@ constexpr std::int64_t MINUTES_PER_HOUR = 60;
 constexpr std::int64_t MINUTES_PER_DAY = 24 * MINUTES_PER_HOUR;
 constexpr std::int64_t MINUTES_PER_WEEK = 7 * MINUTES_PER_DAY;
 constexpr std::int64_t DAYS_PER_MONTH = 30;
-constexpr std::int64_t DAYS_PER_YEAR = 365;
+constexpr std::int64_t DAYS_PER_YEAR = 12 * DAYS_PER_MONTH;
 constexpr std::int64_t MINUTES_PER_MONTH = DAYS_PER_MONTH * MINUTES_PER_DAY;
 constexpr std::int64_t MINUTES_PER_YEAR = DAYS_PER_YEAR * MINUTES_PER_DAY;
 
