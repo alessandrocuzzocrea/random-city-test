@@ -1,15 +1,15 @@
 return {
-    display_name = "Power Plant",
+    display_name = "Coal Power Plant",
     footprint = { width = 10, depth = 10 },
     construction_cost = 500,
     total_no_occupancy = 0,
     empty_upkeep = 20,
-    electricity_production = 50,
-    electricity_consumption = 0,
-    water_consumption = 5,
-    sewage_production = 0,
-    garbage_production = 0,
-    heating_consumption = 0,
+    inputs = {
+      coal = 4,
+    },
+    outputs = {
+      electricity = 50,
+    },
     noise_pollution = 4,
     air_pollution = 6,
     happiness = 0,

@@ -278,6 +278,18 @@ TEST_CASE("rejects invalid footprints", "[building_definitions]")
     }
 }
 
+TEST_CASE("flow resources are reserved names", "[building_definitions]")
+{
+    CHECK(is_flow_resource("electricity"));
+    CHECK(is_flow_resource("water"));
+    CHECK(is_flow_resource("sewage"));
+    CHECK(is_flow_resource("garbage"));
+    CHECK(is_flow_resource("heating"));
+    CHECK_FALSE(is_flow_resource("uranium"));
+    CHECK_FALSE(is_flow_resource("base:uranium"));
+    CHECK_FALSE(is_flow_resource("base:electricity"));
+}
+
 TEST_CASE("loads building stats", "[building_definitions]")
 {
     const std::filesystem::path dir = testHelperMakeTempDir("stats");
@@ -288,9 +300,11 @@ TEST_CASE("loads building stats", "[building_definitions]")
         "return { display_name = \"House 1\", "
         "footprint = { width = 10, depth = 10 }, "
         "construction_cost = 100, total_no_occupancy = 6, empty_upkeep = 2, "
-        "electricity_production = 12.5, electricity_consumption = 4.5, water_consumption = 3, "
-        "sewage_production = 2.5, garbage_production = 1.2, "
-        "heating_consumption = 2, noise_pollution = 0.5, "
+        "inputs = { electricity = 4.5, water = 3, uranium = 2, "
+        "heating = 2, [\"other:ore\"] = 1 }, "
+        "outputs = { electricity = 12.5, sewage = 2.5, garbage = 1.2, "
+        "gold = 4 }, "
+        "noise_pollution = 0.5, "
         "air_pollution = 0.3, happiness = 5, health = 1, education = 0, "
         "entertainment = 1, safety = 2, attractiveness = 3, fire_risk = 1, "
         "maintenance_level = 1.5 }"
@@ -310,12 +324,17 @@ TEST_CASE("loads building stats", "[building_definitions]")
     CHECK(definition.construction_cost == 100);
     CHECK(definition.total_no_occupancy == 6);
     CHECK(definition.empty_upkeep == 2);
-    CHECK(definition.electricity_production == Catch::Approx(12.5));
-    CHECK(definition.electricity_consumption == Catch::Approx(4.5));
-    CHECK(definition.water_consumption == Catch::Approx(3.0));
-    CHECK(definition.sewage_production == Catch::Approx(2.5));
-    CHECK(definition.garbage_production == Catch::Approx(1.2));
-    CHECK(definition.heating_consumption == Catch::Approx(2.0));
+    REQUIRE(definition.inputs.size() == 5);
+    CHECK(definition.inputs.at("electricity") == Catch::Approx(4.5));
+    CHECK(definition.inputs.at("water") == Catch::Approx(3.0));
+    CHECK(definition.inputs.at("base:uranium") == Catch::Approx(2.0));
+    CHECK(definition.inputs.at("heating") == Catch::Approx(2.0));
+    CHECK(definition.inputs.at("other:ore") == Catch::Approx(1.0));
+    REQUIRE(definition.outputs.size() == 4);
+    CHECK(definition.outputs.at("electricity") == Catch::Approx(12.5));
+    CHECK(definition.outputs.at("sewage") == Catch::Approx(2.5));
+    CHECK(definition.outputs.at("garbage") == Catch::Approx(1.2));
+    CHECK(definition.outputs.at("base:gold") == Catch::Approx(4.0));
     CHECK(definition.noise_pollution == Catch::Approx(0.5));
     CHECK(definition.air_pollution == Catch::Approx(0.3));
     CHECK(definition.happiness == Catch::Approx(5.0));
@@ -352,12 +371,8 @@ TEST_CASE("omitted building stats default to zero", "[building_definitions]")
     CHECK(definition.construction_cost == 0);
     CHECK(definition.total_no_occupancy == 0);
     CHECK(definition.empty_upkeep == 0);
-    CHECK(definition.electricity_production == 0.0);
-    CHECK(definition.electricity_consumption == 0.0);
-    CHECK(definition.water_consumption == 0.0);
-    CHECK(definition.sewage_production == 0.0);
-    CHECK(definition.garbage_production == 0.0);
-    CHECK(definition.heating_consumption == 0.0);
+    CHECK(definition.inputs.empty());
+    CHECK(definition.outputs.empty());
     CHECK(definition.noise_pollution == 0.0);
     CHECK(definition.air_pollution == 0.0);
     CHECK(definition.happiness == 0.0);
@@ -372,16 +387,16 @@ TEST_CASE("omitted building stats default to zero", "[building_definitions]")
 
 TEST_CASE("rejects invalid building stats", "[building_definitions]")
 {
-    SECTION("negative continuous stat")
+    SECTION("negative flow input")
     {
         const std::filesystem::path dir =
-            testHelperMakeTempDir("stats_negative");
+            testHelperMakeTempDir("stats_negative_flow");
 
         testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
         testHelperWriteTextFile(
             testHelperModelsDir(dir) / "house_1.lua",
             "return { footprint = { width = 10, depth = 10 }, "
-            "electricity_consumption = -1 }"
+            "inputs = { electricity = -1 } }"
         );
 
         EventBus event_bus;
@@ -397,20 +412,20 @@ TEST_CASE("rejects invalid building stats", "[building_definitions]")
         CHECK(definitions.definitions().empty());
         CHECK(testHelperContainsText(
             logs,
-            "building base:house_1: electricity_consumption must be a non-negative number"
+            "building base:house_1: inputs.electricity must be a non-negative number"
         ));
     }
 
-    SECTION("negative electricity production")
+    SECTION("fractional stock input")
     {
         const std::filesystem::path dir =
-            testHelperMakeTempDir("stats_negative_production");
+            testHelperMakeTempDir("stats_fractional_stock");
 
         testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
         testHelperWriteTextFile(
             testHelperModelsDir(dir) / "house_1.lua",
             "return { footprint = { width = 10, depth = 10 }, "
-            "electricity_production = -1 }"
+            "inputs = { uranium = 1.5 } }"
         );
 
         EventBus event_bus;
@@ -426,7 +441,65 @@ TEST_CASE("rejects invalid building stats", "[building_definitions]")
         CHECK(definitions.definitions().empty());
         CHECK(testHelperContainsText(
             logs,
-            "building base:house_1: electricity_production must be a non-negative number"
+            "building base:house_1: inputs.uranium must be a non-negative integer"
+        ));
+    }
+
+    SECTION("negative stock output")
+    {
+        const std::filesystem::path dir =
+            testHelperMakeTempDir("stats_negative_stock");
+
+        testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
+        testHelperWriteTextFile(
+            testHelperModelsDir(dir) / "house_1.lua",
+            "return { footprint = { width = 10, depth = 10 }, "
+            "outputs = { gold = -1 } }"
+        );
+
+        EventBus event_bus;
+        std::vector<std::string> logs;
+        testHelperCollectLogs(event_bus, logs);
+
+        sol::state lua;
+        lua.open_libraries(sol::lib::base);
+
+        BuildingDefinitions definitions;
+
+        CHECK(definitions.load(lua, event_bus, dir));
+        CHECK(definitions.definitions().empty());
+        CHECK(testHelperContainsText(
+            logs,
+            "building base:house_1: outputs.gold must be a non-negative integer"
+        ));
+    }
+
+    SECTION("inputs is not a table")
+    {
+        const std::filesystem::path dir =
+            testHelperMakeTempDir("stats_inputs_not_table");
+
+        testHelperWriteTextFile(testHelperModelsDir(dir) / "house_1.glb", "");
+        testHelperWriteTextFile(
+            testHelperModelsDir(dir) / "house_1.lua",
+            "return { footprint = { width = 10, depth = 10 }, "
+            "inputs = 5 }"
+        );
+
+        EventBus event_bus;
+        std::vector<std::string> logs;
+        testHelperCollectLogs(event_bus, logs);
+
+        sol::state lua;
+        lua.open_libraries(sol::lib::base);
+
+        BuildingDefinitions definitions;
+
+        CHECK(definitions.load(lua, event_bus, dir));
+        CHECK(definitions.definitions().empty());
+        CHECK(testHelperContainsText(
+            logs,
+            "building base:house_1: inputs must be a table"
         ));
     }
 

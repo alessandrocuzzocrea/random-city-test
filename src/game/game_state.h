@@ -12,6 +12,7 @@
 #include "game/power_grid.h"
 
 class EventBus;
+struct BuildingDefinition;
 class BuildingDefinitions;
 
 enum class StreetTile { Vertical = 0, Horizontal = 1, Intersection = 2 };
@@ -22,6 +23,7 @@ using AgentId = std::uint64_t;
 using GroupId = std::uint64_t;
 using BuildingId = std::uint64_t;
 constexpr std::uint64_t kNoId = 0;
+inline constexpr const char* kCurrencyResource = "base:currency";
 
 struct BuildingPlacement
 {
@@ -32,6 +34,7 @@ struct BuildingPlacement
     int width_m = 0;
     int depth_m = 0;
     int current_occupancy = 0;
+    bool active = true;
 };
 
 enum class AgentKind
@@ -155,7 +158,13 @@ public:
 
     bool createResource(const std::string& name, std::int64_t amount);
 
+    bool hasResource(const std::string& name) const;
+
     std::int64_t resourceAmount(const std::string& name) const;
+
+    const std::map<std::string, std::int64_t>& resources() const;
+
+    void updateEconomy(std::int64_t total_game_minutes);
 
     bool placeBuilding(
         const std::string& name,
@@ -213,7 +222,8 @@ public:
     void updateAgents(double game_seconds_delta, std::uint32_t terrain_cells);
 
 private:
-    std::map<std::string, std::int64_t> resources;
+    std::map<std::string, std::int64_t> resource_amounts;
+    std::int64_t charged_upkeep_months = 0;
 
     std::vector<BuildingPlacement> placedBuildings;
 
@@ -232,6 +242,8 @@ private:
     std::mt19937 agent_random{ 2024u };
 
     void refreshPowerGrid();
+    bool canRunBuilding(const BuildingDefinition& definition) const;
+    void runBuildingRecipes();
     bool pickAgentTarget(Agent& agent, std::uint32_t terrain_cells);
     bool spawnAgentWithGroup(
         AgentKind kind,

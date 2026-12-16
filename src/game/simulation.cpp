@@ -16,7 +16,7 @@ constexpr double GAME_MINUTES_PER_REAL_SECOND[Simulation::SPEED_COUNT] = {
     static_cast<double>(MINUTES_PER_HOUR),
     static_cast<double>(MINUTES_PER_DAY),
     static_cast<double>(MINUTES_PER_WEEK),
-    static_cast<double>(MINUTES_PER_MONTH),
+    static_cast<double>(Simulation::MINUTES_PER_MONTH),
     static_cast<double>(MINUTES_PER_YEAR),
 };
 }

@@ -167,6 +167,20 @@ std::string qualified_name(
     return mod + ":" + name;
 }
 
+sol::table recipe_to_table(
+    sol::state& lua,
+    const std::map<std::string, double>& recipe
+)
+{
+    sol::table result = lua.create_table();
+
+    for (const auto& entry : recipe) {
+        result[entry.first] = entry.second;
+    }
+
+    return result;
+}
+
 void register_game_api(
     sol::state& lua,
     EventBus& event_bus,
@@ -287,14 +301,8 @@ void register_game_api(
                 entry["empty_upkeep"] = stats.empty_upkeep;
                 entry["current_occupancy"] =
                     placements[i].current_occupancy;
-                entry["electricity_production"] =
-                    stats.electricity_production;
-                entry["electricity_consumption"] =
-                    stats.electricity_consumption;
-                entry["water_consumption"] = stats.water_consumption;
-                entry["sewage_production"] = stats.sewage_production;
-                entry["garbage_production"] = stats.garbage_production;
-                entry["heating_consumption"] = stats.heating_consumption;
+                entry["inputs"] = recipe_to_table(lua, stats.inputs);
+                entry["outputs"] = recipe_to_table(lua, stats.outputs);
                 entry["noise_pollution"] = stats.noise_pollution;
                 entry["air_pollution"] = stats.air_pollution;
                 entry["happiness"] = stats.happiness;

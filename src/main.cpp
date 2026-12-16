@@ -563,6 +563,7 @@ int main() {
         }
 
         const std::int64_t game_minutes = simulation.advance(dt);
+        gameState.updateEconomy(simulation.game_minutes());
         if (config.agent_simulation) {
             gameState.updateAgents(
                 static_cast<double>(game_minutes) * 60.0,
@@ -641,9 +642,56 @@ int main() {
                 draw_game_menu(simulation);
                 menu_action = draw_build_menu(
                     definitions,
+                    gameState,
                     ui.placing(),
                     ui.top_is(StateKind::StreetPlacing),
                     ui.top_is(StateKind::Bulldozing));
+
+                if (gameState.hasResource(kCurrencyResource)) {
+                    ImGui::SameLine();
+                    const std::int64_t balance =
+                        gameState.resourceAmount(kCurrencyResource);
+                    const std::string label =
+                        "Currency: " + std::to_string(balance)
+                        + "###CurrencyMenu";
+                    const bool negative = balance < 0;
+                    const ImVec4 normal_text =
+                        ImGui::GetStyleColorVec4(ImGuiCol_Text);
+
+                    if (negative) {
+                        ImGui::PushStyleColor(
+                            ImGuiCol_Text,
+                            ImVec4(0.93f, 0.35f, 0.30f, 1.0f));
+                    }
+
+                    const bool currency_open =
+                        ImGui::BeginMenu(label.c_str());
+
+                    if (negative) {
+                        ImGui::PopStyleColor();
+                    }
+
+                    if (currency_open) {
+                        if (negative) {
+                            ImGui::PushStyleColor(
+                                ImGuiCol_Text, normal_text);
+                        }
+
+                        for (const auto& entry : gameState.resources()) {
+                            ImGui::Text(
+                                "%s: %lld",
+                                entry.first.c_str(),
+                                static_cast<long long>(entry.second));
+                        }
+
+                        if (negative) {
+                            ImGui::PopStyleColor();
+                        }
+
+                        ImGui::EndMenu();
+                    }
+                }
+
                 draw_game_time(simulation);
                 ImGui::EndMainMenuBar();
             }
@@ -808,6 +856,13 @@ int main() {
                 Axes::x_label_position(),
                 Axes::y_label_position(),
                 Axes::z_label_position()
+            );
+
+            draw_building_status_labels(
+                view_projection,
+                gameState,
+                definitions,
+                engineState.terrain_cells
             );
 
             ImGui::Render();

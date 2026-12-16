@@ -2,10 +2,14 @@
 
 #include <imgui.h>
 
+#include <string>
+
 #include "game/building_definitions.h"
+#include "game/game_state.h"
 
 PaletteAction draw_build_menu(
     const BuildingDefinitions& definitions,
+    const GameState& game_state,
     const BuildingDefinition* placing,
     bool street_placing,
     bool bulldozing
@@ -24,11 +28,19 @@ PaletteAction draw_build_menu(
 
         for (const BuildingDefinition& definition : definitions.definitions()) {
             const bool is_selected = placing == &definition;
+            const std::string label =
+                definition.display_name + " ("
+                + std::to_string(definition.construction_cost) + ")";
+            const bool affordable =
+                !game_state.hasResource(kCurrencyResource)
+                || game_state.resourceAmount(kCurrencyResource)
+                    >= definition.construction_cost;
 
             if (ImGui::MenuItem(
-                    definition.display_name.c_str(),
+                    label.c_str(),
                     nullptr,
-                    is_selected)) {
+                    is_selected,
+                    affordable)) {
                 action.select = &definition;
             }
         }
