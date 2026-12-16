@@ -6,7 +6,6 @@ return {
     empty_upkeep = 20,
     inputs = {
       uranium = 2,
-      water = 5,
     },
     outputs = {
       electricity = 50,

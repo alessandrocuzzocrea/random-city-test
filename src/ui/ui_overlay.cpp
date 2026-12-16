@@ -6,8 +6,11 @@
 
 #include "game/building_definitions.h"
 #include "game/game_state.h"
+#include "game/grid.h"
 
 namespace {
+
+constexpr float kBuildingStatusHeight = 5.0f;
 
 bool project_to_screen(
     const glm::mat4& view_projection,
@@ -55,6 +58,65 @@ void draw_axis_label(
     draw_list->AddText(glyph, color, text);
 }
 
+void draw_badge_background(
+    ImDrawList* draw_list,
+    const ImVec2& center,
+    float radius
+)
+{
+    draw_list->AddCircleFilled(
+        center, radius, IM_COL32(18, 24, 32, 220));
+    draw_list->AddCircle(
+        center,
+        radius,
+        IM_COL32(255, 255, 255, 90),
+        0,
+        radius * 0.12f
+    );
+}
+
+void draw_energy_badge(
+    ImDrawList* draw_list,
+    const ImVec2& center,
+    float radius
+)
+{
+    draw_badge_background(draw_list, center, radius);
+
+    const ImVec2 bolt[6] = {
+        { center.x + radius * 0.08f, center.y - radius * 0.72f },
+        { center.x - radius * 0.46f, center.y + radius * 0.06f },
+        { center.x - radius * 0.06f, center.y + radius * 0.06f },
+        { center.x - radius * 0.12f, center.y + radius * 0.72f },
+        { center.x + radius * 0.46f, center.y - radius * 0.10f },
+        { center.x + radius * 0.06f, center.y - radius * 0.10f },
+    };
+
+    draw_list->AddConcavePolyFilled(
+        bolt, 6, IM_COL32(255, 205, 60, 255));
+}
+
+void draw_blocked_badge(
+    ImDrawList* draw_list,
+    const ImVec2& center,
+    float radius
+)
+{
+    draw_badge_background(draw_list, center, radius);
+
+    const ImU32 red = IM_COL32(235, 78, 66, 255);
+    const float ring = radius * 0.58f;
+    const float slash = radius * 0.42f;
+
+    draw_list->AddCircle(center, ring, red, 0, radius * 0.18f);
+    draw_list->AddLine(
+        ImVec2(center.x - slash, center.y - slash),
+        ImVec2(center.x + slash, center.y + slash),
+        red,
+        radius * 0.18f
+    );
+}
+
 } // namespace
 
 void draw_axis_labels(
@@ -81,6 +143,63 @@ void draw_axis_labels(
     if (project_to_screen(view_projection, z_position, screen)) {
         draw_axis_label(
             draw_list, screen, "Z", IM_COL32(64, 115, 255, 255));
+    }
+}
+
+void draw_building_status_labels(
+    const glm::mat4& view_projection,
+    const GameState& game_state,
+    const BuildingDefinitions& definitions,
+    std::uint32_t terrain_cells
+)
+{
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
+    const float radius = ImGui::GetFontSize() * 0.6f;
+
+    for (const BuildingPlacement& placement :
+         game_state.buildingPlacements()) {
+        const BuildingDefinition* definition =
+            definitions.find(placement.name);
+
+        if (definition == nullptr) {
+            continue;
+        }
+
+        bool produces_electricity = false;
+        const auto electricity =
+            definition->outputs.find("electricity");
+
+        if (electricity != definition->outputs.end()
+            && electricity->second > 0.0) {
+            produces_electricity = true;
+        }
+
+        if (placement.active && !produces_electricity) {
+            continue;
+        }
+
+        const float center_x =
+            static_cast<float>(placement.cell_x)
+            + static_cast<float>(placement.width_m) * 0.5f;
+        const float center_z =
+            static_cast<float>(placement.cell_z)
+            + static_cast<float>(placement.depth_m) * 0.5f;
+
+        glm::vec3 world = cell_position_to_world(
+            center_x, center_z, terrain_cells);
+        world.y = kBuildingStatusHeight;
+
+        ImVec2 screen(0.0f, 0.0f);
+
+        if (!project_to_screen(view_projection, world, screen)) {
+            continue;
+        }
+
+        if (placement.active) {
+            draw_energy_badge(draw_list, screen, radius);
+        } else {
+            draw_blocked_badge(draw_list, screen, radius);
+        }
     }
 }
 

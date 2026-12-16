@@ -857,6 +857,13 @@ int main() {
                 Axes::z_label_position()
             );
 
+            draw_building_status_labels(
+                view_projection,
+                gameState,
+                definitions,
+                engineState.terrain_cells
+            );
+
             ImGui::Render();
 
             ImDrawData* draw_data = ImGui::GetDrawData();
