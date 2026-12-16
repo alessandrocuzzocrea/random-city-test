@@ -159,6 +159,7 @@ if(BUILD_TESTING)
         tests/test_building_definitions.cpp
         tests/test_camera.cpp
         tests/test_camera_controller.cpp
+        tests/test_economy.cpp
         tests/test_game_config.cpp
         tests/test_fsm.cpp
         tests/test_game_state.cpp

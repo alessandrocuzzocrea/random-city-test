@@ -2,7 +2,7 @@ print("==base/main.lua==")
 print("hello from LUA!!")
 
 -- asd
-game.createResource("currency", 100)
+game.createResource("currency", 1000)
 game.createResource("gold", 10)
 game.createResource("diamond", 1)
 

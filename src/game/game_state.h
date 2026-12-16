@@ -22,6 +22,7 @@ using AgentId = std::uint64_t;
 using GroupId = std::uint64_t;
 using BuildingId = std::uint64_t;
 constexpr std::uint64_t kNoId = 0;
+inline constexpr const char* kCurrencyResource = "base:currency";
 
 struct BuildingPlacement
 {
@@ -155,7 +156,11 @@ public:
 
     bool createResource(const std::string& name, std::int64_t amount);
 
+    bool hasResource(const std::string& name) const;
+
     std::int64_t resourceAmount(const std::string& name) const;
+
+    void updateEconomy(std::int64_t total_game_minutes);
 
     bool placeBuilding(
         const std::string& name,
@@ -214,6 +219,7 @@ public:
 
 private:
     std::map<std::string, std::int64_t> resources;
+    std::int64_t charged_upkeep_months = 0;
 
     std::vector<BuildingPlacement> placedBuildings;
 

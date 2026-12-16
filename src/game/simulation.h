@@ -16,6 +16,7 @@ class Simulation
 public:
     // 0 is paused; 1-6 are minutes, hours, days, weeks, months, years per real second
     static constexpr int SPEED_COUNT = 7;
+    static constexpr std::int64_t MINUTES_PER_MONTH = 30 * 24 * 60;
 
     void toggle_pause();
     void set_speed(int index);

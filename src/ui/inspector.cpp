@@ -448,10 +448,10 @@ void InspectorPanel::draw(
                 std::snprintf(
                     buffer,
                     sizeof(buffer),
-                    "%d",
+                    "%d / month",
                     definition->empty_upkeep
                 );
-                draw_key_value("Empty upkeep", buffer);
+                draw_key_value("Upkeep", buffer);
 
                 std::snprintf(
                     buffer,

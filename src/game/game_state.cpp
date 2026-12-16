@@ -9,6 +9,7 @@
 #include "game/building_definitions.h"
 #include "game/grid.h"
 #include "game/navigation.h"
+#include "game/simulation.h"
 
 float kPersonWalkSpeedPerGameSecond = 0.025f;
 float kMinTargetDistance = 3.0f;
@@ -231,11 +232,65 @@ bool GameState::createResource(const std::string& name, std::int64_t amount)
     return resources.emplace(name, amount).second;
 }
 
+bool GameState::hasResource(const std::string& name) const
+{
+    if (name.empty()) {
+        return false;
+    }
+
+    return resources.find(name) != resources.end();
+}
+
 std::int64_t GameState::resourceAmount(const std::string& name) const
 {
     const auto resource = resources.find(name);
 
     return resource == resources.end() ? 0 : resource->second;
+}
+
+void GameState::updateEconomy(std::int64_t total_game_minutes)
+{
+    if (total_game_minutes < 0) {
+        return;
+    }
+
+    const std::int64_t completed_months =
+        total_game_minutes / Simulation::MINUTES_PER_MONTH;
+
+    if (completed_months <= charged_upkeep_months) {
+        return;
+    }
+
+    const std::int64_t months = completed_months - charged_upkeep_months;
+    charged_upkeep_months = completed_months;
+
+    if (!hasResource(kCurrencyResource)) {
+        return;
+    }
+
+    std::int64_t upkeep = 0;
+
+    if (definitions != nullptr) {
+        for (const BuildingPlacement& placement : placedBuildings) {
+            const BuildingDefinition* definition =
+                definitions->find(placement.name);
+
+            if (definition != nullptr) {
+                upkeep +=
+                    static_cast<std::int64_t>(definition->empty_upkeep);
+            }
+        }
+    }
+
+    if (upkeep <= 0) {
+        return;
+    }
+
+    const auto resource = resources.find(kCurrencyResource);
+
+    if (resource != resources.end()) {
+        resource->second -= upkeep * months;
+    }
 }
 
 bool GameState::placeBuilding(
@@ -262,6 +317,24 @@ bool GameState::placeBuilding(
         return false;
     }
 
+    const BuildingDefinition* definition =
+        definitions != nullptr ? definitions->find(name) : nullptr;
+
+    if (definition != nullptr && hasResource(kCurrencyResource)) {
+        const std::int64_t cost =
+            static_cast<std::int64_t>(definition->construction_cost);
+        const std::int64_t balance = resourceAmount(kCurrencyResource);
+
+        if (balance < cost) {
+            event_bus.publish(LogMessage{
+                "placeBuilding: not enough " + std::string(kCurrencyResource)
+                + " for " + name + ": need " + std::to_string(cost)
+                + ", have " + std::to_string(balance)
+            });
+            return false;
+        }
+    }
+
     BuildingPlacement placement;
     placement.id = next_building_id;
     ++next_building_id;
@@ -272,6 +345,15 @@ bool GameState::placeBuilding(
     placement.depth_m = depth_m;
     placedBuildings.push_back(placement);
     refreshPowerGrid();
+
+    if (definition != nullptr && hasResource(kCurrencyResource)) {
+        const auto resource = resources.find(kCurrencyResource);
+
+        if (resource != resources.end()) {
+            resource->second -=
+                static_cast<std::int64_t>(definition->construction_cost);
+        }
+    }
 
     std::ostringstream stream;
     stream << "placed " << name << " at cell (" << cell_x << ", " << cell_z
