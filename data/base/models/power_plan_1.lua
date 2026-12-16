@@ -5,7 +5,7 @@ return {
     total_no_occupancy = 0,
     empty_upkeep = 20,
     inputs = {
-      uranium = 2,
+      coal = 4,
       water = 5,
     },
     outputs = {

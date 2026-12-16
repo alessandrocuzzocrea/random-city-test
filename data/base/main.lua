@@ -4,6 +4,7 @@ print("hello from LUA!!")
 -- asd
 game.createResource("currency", 20000)
 game.createResource("uranium", 88)
+game.createResource("coal", 500)
 
 game.setTerrainSize(256)
 
