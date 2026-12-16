@@ -652,7 +652,8 @@ int main() {
                     const std::int64_t balance =
                         gameState.resourceAmount(kCurrencyResource);
                     const std::string label =
-                        "Currency: " + std::to_string(balance);
+                        "Currency: " + std::to_string(balance)
+                        + "###CurrencyMenu";
                     const bool negative = balance < 0;
                     const ImVec4 normal_text =
                         ImGui::GetStyleColorVec4(ImGuiCol_Text);
