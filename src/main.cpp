@@ -651,16 +651,43 @@ int main() {
                     ImGui::SameLine();
                     const std::int64_t balance =
                         gameState.resourceAmount(kCurrencyResource);
+                    const std::string label =
+                        "Currency: " + std::to_string(balance);
+                    const bool negative = balance < 0;
+                    const ImVec4 normal_text =
+                        ImGui::GetStyleColorVec4(ImGuiCol_Text);
 
-                    if (balance < 0) {
-                        ImGui::TextColored(
-                            ImVec4(0.93f, 0.35f, 0.30f, 1.0f),
-                            "Currency: %lld",
-                            static_cast<long long>(balance));
-                    } else {
-                        ImGui::Text(
-                            "Currency: %lld",
-                            static_cast<long long>(balance));
+                    if (negative) {
+                        ImGui::PushStyleColor(
+                            ImGuiCol_Text,
+                            ImVec4(0.93f, 0.35f, 0.30f, 1.0f));
+                    }
+
+                    const bool currency_open =
+                        ImGui::BeginMenu(label.c_str());
+
+                    if (negative) {
+                        ImGui::PopStyleColor();
+                    }
+
+                    if (currency_open) {
+                        if (negative) {
+                            ImGui::PushStyleColor(
+                                ImGuiCol_Text, normal_text);
+                        }
+
+                        for (const auto& entry : gameState.resources()) {
+                            ImGui::Text(
+                                "%s: %lld",
+                                entry.first.c_str(),
+                                static_cast<long long>(entry.second));
+                        }
+
+                        if (negative) {
+                            ImGui::PopStyleColor();
+                        }
+
+                        ImGui::EndMenu();
                     }
                 }
 

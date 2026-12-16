@@ -5,7 +5,7 @@ print("hello from LUA!!")
 game.createResource("currency", 20000)
 game.createResource("uranium", 88)
 
-game.setTerrainSize(1024)
+game.setTerrainSize(256)
 
 game.placeBuilding("house_1", 5, 5)
 game.placeBuilding("house_2", 16, 7)

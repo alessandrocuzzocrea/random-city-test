@@ -160,6 +160,8 @@ public:
 
     std::int64_t resourceAmount(const std::string& name) const;
 
+    const std::map<std::string, std::int64_t>& resources() const;
+
     void updateEconomy(std::int64_t total_game_minutes);
 
     bool placeBuilding(
@@ -218,7 +220,7 @@ public:
     void updateAgents(double game_seconds_delta, std::uint32_t terrain_cells);
 
 private:
-    std::map<std::string, std::int64_t> resources;
+    std::map<std::string, std::int64_t> resource_amounts;
     std::int64_t charged_upkeep_months = 0;
 
     std::vector<BuildingPlacement> placedBuildings;

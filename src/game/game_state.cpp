@@ -229,7 +229,7 @@ bool GameState::createResource(const std::string& name, std::int64_t amount)
         return false;
     }
 
-    return resources.emplace(name, amount).second;
+    return resource_amounts.emplace(name, amount).second;
 }
 
 bool GameState::hasResource(const std::string& name) const
@@ -238,14 +238,19 @@ bool GameState::hasResource(const std::string& name) const
         return false;
     }
 
-    return resources.find(name) != resources.end();
+    return resource_amounts.find(name) != resource_amounts.end();
 }
 
 std::int64_t GameState::resourceAmount(const std::string& name) const
 {
-    const auto resource = resources.find(name);
+    const auto resource = resource_amounts.find(name);
 
-    return resource == resources.end() ? 0 : resource->second;
+    return resource == resource_amounts.end() ? 0 : resource->second;
+}
+
+const std::map<std::string, std::int64_t>& GameState::resources() const
+{
+    return resource_amounts;
 }
 
 void GameState::updateEconomy(std::int64_t total_game_minutes)
@@ -286,9 +291,9 @@ void GameState::updateEconomy(std::int64_t total_game_minutes)
         return;
     }
 
-    const auto resource = resources.find(kCurrencyResource);
+    const auto resource = resource_amounts.find(kCurrencyResource);
 
-    if (resource != resources.end()) {
+    if (resource != resource_amounts.end()) {
         resource->second -= upkeep * months;
     }
 }
@@ -347,9 +352,9 @@ bool GameState::placeBuilding(
     refreshPowerGrid();
 
     if (definition != nullptr && hasResource(kCurrencyResource)) {
-        const auto resource = resources.find(kCurrencyResource);
+        const auto resource = resource_amounts.find(kCurrencyResource);
 
-        if (resource != resources.end()) {
+        if (resource != resource_amounts.end()) {
             resource->second -=
                 static_cast<std::int64_t>(definition->construction_cost);
         }

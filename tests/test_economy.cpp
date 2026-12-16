@@ -81,6 +81,22 @@ static void testHelperCollectEconomyLogs(
     });
 }
 
+TEST_CASE("resources lists all created currencies with amounts", "[economy]")
+{
+    GameState game_state;
+
+    CHECK(game_state.resources().empty());
+
+    REQUIRE(game_state.createResource(kCurrencyResource, 150));
+    REQUIRE(game_state.createResource("base:gold", 10));
+    REQUIRE(game_state.createResource("base:diamond", 1));
+
+    REQUIRE(game_state.resources().size() == 3);
+    CHECK(game_state.resources().at(kCurrencyResource) == 150);
+    CHECK(game_state.resources().at("base:gold") == 10);
+    CHECK(game_state.resources().at("base:diamond") == 1);
+}
+
 TEST_CASE("construction charges currency and rejects shortfall", "[economy]")
 {
     const std::filesystem::path dir =
