@@ -628,6 +628,63 @@ TEST_CASE("monthly breakdown keeps only the top five sources", "[economy]")
     }
 }
 
+TEST_CASE("missing required input stops income but not upkeep", "[economy]")
+{
+    const std::filesystem::path dir =
+        testHelperMakeEconomyDir("economy_missing_input");
+
+    testHelperAddEconomyBuilding(dir, "house_1", 100, 2);
+    testHelperAddEconomyBuilding(dir, "power_plan_1", 500, 20);
+    testHelperAddEconomyBuilding(dir, "park", 0, 20);
+    testHelperAddEconomyRecipeBuilding(
+        dir,
+        "factory_home",
+        "total_no_occupancy = 1, construction_cost = 0, empty_upkeep = 5, "
+        "inputs = { coal = 2 }, outputs = { gold = 7 }"
+    );
+
+    EventBus event_bus;
+
+    BuildingDefinitions definitions;
+
+    testHelperLoadEconomyDefinitions(dir, event_bus, definitions);
+    REQUIRE(definitions.find("base:factory_home") != nullptr);
+
+    GameState game_state;
+    game_state.setBuildingDefinitions(definitions);
+    REQUIRE(game_state.createResource(kCurrencyResource, 100));
+    REQUIRE(game_state.createResource("base:coal", 2));
+
+    REQUIRE(game_state.placeBuilding(
+        "base:factory_home", 4, 4, 0, 0, 1024, event_bus));
+    const BuildingId building_id = game_state.buildingPlacements()[0].id;
+    const GroupId group_id = game_state.createGroup(building_id);
+    REQUIRE(group_id != kNoId);
+    REQUIRE(game_state.spawnAgentInGroup(
+        AgentKind::Person, 20.0, 20.0, 1024, group_id, event_bus));
+    CHECK(game_state.buildingPlacements()[0].active);
+
+    const std::int64_t month = Simulation::MINUTES_PER_MONTH;
+
+    game_state.updateEconomy(month);
+    CHECK(game_state.resourceAmount("base:coal") == 0);
+    CHECK(game_state.resourceAmount("base:gold") == 7);
+    CHECK(game_state.resourceAmount(kCurrencyResource) == 97);
+    CHECK(game_state.lastMonthRevenue() == -3);
+
+    // Coal is gone: the building stops, earns no tax and produces nothing,
+    // but upkeep is still charged.
+    game_state.updateEconomy(2 * month);
+    CHECK_FALSE(game_state.buildingPlacements()[0].active);
+    CHECK(game_state.resourceAmount("base:gold") == 7);
+    CHECK(game_state.resourceAmount(kCurrencyResource) == 92);
+    CHECK(game_state.lastMonthRevenue() == -5);
+    CHECK(game_state.lastMonthRevenueSources().empty());
+    REQUIRE(game_state.lastMonthLossSources().size() == 1);
+    CHECK(game_state.lastMonthLossSources()[0].name == "factory_home");
+    CHECK(game_state.lastMonthLossSources()[0].amount == 5);
+}
+
 TEST_CASE("debug add people fills housing and jobs", "[economy]")
 {
     const std::filesystem::path dir =

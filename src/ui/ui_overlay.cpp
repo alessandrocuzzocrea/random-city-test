@@ -87,6 +87,17 @@ std::string resource_display_name(const std::string& key)
         : key.substr(separator + 1);
 }
 
+std::string resource_required_label(const std::string& key)
+{
+    std::string name = resource_display_name(key);
+
+    if (!name.empty() && name[0] >= 'a' && name[0] <= 'z') {
+        name[0] = static_cast<char>(name[0] - 'a' + 'A');
+    }
+
+    return name + " required";
+}
+
 } // namespace
 
 void draw_axis_labels(
@@ -125,7 +136,6 @@ void draw_building_status_labels(
 {
     ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
     const float status_offset = ImGui::GetFontSize() + 2.0f;
-    const PowerGridSummary& power_grid = game_state.powerGrid();
 
     for (const BuildingPlacement& placement :
          game_state.buildingPlacements()) {
@@ -148,24 +158,18 @@ void draw_building_status_labels(
         }
 
         if (status.empty()) {
-            const auto electricity =
-                definition->inputs.find("electricity");
-
-            if (electricity != definition->inputs.end()
-                && electricity->second > 0.0) {
-                if (power_grid.satisfaction <= 0.0) {
-                    status = "No electricity";
-                    color = IM_COL32(255, 120, 110, 255);
-                } else if (power_grid.satisfaction < 1.0) {
-                    status = "Not enough electricity";
-                    color = IM_COL32(255, 205, 90, 255);
-                }
-            }
-        }
-
-        if (status.empty()) {
             for (const auto& entry : definition->inputs) {
-                if (is_flow_resource(entry.first)) {
+                if (is_flow_resource(entry.first)
+                    || game_state.isFlowResource(entry.first)) {
+                    const FlowResourceSummary flow =
+                        game_state.flowResourceSummary(entry.first);
+
+                    if (flow.balance < 0.0) {
+                        status = resource_required_label(entry.first);
+                        color = IM_COL32(255, 120, 110, 255);
+                        break;
+                    }
+
                     continue;
                 }
 
@@ -178,14 +182,8 @@ void draw_building_status_labels(
                     continue;
                 }
 
-                if (have <= 0) {
-                    status = "No " + resource_display_name(entry.first);
-                } else {
-                    status =
-                        "Not enough " + resource_display_name(entry.first);
-                }
-
-                color = IM_COL32(255, 205, 90, 255);
+                status = resource_required_label(entry.first);
+                color = IM_COL32(255, 120, 110, 255);
                 break;
             }
         }

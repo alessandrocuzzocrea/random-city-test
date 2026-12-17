@@ -537,6 +537,8 @@ void GameState::updateEconomy(std::int64_t total_game_minutes)
     }
 
     for (std::int64_t month = 0; month < months; ++month) {
+        runBuildingRecipes();
+
         std::int64_t upkeep = 0;
         std::int64_t tax_revenue = 0;
         std::map<std::string, std::int64_t> revenue_by_source;
@@ -588,8 +590,6 @@ void GameState::updateEconomy(std::int64_t total_game_minutes)
                 resource->second += net;
             }
         }
-
-        runBuildingRecipes();
     }
 
     refreshPowerGrid();
