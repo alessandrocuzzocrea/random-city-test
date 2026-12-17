@@ -197,7 +197,8 @@ void register_game_api(
         "createResource",
         [&game_state, &event_bus, &current_mod](
             const std::string& name,
-            sol::optional<lua_Integer> amount
+            sol::optional<lua_Integer> amount,
+            sol::optional<bool> flow
         ) {
             if (name.empty()) {
                 event_bus.publish(LogMessage{
@@ -217,12 +218,16 @@ void register_game_api(
                 return false;
             }
 
-            const std::string key = qualified_name(current_mod, name);
+            const bool is_flow = flow.value_or(false);
+            const std::string key = is_flow
+                ? name
+                : qualified_name(current_mod, name);
             const lua_Integer initial_amount = amount.value_or(0);
 
             if (!game_state.createResource(
                     key,
-                    static_cast<std::int64_t>(initial_amount))) {
+                    static_cast<std::int64_t>(initial_amount),
+                    is_flow)) {
                 event_bus.publish(LogMessage{
                     "resource already exists: " + key
                 });
@@ -242,9 +247,15 @@ void register_game_api(
     game.set_function(
         "getResource",
         [&game_state, &current_mod](const std::string& name) {
+            std::string key = qualified_name(current_mod, name);
+
+            if (!game_state.hasResource(key)
+                && game_state.hasResource(name)) {
+                key = name;
+            }
+
             return static_cast<lua_Integer>(
-                game_state.resourceAmount(
-                    qualified_name(current_mod, name)));
+                game_state.resourceAmount(key));
         }
     );
 

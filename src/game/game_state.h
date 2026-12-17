@@ -165,9 +165,15 @@ class GameState {
 public:
     void setBuildingDefinitions(const BuildingDefinitions& new_definitions);
 
-    bool createResource(const std::string& name, std::int64_t amount);
+    bool createResource(
+        const std::string& name,
+        std::int64_t amount,
+        bool flow = false
+    );
 
     bool hasResource(const std::string& name) const;
+
+    bool isFlowResource(const std::string& name) const;
 
     std::int64_t resourceAmount(const std::string& name) const;
 
@@ -243,6 +249,7 @@ public:
 
 private:
     std::map<std::string, std::int64_t> resource_amounts;
+    std::set<std::string> flow_resources;
     std::int64_t charged_upkeep_months = 0;
     std::int64_t last_month_revenue = 0;
     std::vector<MonthlyMoneySource> last_month_revenue_sources;

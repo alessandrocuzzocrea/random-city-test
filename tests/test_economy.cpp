@@ -115,6 +115,22 @@ TEST_CASE("resources lists all created currencies with amounts", "[economy]")
     CHECK(game_state.resources().at("base:diamond") == 1);
 }
 
+TEST_CASE("flow resources are tracked as flow", "[economy]")
+{
+    GameState state;
+
+    REQUIRE(state.createResource("electricity", 100, true));
+    CHECK(state.hasResource("electricity"));
+    CHECK(state.isFlowResource("electricity"));
+    CHECK(state.resourceAmount("electricity") == 100);
+
+    REQUIRE(state.createResource("base:uranium", 10));
+    CHECK_FALSE(state.isFlowResource("base:uranium"));
+
+    CHECK_FALSE(state.createResource("electricity", 5, true));
+    CHECK(state.resourceAmount("electricity") == 100);
+}
+
 TEST_CASE("building recipes consume inputs and produce outputs monthly", "[economy]")
 {
     const std::filesystem::path dir =

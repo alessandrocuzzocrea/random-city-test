@@ -281,13 +281,25 @@ const PowerGridSummary& GameState::powerGrid() const
     return power_grid;
 }
 
-bool GameState::createResource(const std::string& name, std::int64_t amount)
+bool GameState::createResource(
+    const std::string& name,
+    std::int64_t amount,
+    bool flow
+)
 {
     if (name.empty()) {
         return false;
     }
 
-    return resource_amounts.emplace(name, amount).second;
+    if (!resource_amounts.emplace(name, amount).second) {
+        return false;
+    }
+
+    if (flow) {
+        flow_resources.insert(name);
+    }
+
+    return true;
 }
 
 bool GameState::hasResource(const std::string& name) const
@@ -297,6 +309,11 @@ bool GameState::hasResource(const std::string& name) const
     }
 
     return resource_amounts.find(name) != resource_amounts.end();
+}
+
+bool GameState::isFlowResource(const std::string& name) const
+{
+    return flow_resources.find(name) != flow_resources.end();
 }
 
 std::int64_t GameState::resourceAmount(const std::string& name) const
@@ -314,7 +331,7 @@ const std::map<std::string, std::int64_t>& GameState::resources() const
 bool GameState::canRunBuilding(const BuildingDefinition& definition) const
 {
     for (const auto& entry : definition.inputs) {
-        if (is_flow_resource(entry.first)) {
+        if (is_flow_resource(entry.first) || isFlowResource(entry.first)) {
             continue;
         }
 
@@ -388,7 +405,7 @@ void GameState::runBuildingRecipes()
         }
 
         for (const auto& entry : definition->inputs) {
-            if (is_flow_resource(entry.first)) {
+            if (is_flow_resource(entry.first) || isFlowResource(entry.first)) {
                 continue;
             }
 
@@ -407,7 +424,7 @@ void GameState::runBuildingRecipes()
         }
 
         for (const auto& entry : definition->outputs) {
-            if (is_flow_resource(entry.first)) {
+            if (is_flow_resource(entry.first) || isFlowResource(entry.first)) {
                 continue;
             }
 

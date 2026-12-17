@@ -6,6 +6,10 @@ game.createResource("currency", 20000)
 game.createResource("uranium", 88)
 game.createResource("coal", 500)
 
+-- flow resources
+game.createResource("electricity", 100, true)
+game.createResource("water", 100, true)
+
 game.setTerrainSize(256)
 
 game.placeBuilding("house_1", 5, 5)
