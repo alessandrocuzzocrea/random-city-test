@@ -639,7 +639,9 @@ int main() {
 
             PaletteAction menu_action;
             if (ImGui::BeginMainMenuBar()) {
-                draw_game_menu(simulation);
+                if (draw_game_menu(simulation)) {
+                    running = false;
+                }
                 menu_action = draw_build_menu(
                     definitions,
                     gameState,
@@ -692,7 +694,18 @@ int main() {
                     }
                 }
 
-                draw_game_time(simulation);
+                if (ImGui::BeginMenu("Debug")) {
+                    if (ImGui::MenuItem("Add Ppl")) {
+                        gameState.addPeopleForHousingAndJobs(
+                            engineState.terrain_cells,
+                            eventBus
+                        );
+                    }
+
+                    ImGui::EndMenu();
+                }
+
+                draw_game_time(simulation, gameState);
                 ImGui::EndMainMenuBar();
             }
 
@@ -865,6 +878,13 @@ int main() {
                 engineState.terrain_cells
             );
 
+            draw_name_labels(
+                view_projection,
+                gameState,
+                definitions,
+                engineState.terrain_cells
+            );
+
             ImGui::Render();
 
             ImDrawData* draw_data = ImGui::GetDrawData();
@@ -898,8 +918,8 @@ int main() {
             viewport.max_depth = 1.0f;
             SDL_SetGPUViewport(pass, &viewport);
 
-            // The terrain and grid also use the mesh shader. Give them an
-            // identity model matrix so they stay where they are.
+            // The axes also use the mesh shader. Give it an identity model
+            // matrix so it stays where it is.
             SceneUniform scene_uniform = {};
             scene_uniform.view_projection = view_projection;
             scene_uniform.model = glm::mat4(1.0f);
@@ -908,7 +928,16 @@ int main() {
                 cmd, 0, &scene_uniform, sizeof(scene_uniform)
             );
 
-            terrain.draw(pass);
+            const BuildingPlacement* preview = ui.preview();
+
+            terrain.draw(
+                cmd,
+                pass,
+                view_projection,
+                gameState.buildingPlacements(),
+                preview,
+                engineState.terrain_cells
+            );
 
             axes.draw(pass);
 
@@ -919,8 +948,6 @@ int main() {
                 gameState.streetCells(),
                 engineState.terrain_cells
             );
-
-            const BuildingPlacement* preview = ui.preview();
 
             buildings.draw(
                 cmd,

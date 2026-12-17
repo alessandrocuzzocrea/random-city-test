@@ -16,9 +16,14 @@
 #include "gfx/render_pipeline.h"
 #include "gfx/scene_uniform.h"
 
-Buildings::Model::Model(Mesh&& new_mesh, const glm::vec3& min_corner)
+Buildings::Model::Model(
+    Mesh&& new_mesh,
+    const glm::vec3& min_corner,
+    const glm::vec3& max_corner
+)
     : mesh(std::move(new_mesh)),
-      bounds_min(min_corner)
+      bounds_min(min_corner),
+      bounds_max(max_corner)
 {
 }
 
@@ -130,6 +135,7 @@ bool Buildings::load(
             data.vertices[0].y,
             data.vertices[0].z
         );
+        glm::vec3 bounds_max = bounds_min;
 
         for (const Vertex& vertex : data.vertices)
         {
@@ -145,6 +151,18 @@ bool Buildings::load(
             {
                 bounds_min.z = vertex.z;
             }
+            if (vertex.x > bounds_max.x)
+            {
+                bounds_max.x = vertex.x;
+            }
+            if (vertex.y > bounds_max.y)
+            {
+                bounds_max.y = vertex.y;
+            }
+            if (vertex.z > bounds_max.z)
+            {
+                bounds_max.z = vertex.z;
+            }
         }
 
         Mesh mesh(gfx, data);
@@ -158,7 +176,7 @@ bool Buildings::load(
         }
 
         by_name.emplace(definition.name, models.size());
-        models.emplace_back(std::move(mesh), bounds_min);
+        models.emplace_back(std::move(mesh), bounds_min, bounds_max);
     }
 
     event_bus.publish(LogMessage{
@@ -219,14 +237,21 @@ void Buildings::drawPlacement(
         terrain_cells
     );
 
+    const glm::vec3 model_center = (model.bounds_min + model.bounds_max) * 0.5f;
+    const glm::vec3 footprint_center = glm::vec3(
+        world.x + static_cast<float>(placement.width_m) * 0.5f,
+        0.0f,
+        world.z + static_cast<float>(placement.depth_m) * 0.5f
+    );
+
     SceneUniform scene_uniform = {};
     scene_uniform.view_projection = view_projection;
     scene_uniform.model = glm::translate(
         glm::mat4(1.0f),
         glm::vec3(
-            world.x - model.bounds_min.x,
+            footprint_center.x - model_center.x,
             -model.bounds_min.y,
-            world.z - model.bounds_min.z
+            footprint_center.z - model_center.z
         )
     );
 

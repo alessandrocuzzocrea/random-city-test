@@ -53,10 +53,15 @@ private:
     ) const;
 
     struct Model {
-        Model(Mesh&& mesh, const glm::vec3& bounds_min);
+        Model(
+            Mesh&& mesh,
+            const glm::vec3& bounds_min,
+            const glm::vec3& bounds_max
+        );
 
         Mesh mesh;
         glm::vec3 bounds_min;
+        glm::vec3 bounds_max;
     };
 
     GFX& gfx;

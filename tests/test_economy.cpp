@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -10,6 +11,7 @@
 #include "events/events.h"
 #include "game/building_definitions.h"
 #include "game/game_state.h"
+#include "game/navigation.h"
 #include "game/simulation.h"
 
 static std::filesystem::path testHelperMakeEconomyDir(const std::string& name)
@@ -279,9 +281,17 @@ TEST_CASE("monthly upkeep charges all buildings including occupied", "[economy]"
 
     game_state.updateEconomy(month);
     CHECK(game_state.resourceAmount(kCurrencyResource) == 378);
+    CHECK(game_state.lastMonthRevenue() == -22);
+    CHECK(game_state.lastMonthRevenueSources().empty());
+    REQUIRE(game_state.lastMonthLossSources().size() == 2);
+    CHECK(game_state.lastMonthLossSources()[0].name == "power_plan_1");
+    CHECK(game_state.lastMonthLossSources()[0].amount == 20);
+    CHECK(game_state.lastMonthLossSources()[1].name == "house_1");
+    CHECK(game_state.lastMonthLossSources()[1].amount == 2);
 
     game_state.updateEconomy(month);
     CHECK(game_state.resourceAmount(kCurrencyResource) == 378);
+    CHECK(game_state.lastMonthRevenue() == -22);
 
     game_state.updateEconomy(3 * month);
     CHECK(game_state.resourceAmount(kCurrencyResource) == 334);
@@ -355,4 +365,314 @@ TEST_CASE("upkeep is not charged retroactively before currency exists", "[econom
 
     game_state.updateEconomy(3 * month);
     CHECK(game_state.resourceAmount(kCurrencyResource) == 80);
+}
+
+TEST_CASE("workplaces need one employee and agents walk to work", "[economy]")
+{
+    const std::filesystem::path dir =
+        testHelperMakeEconomyDir("economy_employees");
+
+    testHelperAddEconomyBuilding(dir, "house_1", 100, 2);
+    testHelperAddEconomyBuilding(dir, "power_plan_1", 500, 20);
+    testHelperAddEconomyBuilding(dir, "park", 0, 20);
+    testHelperAddEconomyRecipeBuilding(
+        dir,
+        "mine",
+        "required_employees = 1, construction_cost = 0, empty_upkeep = 0, "
+        "outputs = { gold = 5 }"
+    );
+
+    EventBus event_bus;
+
+    BuildingDefinitions definitions;
+
+    testHelperLoadEconomyDefinitions(dir, event_bus, definitions);
+    REQUIRE(definitions.find("base:mine") != nullptr);
+
+    GameState game_state;
+    game_state.setBuildingDefinitions(definitions);
+    REQUIRE(game_state.createResource(kCurrencyResource, 1000));
+
+    REQUIRE(game_state.placeBuilding(
+        "base:mine", 4, 4, 0, 0, 1024, event_bus));
+    const BuildingId mine_id = game_state.buildingPlacements()[0].id;
+
+    CHECK(game_state.buildingPlacements()[0].current_employees == 0);
+    CHECK_FALSE(game_state.buildingPlacements()[0].active);
+
+    const std::int64_t month = Simulation::MINUTES_PER_MONTH;
+    game_state.updateEconomy(month);
+    CHECK_FALSE(game_state.hasResource("base:gold"));
+
+    REQUIRE(game_state.spawnAgent(
+        AgentKind::Person, 20.0, 20.0, 1024, event_bus));
+
+    REQUIRE(game_state.agents().size() == 1);
+    CHECK(game_state.agents()[0].workplace_building_id == mine_id);
+    CHECK(game_state.agents()[0].state == AgentState::Work);
+    CHECK(game_state.buildingPlacements()[0].current_employees == 1);
+    CHECK(game_state.buildingPlacements()[0].active);
+
+    REQUIRE(game_state.spawnAgent(
+        AgentKind::Person, 22.0, 20.0, 1024, event_bus));
+    CHECK(game_state.agents()[1].workplace_building_id == kNoId);
+    CHECK(game_state.buildingPlacements()[0].current_employees == 1);
+
+    game_state.updateEconomy(2 * month);
+    CHECK(game_state.resourceAmount("base:gold") == 5);
+
+    bool arrived = false;
+
+    for (int step = 0; step < 2000 && !arrived; ++step) {
+        game_state.updateAgents(1.0, 1024);
+
+        const Agent& agent = game_state.agents()[0];
+        const int cell_x = static_cast<int>(std::floor(agent.cell_x));
+        const int cell_z = static_cast<int>(std::floor(agent.cell_z));
+
+        CHECK_FALSE(cell_in_building_footprint(
+            game_state.buildingPlacements(), cell_x, cell_z));
+
+        if (agent.state == AgentState::Work && agent.path.empty()) {
+            arrived = true;
+        }
+    }
+
+    CHECK(arrived);
+
+    CHECK(game_state.removeBuildingAt(0, 0));
+    CHECK(game_state.agents()[0].workplace_building_id == kNoId);
+    CHECK(game_state.agents()[0].state == AgentState::Idle);
+}
+
+TEST_CASE("occupied residential buildings pay monthly tax", "[economy]")
+{
+    const std::filesystem::path dir =
+        testHelperMakeEconomyDir("economy_tax");
+
+    testHelperAddEconomyBuilding(dir, "house_1", 100, 2);
+    testHelperAddEconomyBuilding(dir, "power_plan_1", 500, 20);
+    testHelperAddEconomyBuilding(dir, "park", 0, 20);
+    testHelperAddEconomyRecipeBuilding(
+        dir,
+        "condo",
+        "total_no_occupancy = 4, construction_cost = 0, empty_upkeep = 0"
+    );
+
+    EventBus event_bus;
+
+    BuildingDefinitions definitions;
+
+    testHelperLoadEconomyDefinitions(dir, event_bus, definitions);
+    REQUIRE(definitions.find("base:condo") != nullptr);
+
+    GameState game_state;
+    game_state.setBuildingDefinitions(definitions);
+    REQUIRE(game_state.createResource(kCurrencyResource, 1000));
+
+    REQUIRE(game_state.placeBuilding(
+        "base:condo", 4, 4, 0, 0, 1024, event_bus));
+
+    const std::int64_t month = Simulation::MINUTES_PER_MONTH;
+
+    // Empty residential building pays no tax.
+    game_state.updateEconomy(month);
+    CHECK(game_state.resourceAmount(kCurrencyResource) == 1000);
+    CHECK(game_state.lastMonthRevenue() == 0);
+    CHECK(game_state.lastMonthRevenueSources().empty());
+    CHECK(game_state.lastMonthLossSources().empty());
+
+    const BuildingId condo_id = game_state.buildingPlacements()[0].id;
+    const GroupId group_id = game_state.createGroup(condo_id);
+    REQUIRE(group_id != kNoId);
+    REQUIRE(game_state.spawnAgentInGroup(
+        AgentKind::Person, 1.0, 1.0, 1024, group_id, event_bus));
+    REQUIRE(game_state.spawnAgentInGroup(
+        AgentKind::Person, 2.0, 1.0, 1024, group_id, event_bus));
+    REQUIRE(game_state.buildingPlacements()[0].current_occupancy == 2);
+
+    // Two residents each pay 2 currency per month.
+    game_state.updateEconomy(2 * month);
+    CHECK(game_state.resourceAmount(kCurrencyResource) == 1004);
+    CHECK(game_state.lastMonthRevenue() == 4);
+    REQUIRE(game_state.lastMonthRevenueSources().size() == 1);
+    CHECK(game_state.lastMonthRevenueSources()[0].name == "condo");
+    CHECK(game_state.lastMonthRevenueSources()[0].amount == 4);
+    CHECK(game_state.lastMonthLossSources().empty());
+}
+
+TEST_CASE("monthly breakdown keeps only the top five sources", "[economy]")
+{
+    const std::filesystem::path dir =
+        testHelperMakeEconomyDir("economy_top_sources");
+
+    testHelperAddEconomyBuilding(dir, "house_1", 100, 2);
+    testHelperAddEconomyBuilding(dir, "power_plan_1", 500, 20);
+    testHelperAddEconomyBuilding(dir, "park", 0, 20);
+
+    for (int i = 1; i <= 6; ++i) {
+        testHelperAddEconomyRecipeBuilding(
+            dir,
+            "cost_" + std::to_string(i),
+            "construction_cost = 0, empty_upkeep = " + std::to_string(i)
+        );
+    }
+
+    EventBus event_bus;
+
+    BuildingDefinitions definitions;
+
+    testHelperLoadEconomyDefinitions(dir, event_bus, definitions);
+
+    GameState game_state;
+    game_state.setBuildingDefinitions(definitions);
+    REQUIRE(game_state.createResource(kCurrencyResource, 1000));
+
+    for (int i = 1; i <= 6; ++i) {
+        const std::string name = "base:cost_" + std::to_string(i);
+        REQUIRE(game_state.placeBuilding(
+            name, 4, 4, (i - 1) * 4, 0, 1024, event_bus));
+    }
+
+    game_state.updateEconomy(Simulation::MINUTES_PER_MONTH);
+
+    CHECK(game_state.lastMonthRevenue() == -21);
+    REQUIRE(game_state.lastMonthLossSources().size() == 5);
+
+    for (int i = 0; i < 5; ++i) {
+        const int expected = 6 - i;
+        CHECK(game_state.lastMonthLossSources()[i].name
+            == "cost_" + std::to_string(expected));
+        CHECK(game_state.lastMonthLossSources()[i].amount == expected);
+    }
+}
+
+TEST_CASE("debug add people fills housing and jobs", "[economy]")
+{
+    const std::filesystem::path dir =
+        testHelperMakeEconomyDir("economy_add_people");
+
+    testHelperAddEconomyBuilding(dir, "house_1", 100, 2);
+    testHelperAddEconomyBuilding(dir, "power_plan_1", 500, 20);
+    testHelperAddEconomyBuilding(dir, "park", 0, 20);
+    testHelperAddEconomyRecipeBuilding(
+        dir,
+        "home",
+        "total_no_occupancy = 4, construction_cost = 0, empty_upkeep = 0"
+    );
+    testHelperAddEconomyRecipeBuilding(
+        dir,
+        "mine",
+        "required_employees = 1, construction_cost = 0, empty_upkeep = 0"
+    );
+
+    EventBus event_bus;
+
+    BuildingDefinitions definitions;
+
+    testHelperLoadEconomyDefinitions(dir, event_bus, definitions);
+    REQUIRE(definitions.find("base:home") != nullptr);
+    REQUIRE(definitions.find("base:mine") != nullptr);
+
+    GameState game_state;
+    game_state.setBuildingDefinitions(definitions);
+
+    REQUIRE(game_state.placeBuilding(
+        "base:home", 4, 4, 0, 0, 1024, event_bus));
+    REQUIRE(game_state.placeBuilding(
+        "base:mine", 4, 4, 10, 0, 1024, event_bus));
+
+    const BuildingId home_id = game_state.buildingPlacements()[0].id;
+    const BuildingId mine_id = game_state.buildingPlacements()[1].id;
+
+    CHECK(game_state.agents().empty());
+
+    game_state.addPeopleForHousingAndJobs(1024, event_bus);
+
+    REQUIRE(game_state.agents().size() == 4);
+    CHECK(game_state.buildingPlacements()[0].current_occupancy == 4);
+    CHECK(game_state.buildingPlacements()[1].current_employees == 1);
+
+    std::size_t housed = 0;
+    std::size_t employed = 0;
+
+    for (const Agent& agent : game_state.agents()) {
+        if (agent.workplace_building_id == mine_id) {
+            ++employed;
+        }
+
+        for (const Group& group : game_state.groups()) {
+            if (group.id == agent.group_id && group.home_building_id == home_id) {
+                ++housed;
+                break;
+            }
+        }
+    }
+
+    CHECK(housed == 4);
+    CHECK(employed == 1);
+}
+
+TEST_CASE("debug add people reuses existing homeless people", "[economy]")
+{
+    const std::filesystem::path dir =
+        testHelperMakeEconomyDir("economy_add_people_reuse");
+
+    testHelperAddEconomyBuilding(dir, "house_1", 100, 2);
+    testHelperAddEconomyBuilding(dir, "power_plan_1", 500, 20);
+    testHelperAddEconomyBuilding(dir, "park", 0, 20);
+    testHelperAddEconomyRecipeBuilding(
+        dir,
+        "home",
+        "total_no_occupancy = 4, construction_cost = 0, empty_upkeep = 0"
+    );
+    testHelperAddEconomyRecipeBuilding(
+        dir,
+        "mine",
+        "required_employees = 1, construction_cost = 0, empty_upkeep = 0"
+    );
+
+    EventBus event_bus;
+
+    BuildingDefinitions definitions;
+
+    testHelperLoadEconomyDefinitions(dir, event_bus, definitions);
+
+    GameState game_state;
+    game_state.setBuildingDefinitions(definitions);
+
+    REQUIRE(game_state.placeBuilding(
+        "base:home", 4, 4, 0, 0, 1024, event_bus));
+    REQUIRE(game_state.placeBuilding(
+        "base:mine", 4, 4, 10, 0, 1024, event_bus));
+    REQUIRE(game_state.spawnAgent(
+        AgentKind::Person, 20.0, 20.0, 1024, event_bus));
+
+    const BuildingId home_id = game_state.buildingPlacements()[0].id;
+    const BuildingId mine_id = game_state.buildingPlacements()[1].id;
+
+    game_state.addPeopleForHousingAndJobs(1024, event_bus);
+
+    REQUIRE(game_state.agents().size() == 4);
+    CHECK(game_state.buildingPlacements()[0].current_occupancy == 4);
+    CHECK(game_state.buildingPlacements()[1].current_employees == 1);
+
+    std::size_t housed = 0;
+    std::size_t employed = 0;
+
+    for (const Agent& agent : game_state.agents()) {
+        if (agent.workplace_building_id == mine_id) {
+            ++employed;
+        }
+
+        for (const Group& group : game_state.groups()) {
+            if (group.id == agent.group_id && group.home_building_id == home_id) {
+                ++housed;
+                break;
+            }
+        }
+    }
+
+    CHECK(housed == 4);
+    CHECK(employed == 1);
 }

@@ -20,7 +20,8 @@ namespace
 {
 constexpr const char* MAPS_ROOT = "resources/maps";
 // Each immediate subdirectory is a mod: data/<mod>/main.lua and
-// data/<mod>/models/*.glb.
+// data/<mod>/models/*.lua with optional matching .glb meshes
+// (no_mesh.glb in base/models is the fallback).
 constexpr const char* DATA_ROOT = "data";
 
 std::vector<std::filesystem::path> collect_lua_files(
@@ -298,9 +299,12 @@ void register_game_api(
 
                 entry["construction_cost"] = stats.construction_cost;
                 entry["total_no_occupancy"] = stats.total_no_occupancy;
+                entry["required_employees"] = stats.required_employees;
                 entry["empty_upkeep"] = stats.empty_upkeep;
                 entry["current_occupancy"] =
                     placements[i].current_occupancy;
+                entry["current_employees"] =
+                    placements[i].current_employees;
                 entry["inputs"] = recipe_to_table(lua, stats.inputs);
                 entry["outputs"] = recipe_to_table(lua, stats.outputs);
                 entry["noise_pollution"] = stats.noise_pollution;
@@ -412,6 +416,7 @@ void register_game_api(
             for (std::size_t i = 0; i < list.size(); ++i) {
                 sol::table entry = lua.create_table();
                 entry["kind"] = agent_kind_name(list[i].kind);
+                entry["workplace_id"] = list[i].workplace_building_id;
                 entry["cell_x"] = list[i].cell_x;
                 entry["cell_z"] = list[i].cell_z;
 

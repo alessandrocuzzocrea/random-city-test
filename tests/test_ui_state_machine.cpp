@@ -213,19 +213,22 @@ TEST_CASE("UI machine preview and placement", "[ui_fsm]")
 
     REQUIRE(fixture.ui.preview() != nullptr);
     CHECK(fixture.ui.preview()->name == "house_1");
-    CHECK(fixture.ui.preview()->cell_x == 0);
-    CHECK(fixture.ui.preview()->cell_z == 0);
+    CHECK(fixture.ui.preview()->cell_x == -2);
+    CHECK(fixture.ui.preview()->cell_z == -2);
+    CHECK(fixture.ui.preview()->width_m == house.width_m);
+    CHECK(fixture.ui.preview()->depth_m == house.depth_m);
 
     ScreenInput click = center_input();
     click.confirm_clicked = true;
     fixture.ui.update(0.0f, click);
 
     REQUIRE(fixture.game.buildingPlacements().size() == 1);
-    CHECK(fixture.game.buildingPlacements()[0].cell_x == 0);
+    CHECK(fixture.game.buildingPlacements()[0].cell_x == -2);
+    CHECK(fixture.game.buildingPlacements()[0].cell_z == -2);
     CHECK(fixture.ui.top_is(StateKind::Placing));
 
     REQUIRE(logs.size() == 1);
-    CHECK(logs[0] == "placed house_1 at cell (0, 0), occupying 4 x 4 cells");
+    CHECK(logs[0] == "placed house_1 at cell (-2, -2), occupying 4 x 4 cells");
 }
 
 TEST_CASE("UI machine out-of-bounds click is still validated", "[ui_fsm]")
@@ -239,7 +242,7 @@ TEST_CASE("UI machine out-of-bounds click is still validated", "[ui_fsm]")
 
     fixture.ui.begin_placing(&house);
 
-    ScreenInput click = input_for_cell(fixture, 2.0f, 2.0f);
+    ScreenInput click = input_for_cell(fixture, 4.0f, 4.0f);
     click.confirm_clicked = true;
     fixture.ui.update(0.0f, click);
 

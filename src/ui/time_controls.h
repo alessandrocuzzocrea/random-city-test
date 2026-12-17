@@ -1,6 +1,7 @@
 #pragma once
 
+class GameState;
 class Simulation;
 
-void draw_game_menu(Simulation& simulation);
-void draw_game_time(Simulation& simulation);
+bool draw_game_menu(Simulation& simulation);
+void draw_game_time(Simulation& simulation, const GameState& game_state);

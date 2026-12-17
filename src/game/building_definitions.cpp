@@ -17,7 +17,7 @@ static void publish_log(EventBus& event_bus, const std::string& text)
     event_bus.publish(LogMessage{ text });
 }
 
-static std::vector<std::filesystem::path> collect_model_files(
+static std::vector<std::filesystem::path> collect_lua_files(
     const std::filesystem::path& models_root
 )
 {
@@ -41,7 +41,7 @@ static std::vector<std::filesystem::path> collect_model_files(
         std::error_code file_error;
 
         if (entry->is_regular_file(file_error)
-            && entry->path().extension() == ".glb") {
+            && entry->path().extension() == ".lua") {
             files.push_back(entry->path());
         }
 
@@ -55,6 +55,30 @@ static std::vector<std::filesystem::path> collect_model_files(
     std::sort(files.begin(), files.end());
 
     return files;
+}
+
+static std::filesystem::path default_model_path(
+    const std::vector<std::filesystem::path>& mods
+)
+{
+    std::filesystem::path base_mod;
+
+    for (const std::filesystem::path& mod : mods) {
+        if (mod.filename() == "base") {
+            base_mod = mod;
+            break;
+        }
+    }
+
+    if (base_mod.empty() && !mods.empty()) {
+        base_mod = mods[0];
+    }
+
+    if (base_mod.empty()) {
+        return {};
+    }
+
+    return base_mod / "models" / "no_mesh.glb";
 }
 
 static bool read_footprint_integer(
@@ -155,8 +179,7 @@ bool is_flow_resource(const std::string& name)
     return name == "electricity"
         || name == "water"
         || name == "sewage"
-        || name == "garbage"
-        || name == "heating";
+        || name == "garbage";
 }
 
 static std::string resolve_recipe_name(
@@ -295,23 +318,130 @@ std::vector<std::filesystem::path> collectMods(
     return mods;
 }
 
+static bool read_floors(
+    const sol::table& props,
+    const std::string& building_name,
+    EventBus& event_bus,
+    std::vector<BuildingFloorDefinition>& floors
+)
+{
+    sol::object floors_object = props["floors"];
+
+    if (floors_object.get_type() == sol::type::lua_nil) {
+        return true;
+    }
+
+    if (floors_object.get_type() != sol::type::table) {
+        publish_log(event_bus,
+            "building " + building_name + ": floors must be a table");
+        return false;
+    }
+
+    sol::table floors_table = floors_object.as<sol::table>();
+    const std::size_t count = floors_table.size();
+
+    for (std::size_t i = 1; i <= count; ++i) {
+        sol::object entry_object = floors_table[i];
+
+        if (entry_object.get_type() != sol::type::table) {
+            publish_log(event_bus,
+                "building " + building_name + ": floors["
+                    + std::to_string(i) + "] must be a table");
+            return false;
+        }
+
+        sol::table entry = entry_object.as<sol::table>();
+        BuildingFloorDefinition floor;
+
+        sol::object level_object = entry["level"];
+
+        if (level_object.get_type() == sol::type::lua_nil) {
+            floor.level = static_cast<int>(i);
+        } else if (level_object.get_type() == sol::type::number) {
+            const double level = level_object.as<double>();
+
+            if (!std::isfinite(level) || level <= 0.0
+                || std::floor(level) != level
+                || level > static_cast<double>(
+                    std::numeric_limits<int>::max())) {
+                publish_log(event_bus,
+                    "building " + building_name + ": floors["
+                        + std::to_string(i)
+                        + "].level must be a positive integer");
+                return false;
+            }
+
+            floor.level = static_cast<int>(level);
+        } else {
+            publish_log(event_bus,
+                "building " + building_name + ": floors["
+                    + std::to_string(i) + "].level must be a positive integer");
+            return false;
+        }
+
+        sol::object type_object = entry["type"];
+
+        if (type_object.get_type() == sol::type::lua_nil) {
+            floor.type = "Empty";
+        } else if (type_object.get_type() == sol::type::string) {
+            floor.type = type_object.as<std::string>();
+
+            if (floor.type.empty()) {
+                floor.type = "Empty";
+            }
+        } else {
+            publish_log(event_bus,
+                "building " + building_name + ": floors["
+                    + std::to_string(i) + "].type must be a string");
+            return false;
+        }
+
+        sol::object allowed_object = entry["allowed_types"];
+
+        if (allowed_object.get_type() != sol::type::lua_nil) {
+            if (allowed_object.get_type() != sol::type::table) {
+                publish_log(event_bus,
+                    "building " + building_name + ": floors["
+                        + std::to_string(i)
+                        + "].allowed_types must be a table");
+                return false;
+            }
+
+            sol::table allowed_table = allowed_object.as<sol::table>();
+            const std::size_t allowed_count = allowed_table.size();
+
+            for (std::size_t j = 1; j <= allowed_count; ++j) {
+                sol::object allowed = allowed_table[j];
+
+                if (allowed.get_type() != sol::type::string) {
+                    publish_log(event_bus,
+                        "building " + building_name + ": floors["
+                            + std::to_string(i)
+                            + "].allowed_types must contain strings");
+                    return false;
+                }
+
+                floor.allowed_types.push_back(allowed.as<std::string>());
+            }
+        }
+
+        floors.push_back(floor);
+    }
+
+    return true;
+}
+
 static bool read_definition(
     sol::state& lua,
     EventBus& event_bus,
+    const std::filesystem::path& lua_path,
     const std::filesystem::path& model_path,
     const std::string& mod_name,
     BuildingDefinition& definition
 )
 {
-    const std::string stem = model_path.stem().string();
+    const std::string stem = lua_path.stem().string();
     const std::string name = mod_name + ":" + stem;
-
-    std::filesystem::path lua_path = model_path;
-    lua_path.replace_extension(".lua");
-
-    if (!std::filesystem::exists(lua_path)) {
-        return false;
-    }
 
     const std::string lua_path_text = lua_path.generic_string();
 
@@ -414,6 +544,14 @@ static bool read_definition(
     }
 
     if (!read_non_negative_integer(
+            props, "required_employees", definition.required_employees)) {
+        publish_log(event_bus,
+            "building " + name
+                + ": required_employees must be a non-negative integer");
+        return false;
+    }
+
+    if (!read_non_negative_integer(
             props, "empty_upkeep", definition.empty_upkeep)) {
         publish_log(event_bus,
             "building " + name
@@ -508,6 +646,10 @@ static bool read_definition(
         publish_log(event_bus,
             "building " + name
                 + ": maintenance_level must be a non-negative number");
+        return false;
+    }
+
+    if (!read_floors(props, name, event_bus, definition.floors)) {
         return false;
     }
 
@@ -775,6 +917,7 @@ bool BuildingDefinitions::load(
 )
 {
     std::size_t mod_count = 0;
+    const std::filesystem::path fallback_model = default_model_path(mods);
 
     for (std::size_t i = 0; i < mods.size(); ++i) {
         const std::filesystem::path& mod = mods[i];
@@ -789,16 +932,26 @@ bool BuildingDefinitions::load(
         ++mod_count;
 
         const std::string mod_name = mod.filename().string();
-        const std::vector<std::filesystem::path> model_paths =
-            collect_model_files(models_root);
+        const std::vector<std::filesystem::path> lua_paths =
+            collect_lua_files(models_root);
 
-        for (std::size_t j = 0; j < model_paths.size(); ++j) {
+        for (std::size_t j = 0; j < lua_paths.size(); ++j) {
+            std::filesystem::path model_path = lua_paths[j];
+            model_path.replace_extension(".glb");
+
+            std::error_code mesh_error;
+
+            if (!std::filesystem::is_regular_file(model_path, mesh_error)) {
+                model_path = fallback_model;
+            }
+
             BuildingDefinition definition;
 
             if (!read_definition(
                     lua,
                     event_bus,
-                    model_paths[j],
+                    lua_paths[j],
+                    model_path,
                     mod_name,
                     definition)) {
                 continue;

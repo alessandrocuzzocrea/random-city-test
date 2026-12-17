@@ -360,6 +360,45 @@ void InspectorPanel::draw(
                 draw_key_value("House", "None");
             }
 
+            std::size_t workplace_index = 0;
+            bool has_workplace = false;
+
+            if (agent.workplace_building_id != kNoId) {
+                for (std::size_t i = 0;
+                     i < game_state.buildingPlacements().size();
+                     ++i)
+                {
+                    if (game_state.buildingPlacements()[i].id ==
+                        agent.workplace_building_id)
+                    {
+                        workplace_index = i;
+                        has_workplace = true;
+                        break;
+                    }
+                }
+            }
+
+            if (has_workplace) {
+                const BuildingPlacement& placement =
+                    game_state.buildingPlacements()[workplace_index];
+                const BuildingDefinition* definition =
+                    definitions.find(placement.name);
+                const std::string workplace_name = definition != nullptr
+                    ? definition->display_name
+                    : placement.name;
+
+                ImGui::TextColored(kLabelColor, "%s", "Workplace");
+                ImGui::SameLine(ImGui::GetFontSize() * 10.0f);
+
+                if (draw_link_row(workplace_name)) {
+                    requested = Selection{
+                        SelectionKind::Building, workplace_index, 0, 0
+                    };
+                }
+            } else {
+                draw_key_value("Workplace", "None");
+            }
+
             if (agent.state == AgentState::Train &&
                 agent.training_attribute < kAgentAttributeCount)
             {
@@ -462,6 +501,50 @@ void InspectorPanel::draw(
                     ImGui::TextColored(kLabelColor, "None");
                 }
 
+                draw_section("EMPLOYEES", accent);
+
+                bool has_employees = false;
+
+                for (std::size_t i = 0;
+                     i < game_state.agents().size();
+                     ++i)
+                {
+                    const Agent& agent = game_state.agents()[i];
+
+                    if (agent.workplace_building_id != placement.id) {
+                        continue;
+                    }
+
+                    const std::string label =
+                        agent_display_name(agent, i);
+                    if (draw_link_row(label)) {
+                        requested = Selection{
+                            SelectionKind::Agent, i, 0, 0
+                        };
+                    }
+                    has_employees = true;
+                }
+
+                if (!has_employees) {
+                    ImGui::TextColored(kLabelColor, "None");
+                }
+
+                if (!definition->floors.empty()) {
+                    draw_section("FLOORS", accent);
+
+                    for (const BuildingFloorDefinition& floor :
+                         definition->floors) {
+                        char label[64];
+                        std::snprintf(
+                            label,
+                            sizeof(label),
+                            "Floor %d",
+                            floor.level
+                        );
+                        draw_key_value(label, floor.type.c_str());
+                    }
+                }
+
                 draw_section("STATS", accent);
 
                 char buffer[64];
@@ -482,6 +565,15 @@ void InspectorPanel::draw(
                     definition->total_no_occupancy
                 );
                 draw_key_value("Occupancy", buffer);
+
+                std::snprintf(
+                    buffer,
+                    sizeof(buffer),
+                    "%d / %d",
+                    placement.current_employees,
+                    definition->required_employees
+                );
+                draw_key_value("Employees", buffer);
 
                 std::snprintf(
                     buffer,

@@ -10,7 +10,6 @@ return {
     inputs = {
       electricity = 9,
       water = 6,
-      heating = 4,
     },
     outputs = {
       sewage = 5,

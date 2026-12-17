@@ -34,6 +34,7 @@ struct BuildingPlacement
     int width_m = 0;
     int depth_m = 0;
     int current_occupancy = 0;
+    int current_employees = 0;
     bool active = true;
 };
 
@@ -95,7 +96,8 @@ enum class AgentState
     Idle,
     Wander,
     Train,
-    SeekNeed
+    SeekNeed,
+    Work
 };
 
 const char* agent_state_name(AgentState state);
@@ -125,6 +127,7 @@ struct Agent
 {
     AgentId id = kNoId;
     GroupId group_id = kNoId;
+    BuildingId workplace_building_id = kNoId;
     AgentKind kind = AgentKind::Person;
     float cell_x = 0.0f;         // continuous centered cell coordinate
     float cell_z = 0.0f;
@@ -152,6 +155,12 @@ struct TerrainCellData
     float traffic = 0.0f;
 };
 
+struct MonthlyMoneySource
+{
+    std::string name;
+    std::int64_t amount = 0;
+};
+
 class GameState {
 public:
     void setBuildingDefinitions(const BuildingDefinitions& new_definitions);
@@ -165,6 +174,17 @@ public:
     const std::map<std::string, std::int64_t>& resources() const;
 
     void updateEconomy(std::int64_t total_game_minutes);
+
+    std::int64_t lastMonthRevenue() const;
+
+    const std::vector<MonthlyMoneySource>& lastMonthRevenueSources() const;
+
+    const std::vector<MonthlyMoneySource>& lastMonthLossSources() const;
+
+    void addPeopleForHousingAndJobs(
+        std::uint32_t terrain_cells,
+        EventBus& event_bus
+    );
 
     bool placeBuilding(
         const std::string& name,
@@ -224,6 +244,9 @@ public:
 private:
     std::map<std::string, std::int64_t> resource_amounts;
     std::int64_t charged_upkeep_months = 0;
+    std::int64_t last_month_revenue = 0;
+    std::vector<MonthlyMoneySource> last_month_revenue_sources;
+    std::vector<MonthlyMoneySource> last_month_loss_sources;
 
     std::vector<BuildingPlacement> placedBuildings;
 
@@ -242,9 +265,14 @@ private:
     std::mt19937 agent_random{ 2024u };
 
     void refreshPowerGrid();
+    void refreshBuildingActivity();
     bool canRunBuilding(const BuildingDefinition& definition) const;
+    void assignAvailableWorkers();
+    void assignHomelessToHousing();
     void runBuildingRecipes();
     bool pickAgentTarget(Agent& agent, std::uint32_t terrain_cells);
+    bool pickWorkplaceTarget(Agent& agent, std::uint32_t terrain_cells);
+    void enterAgentWork(Agent& agent);
     bool spawnAgentWithGroup(
         AgentKind kind,
         double cell_x,

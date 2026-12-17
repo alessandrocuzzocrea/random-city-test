@@ -1,6 +1,7 @@
 #include "ui/ui_overlay.h"
 
 #include <optional>
+#include <string>
 
 #include <imgui.h>
 
@@ -11,6 +12,7 @@
 namespace {
 
 constexpr float kBuildingStatusHeight = 5.0f;
+constexpr float kAgentLabelHeight = 2.2f;
 
 bool project_to_screen(
     const glm::mat4& view_projection,
@@ -58,63 +60,31 @@ void draw_axis_label(
     draw_list->AddText(glyph, color, text);
 }
 
-void draw_badge_background(
+void draw_world_label(
     ImDrawList* draw_list,
-    const ImVec2& center,
-    float radius
+    const ImVec2& anchor,
+    const std::string& text,
+    ImU32 color
 )
 {
-    draw_list->AddCircleFilled(
-        center, radius, IM_COL32(18, 24, 32, 220));
-    draw_list->AddCircle(
-        center,
-        radius,
-        IM_COL32(255, 255, 255, 90),
-        0,
-        radius * 0.12f
+    const char* text_ptr = text.c_str();
+    const ImVec2 size = ImGui::CalcTextSize(text_ptr);
+    const ImVec2 position(anchor.x - size.x * 0.5f, anchor.y - size.y);
+
+    draw_list->AddText(
+        ImVec2(position.x + 1.5f, position.y + 1.5f),
+        IM_COL32(0, 0, 0, 220),
+        text_ptr
     );
+    draw_list->AddText(position, color, text_ptr);
 }
 
-void draw_energy_badge(
-    ImDrawList* draw_list,
-    const ImVec2& center,
-    float radius
-)
+std::string resource_display_name(const std::string& key)
 {
-    draw_badge_background(draw_list, center, radius);
-
-    const ImVec2 bolt[6] = {
-        { center.x + radius * 0.08f, center.y - radius * 0.72f },
-        { center.x - radius * 0.46f, center.y + radius * 0.06f },
-        { center.x - radius * 0.06f, center.y + radius * 0.06f },
-        { center.x - radius * 0.12f, center.y + radius * 0.72f },
-        { center.x + radius * 0.46f, center.y - radius * 0.10f },
-        { center.x + radius * 0.06f, center.y - radius * 0.10f },
-    };
-
-    draw_list->AddConcavePolyFilled(
-        bolt, 6, IM_COL32(255, 205, 60, 255));
-}
-
-void draw_blocked_badge(
-    ImDrawList* draw_list,
-    const ImVec2& center,
-    float radius
-)
-{
-    draw_badge_background(draw_list, center, radius);
-
-    const ImU32 red = IM_COL32(235, 78, 66, 255);
-    const float ring = radius * 0.58f;
-    const float slash = radius * 0.42f;
-
-    draw_list->AddCircle(center, ring, red, 0, radius * 0.18f);
-    draw_list->AddLine(
-        ImVec2(center.x - slash, center.y - slash),
-        ImVec2(center.x + slash, center.y + slash),
-        red,
-        radius * 0.18f
-    );
+    const std::size_t separator = key.find(':');
+    return separator == std::string::npos
+        ? key
+        : key.substr(separator + 1);
 }
 
 } // namespace
@@ -154,7 +124,8 @@ void draw_building_status_labels(
 )
 {
     ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
-    const float radius = ImGui::GetFontSize() * 0.6f;
+    const float status_offset = ImGui::GetFontSize() + 2.0f;
+    const PowerGridSummary& power_grid = game_state.powerGrid();
 
     for (const BuildingPlacement& placement :
          game_state.buildingPlacements()) {
@@ -165,16 +136,77 @@ void draw_building_status_labels(
             continue;
         }
 
-        bool produces_electricity = false;
-        const auto electricity =
-            definition->outputs.find("electricity");
+        std::string status;
+        ImU32 color = IM_COL32(255, 255, 255, 255);
 
-        if (electricity != definition->outputs.end()
-            && electricity->second > 0.0) {
-            produces_electricity = true;
+        const bool staffed =
+            placement.current_employees >= definition->required_employees;
+
+        if (definition->required_employees > 0 && !staffed) {
+            status = "Not enough employees";
+            color = IM_COL32(255, 120, 110, 255);
         }
 
-        if (placement.active && !produces_electricity) {
+        if (status.empty()) {
+            const auto electricity =
+                definition->inputs.find("electricity");
+
+            if (electricity != definition->inputs.end()
+                && electricity->second > 0.0) {
+                if (power_grid.satisfaction <= 0.0) {
+                    status = "No electricity";
+                    color = IM_COL32(255, 120, 110, 255);
+                } else if (power_grid.satisfaction < 1.0) {
+                    status = "Not enough electricity";
+                    color = IM_COL32(255, 205, 90, 255);
+                }
+            }
+        }
+
+        if (status.empty()) {
+            for (const auto& entry : definition->inputs) {
+                if (is_flow_resource(entry.first)) {
+                    continue;
+                }
+
+                const std::int64_t required =
+                    static_cast<std::int64_t>(entry.second);
+                const std::int64_t have =
+                    game_state.resourceAmount(entry.first);
+
+                if (have >= required) {
+                    continue;
+                }
+
+                if (have <= 0) {
+                    status = "No " + resource_display_name(entry.first);
+                } else {
+                    status =
+                        "Not enough " + resource_display_name(entry.first);
+                }
+
+                color = IM_COL32(255, 205, 90, 255);
+                break;
+            }
+        }
+
+        if (status.empty() && placement.active) {
+            const auto electricity =
+                definition->outputs.find("electricity");
+
+            if (electricity != definition->outputs.end()
+                && electricity->second > 0.0) {
+                status = "Producing electricity";
+                color = IM_COL32(255, 220, 110, 255);
+            }
+        }
+
+        if (status.empty() && !placement.active) {
+            status = "Inactive";
+            color = IM_COL32(255, 120, 110, 255);
+        }
+
+        if (status.empty()) {
             continue;
         }
 
@@ -195,11 +227,79 @@ void draw_building_status_labels(
             continue;
         }
 
-        if (placement.active) {
-            draw_energy_badge(draw_list, screen, radius);
-        } else {
-            draw_blocked_badge(draw_list, screen, radius);
+        draw_world_label(
+            draw_list,
+            ImVec2(screen.x, screen.y + status_offset),
+            status,
+            color
+        );
+    }
+}
+
+void draw_name_labels(
+    const glm::mat4& view_projection,
+    const GameState& game_state,
+    const BuildingDefinitions& definitions,
+    std::uint32_t terrain_cells
+)
+{
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
+
+    for (const BuildingPlacement& placement :
+         game_state.buildingPlacements()) {
+        const BuildingDefinition* definition =
+            definitions.find(placement.name);
+
+        if (definition == nullptr || definition->display_name.empty()) {
+            continue;
         }
+
+        const float center_x =
+            static_cast<float>(placement.cell_x)
+            + static_cast<float>(placement.width_m) * 0.5f;
+        const float center_z =
+            static_cast<float>(placement.cell_z)
+            + static_cast<float>(placement.depth_m) * 0.5f;
+
+        glm::vec3 world = cell_position_to_world(
+            center_x, center_z, terrain_cells);
+        world.y = kBuildingStatusHeight;
+
+        ImVec2 screen(0.0f, 0.0f);
+
+        if (!project_to_screen(view_projection, world, screen)) {
+            continue;
+        }
+
+        draw_world_label(
+            draw_list,
+            screen,
+            definition->display_name,
+            IM_COL32(255, 255, 255, 255)
+        );
+    }
+
+    const std::vector<Agent>& agents = game_state.agents();
+
+    for (std::size_t i = 0; i < agents.size(); ++i) {
+        const Agent& agent = agents[i];
+
+        glm::vec3 world = cell_position_to_world(
+            agent.cell_x, agent.cell_z, terrain_cells);
+        world.y = kAgentLabelHeight;
+
+        ImVec2 screen(0.0f, 0.0f);
+
+        if (!project_to_screen(view_projection, world, screen)) {
+            continue;
+        }
+
+        draw_world_label(
+            draw_list,
+            screen,
+            agent_display_name(agent, i),
+            IM_COL32(235, 240, 245, 255)
+        );
     }
 }
 
