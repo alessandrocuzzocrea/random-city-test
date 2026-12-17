@@ -79,6 +79,7 @@ TEST_CASE("load_game_config treats a missing file as unchanged defaults", "[game
     CHECK(config.fov == 60.0f);
     CHECK(config.agent_simulation);
     CHECK(config.show_fps_counter);
+    CHECK(config.default_speed == 1);
 }
 
 TEST_CASE("load_game_config parses valid settings", "[game_config]")
@@ -94,6 +95,7 @@ TEST_CASE("load_game_config parses valid settings", "[game_config]")
         "\r\n"
         "  [ SIMULATION ]\r\n"
         "Agent_Simulation = FALSE\r\n"
+        "Default_Speed = 4\r\n"
         "  [graphics]  \r\n"
         "  [simulation]  \r\n";
 
@@ -109,6 +111,7 @@ TEST_CASE("load_game_config parses valid settings", "[game_config]")
     CHECK(config.fov == Catch::Approx(75.5f));
     CHECK_FALSE(config.agent_simulation);
     CHECK_FALSE(config.show_fps_counter);
+    CHECK(config.default_speed == 4);
 }
 
 TEST_CASE("load_game_config rejects invalid content", "[game_config]")
@@ -146,6 +149,26 @@ TEST_CASE("load_game_config rejects invalid content", "[game_config]")
     checkInvalid(
         "fps_duplicate",
         "[graphics]\nshow_fps_counter = true\nshow_fps_counter = false\n",
+        3
+    );
+    checkInvalid(
+        "speed_negative",
+        "[simulation]\ndefault_speed = -1\n",
+        2
+    );
+    checkInvalid(
+        "speed_too_high",
+        "[simulation]\ndefault_speed = 7\n",
+        2
+    );
+    checkInvalid(
+        "speed_non_numeric",
+        "[simulation]\ndefault_speed = fast\n",
+        2
+    );
+    checkInvalid(
+        "speed_duplicate",
+        "[simulation]\ndefault_speed = 1\ndefault_speed = 2\n",
         3
     );
 }

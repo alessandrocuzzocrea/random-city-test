@@ -1,11 +1,14 @@
 #include "game_config.h"
 
 #include <cctype>
+#include <cerrno>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <string>
 #include <system_error>
+
+#include "game/simulation.h"
 
 namespace {
 
@@ -63,6 +66,24 @@ bool parse_fov(const std::string& value, float& fov)
     return true;
 }
 
+bool parse_default_speed(const std::string& value, int& default_speed)
+{
+    errno = 0;
+    char* end = nullptr;
+    const long parsed = std::strtol(value.c_str(), &end, 10);
+
+    if (errno == ERANGE || end == value.c_str() || *end != '\0') {
+        return false;
+    }
+
+    if (parsed < 0 || parsed >= Simulation::SPEED_COUNT) {
+        return false;
+    }
+
+    default_speed = static_cast<int>(parsed);
+    return true;
+}
+
 }
 
 bool load_game_config(
@@ -102,6 +123,7 @@ bool load_game_config(
     bool seen_fov = false;
     bool seen_show_fps_counter = false;
     bool seen_agent_simulation = false;
+    bool seen_default_speed = false;
 
     std::string line;
     int line_number = 0;
@@ -225,15 +247,7 @@ bool load_game_config(
                 );
                 return false;
             }
-        } else {
-            if (key != "agent_simulation") {
-                error = line_error(
-                    line_number,
-                    "unknown key '" + key + "' in [simulation]"
-                );
-                return false;
-            }
-
+        } else if (key == "agent_simulation") {
             if (seen_agent_simulation) {
                 error = line_error(
                     line_number,
@@ -256,6 +270,32 @@ bool load_game_config(
             }
 
             seen_agent_simulation = true;
+        } else if (key == "default_speed") {
+            if (seen_default_speed) {
+                error = line_error(
+                    line_number,
+                    "duplicate key 'default_speed'"
+                );
+                return false;
+            }
+
+            int default_speed = 1;
+            if (!parse_default_speed(value, default_speed)) {
+                error = line_error(
+                    line_number,
+                    "invalid default_speed '" + value + "'"
+                );
+                return false;
+            }
+
+            parsed.default_speed = default_speed;
+            seen_default_speed = true;
+        } else {
+            error = line_error(
+                line_number,
+                "unknown key '" + key + "' in [simulation]"
+            );
+            return false;
         }
     }
 

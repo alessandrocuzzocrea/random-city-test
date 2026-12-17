@@ -193,6 +193,9 @@ int main() {
     std::cout << "Engine config: fov=" << config.fov
               << " agent_simulation="
               << (config.agent_simulation ? "true" : "false")
+              << " default_speed=" << config.default_speed
+              << " show_fps_counter="
+              << (config.show_fps_counter ? "true" : "false")
               << '\n';
 
     std::cout << "Hello, world!!!\n";
@@ -210,6 +213,7 @@ int main() {
 
     GameState gameState;
     Simulation simulation;
+    simulation.set_speed(config.default_speed);
     EngineState engineState;
     BuildingDefinitions definitions;
     std::string scriptMod;
