@@ -249,10 +249,26 @@ void GameState::refreshPowerGrid()
 {
     if (definitions == nullptr) {
         power_grid = PowerGridSummary{};
+        refreshFlowResources();
         return;
     }
 
     power_grid = calculate_power_grid(placedBuildings, *definitions);
+    refreshFlowResources();
+}
+
+void GameState::refreshFlowResources()
+{
+    for (const std::string& name : flow_resources) {
+        const auto resource = resource_amounts.find(name);
+
+        if (resource == resource_amounts.end()) {
+            continue;
+        }
+
+        resource->second = static_cast<std::int64_t>(
+            std::llround(flowResourceAmount(name)));
+    }
 }
 
 void GameState::refreshBuildingActivity()
@@ -291,12 +307,13 @@ bool GameState::createResource(
         return false;
     }
 
-    if (!resource_amounts.emplace(name, amount).second) {
+    if (!resource_amounts.emplace(name, flow ? 0 : amount).second) {
         return false;
     }
 
     if (flow) {
         flow_resources.insert(name);
+        refreshFlowResources();
     }
 
     return true;
@@ -316,8 +333,49 @@ bool GameState::isFlowResource(const std::string& name) const
     return flow_resources.find(name) != flow_resources.end();
 }
 
+double GameState::flowResourceAmount(const std::string& name) const
+{
+    double balance = 0.0;
+
+    if (definitions == nullptr) {
+        return balance;
+    }
+
+    for (const BuildingPlacement& placement : placedBuildings) {
+        if (!placement.active) {
+            continue;
+        }
+
+        const BuildingDefinition* definition =
+            definitions->find(placement.name);
+
+        if (definition == nullptr) {
+            continue;
+        }
+
+        const auto output = definition->outputs.find(name);
+
+        if (output != definition->outputs.end()) {
+            balance += output->second;
+        }
+
+        const auto input = definition->inputs.find(name);
+
+        if (input != definition->inputs.end()) {
+            balance -= input->second;
+        }
+    }
+
+    return balance;
+}
+
 std::int64_t GameState::resourceAmount(const std::string& name) const
 {
+    if (isFlowResource(name)) {
+        return static_cast<std::int64_t>(
+            std::llround(flowResourceAmount(name)));
+    }
+
     const auto resource = resource_amounts.find(name);
 
     return resource == resource_amounts.end() ? 0 : resource->second;

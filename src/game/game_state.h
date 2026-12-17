@@ -175,6 +175,8 @@ public:
 
     bool isFlowResource(const std::string& name) const;
 
+    double flowResourceAmount(const std::string& name) const;
+
     std::int64_t resourceAmount(const std::string& name) const;
 
     const std::map<std::string, std::int64_t>& resources() const;
@@ -272,6 +274,7 @@ private:
     std::mt19937 agent_random{ 2024u };
 
     void refreshPowerGrid();
+    void refreshFlowResources();
     void refreshBuildingActivity();
     bool canRunBuilding(const BuildingDefinition& definition) const;
     void assignAvailableWorkers();

@@ -197,8 +197,8 @@ void register_game_api(
         "createResource",
         [&game_state, &event_bus, &current_mod](
             const std::string& name,
-            sol::optional<lua_Integer> amount,
-            sol::optional<bool> flow
+            sol::optional<sol::object> second,
+            sol::optional<lua_Integer> third
         ) {
             if (name.empty()) {
                 event_bus.publish(LogMessage{
@@ -218,11 +218,47 @@ void register_game_api(
                 return false;
             }
 
-            const bool is_flow = flow.value_or(false);
+            bool is_flow = false;
+            lua_Integer initial_amount = 0;
+
+            if (second.has_value()) {
+                sol::object value = *second;
+
+                if (value.get_type() == sol::type::boolean) {
+                    is_flow = value.as<bool>();
+
+                    if (is_flow) {
+                        if (third.has_value()) {
+                            event_bus.publish(LogMessage{
+                                "createResource: flow resource '" + name
+                                    + "' cannot have an initial amount"
+                            });
+                            return false;
+                        }
+                    } else {
+                        initial_amount = third.value_or(0);
+                    }
+                } else if (value.get_type() == sol::type::number) {
+                    initial_amount = value.as<lua_Integer>();
+
+                    if (third.has_value()) {
+                        event_bus.publish(LogMessage{
+                            "createResource: unexpected third argument"
+                        });
+                        return false;
+                    }
+                } else if (value.get_type() != sol::type::lua_nil) {
+                    event_bus.publish(LogMessage{
+                        "createResource: second argument must be a flow "
+                        "boolean or amount"
+                    });
+                    return false;
+                }
+            }
+
             const std::string key = is_flow
                 ? name
                 : qualified_name(current_mod, name);
-            const lua_Integer initial_amount = amount.value_or(0);
 
             if (!game_state.createResource(
                     key,
@@ -235,10 +271,16 @@ void register_game_api(
                 return false;
             }
 
-            event_bus.publish(LogMessage{
-                "created resource " + key + " = "
-                    + std::to_string(initial_amount)
-            });
+            if (is_flow) {
+                event_bus.publish(LogMessage{
+                    "created flow resource " + key
+                });
+            } else {
+                event_bus.publish(LogMessage{
+                    "created resource " + key + " = "
+                        + std::to_string(initial_amount)
+                });
+            }
 
             return true;
         }
@@ -254,8 +296,11 @@ void register_game_api(
                 key = name;
             }
 
-            return static_cast<lua_Integer>(
-                game_state.resourceAmount(key));
+            if (game_state.isFlowResource(key)) {
+                return game_state.flowResourceAmount(key);
+            }
+
+            return static_cast<double>(game_state.resourceAmount(key));
         }
     );
 

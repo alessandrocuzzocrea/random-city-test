@@ -1,3 +1,3 @@
-game.createResource("gold", 1)
-game.createResource("silver", 10)
-game.createResource("copper", 60)
+game.createResource("gold", false, 1)
+game.createResource("silver", false, 10)
+game.createResource("copper", false, 60)

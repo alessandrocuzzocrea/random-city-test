@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -115,20 +116,65 @@ TEST_CASE("resources lists all created currencies with amounts", "[economy]")
     CHECK(game_state.resources().at("base:diamond") == 1);
 }
 
-TEST_CASE("flow resources are tracked as flow", "[economy]")
+TEST_CASE("flow resources derive their value from buildings", "[economy]")
 {
-    GameState state;
+    const std::filesystem::path dir =
+        testHelperMakeEconomyDir("economy_flow_balance");
 
-    REQUIRE(state.createResource("electricity", 100, true));
+    testHelperAddEconomyBuilding(dir, "house_1", 100, 2);
+    testHelperAddEconomyBuilding(dir, "power_plan_1", 500, 20);
+    testHelperAddEconomyBuilding(dir, "park", 0, 20);
+    testHelperAddEconomyRecipeBuilding(
+        dir,
+        "producer",
+        "construction_cost = 0, empty_upkeep = 0, "
+        "outputs = { electricity = 10, water = 20 }"
+    );
+    testHelperAddEconomyRecipeBuilding(
+        dir,
+        "consumer",
+        "construction_cost = 0, empty_upkeep = 0, "
+        "inputs = { electricity = 2.5, water = 3 }"
+    );
+
+    EventBus event_bus;
+
+    BuildingDefinitions definitions;
+
+    testHelperLoadEconomyDefinitions(dir, event_bus, definitions);
+    REQUIRE(definitions.find("base:producer") != nullptr);
+    REQUIRE(definitions.find("base:consumer") != nullptr);
+
+    GameState state;
+    state.setBuildingDefinitions(definitions);
+
+    REQUIRE(state.createResource("electricity", 999, true));
+    REQUIRE(state.createResource("water", 0, true));
     CHECK(state.hasResource("electricity"));
     CHECK(state.isFlowResource("electricity"));
-    CHECK(state.resourceAmount("electricity") == 100);
+    CHECK(state.flowResourceAmount("electricity") == Catch::Approx(0.0));
+    CHECK(state.resourceAmount("electricity") == 0);
+
+    REQUIRE(state.placeBuilding(
+        "base:producer", 4, 4, 0, 0, 1024, event_bus));
+    REQUIRE(state.placeBuilding(
+        "base:consumer", 4, 4, 10, 0, 1024, event_bus));
+
+    CHECK(state.flowResourceAmount("electricity") == Catch::Approx(7.5));
+    CHECK(state.flowResourceAmount("water") == Catch::Approx(17.0));
+    CHECK(state.resourceAmount("electricity") == 8);
+    CHECK(state.resourceAmount("water") == 17);
+    CHECK(state.resources().at("electricity") == 8);
+
+    CHECK(state.removeBuildingAt(0, 0));
+    CHECK(state.flowResourceAmount("electricity") == Catch::Approx(-2.5));
+    CHECK(state.flowResourceAmount("water") == Catch::Approx(-3.0));
+    CHECK(state.resourceAmount("electricity") == -3);
 
     REQUIRE(state.createResource("base:uranium", 10));
     CHECK_FALSE(state.isFlowResource("base:uranium"));
 
     CHECK_FALSE(state.createResource("electricity", 5, true));
-    CHECK(state.resourceAmount("electricity") == 100);
 }
 
 TEST_CASE("building recipes consume inputs and produce outputs monthly", "[economy]")

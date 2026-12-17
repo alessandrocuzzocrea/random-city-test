@@ -706,9 +706,9 @@ int main() {
                                 }
 
                                 ImGui::Text(
-                                    "%s: %lld",
+                                    "%s: %.2f",
                                     entry.first.c_str(),
-                                    static_cast<long long>(entry.second));
+                                    gameState.flowResourceAmount(entry.first));
                             }
                         }
 
