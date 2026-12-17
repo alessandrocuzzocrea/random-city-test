@@ -162,6 +162,19 @@ TEST_CASE("flow resources derive their value from buildings", "[economy]")
 
     CHECK(state.flowResourceAmount("electricity") == Catch::Approx(7.5));
     CHECK(state.flowResourceAmount("water") == Catch::Approx(17.0));
+
+    const FlowResourceSummary electricity =
+        state.flowResourceSummary("electricity");
+    CHECK(electricity.production == Catch::Approx(10.0));
+    CHECK(electricity.consumption == Catch::Approx(2.5));
+    CHECK(electricity.balance == Catch::Approx(7.5));
+    CHECK(electricity.used_percent == Catch::Approx(25.0));
+
+    const FlowResourceSummary water = state.flowResourceSummary("water");
+    CHECK(water.production == Catch::Approx(20.0));
+    CHECK(water.consumption == Catch::Approx(3.0));
+    CHECK(water.balance == Catch::Approx(17.0));
+    CHECK(water.used_percent == Catch::Approx(15.0));
     CHECK(state.resourceAmount("electricity") == 8);
     CHECK(state.resourceAmount("water") == 17);
     CHECK(state.resources().at("electricity") == 8);
@@ -170,6 +183,12 @@ TEST_CASE("flow resources derive their value from buildings", "[economy]")
     CHECK(state.flowResourceAmount("electricity") == Catch::Approx(-2.5));
     CHECK(state.flowResourceAmount("water") == Catch::Approx(-3.0));
     CHECK(state.resourceAmount("electricity") == -3);
+
+    const FlowResourceSummary no_production =
+        state.flowResourceSummary("electricity");
+    CHECK(no_production.production == Catch::Approx(0.0));
+    CHECK(no_production.consumption == Catch::Approx(2.5));
+    CHECK(no_production.used_percent == Catch::Approx(100.0));
 
     REQUIRE(state.createResource("base:uranium", 10));
     CHECK_FALSE(state.isFlowResource("base:uranium"));

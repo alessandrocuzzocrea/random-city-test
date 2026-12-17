@@ -161,6 +161,14 @@ struct MonthlyMoneySource
     std::int64_t amount = 0;
 };
 
+struct FlowResourceSummary
+{
+    double production = 0.0;
+    double consumption = 0.0;
+    double balance = 0.0;
+    double used_percent = 0.0;
+};
+
 class GameState {
 public:
     void setBuildingDefinitions(const BuildingDefinitions& new_definitions);
@@ -176,6 +184,8 @@ public:
     bool isFlowResource(const std::string& name) const;
 
     double flowResourceAmount(const std::string& name) const;
+
+    FlowResourceSummary flowResourceSummary(const std::string& name) const;
 
     std::int64_t resourceAmount(const std::string& name) const;
 

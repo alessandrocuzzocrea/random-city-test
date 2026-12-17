@@ -705,10 +705,17 @@ int main() {
                                     continue;
                                 }
 
+                                const FlowResourceSummary flow =
+                                    gameState.flowResourceSummary(entry.first);
                                 ImGui::Text(
-                                    "%s: %.2f",
+                                    "%s: %.2f (%.2f used / %.2f produced "
+                                    "- used %.0f%%)",
                                     entry.first.c_str(),
-                                    gameState.flowResourceAmount(entry.first));
+                                    flow.balance,
+                                    flow.consumption,
+                                    flow.production,
+                                    flow.used_percent
+                                );
                             }
                         }
 

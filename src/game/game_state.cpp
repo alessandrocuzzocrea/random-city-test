@@ -333,12 +333,14 @@ bool GameState::isFlowResource(const std::string& name) const
     return flow_resources.find(name) != flow_resources.end();
 }
 
-double GameState::flowResourceAmount(const std::string& name) const
+FlowResourceSummary GameState::flowResourceSummary(
+    const std::string& name
+) const
 {
-    double balance = 0.0;
+    FlowResourceSummary summary;
 
     if (definitions == nullptr) {
-        return balance;
+        return summary;
     }
 
     for (const BuildingPlacement& placement : placedBuildings) {
@@ -356,17 +358,31 @@ double GameState::flowResourceAmount(const std::string& name) const
         const auto output = definition->outputs.find(name);
 
         if (output != definition->outputs.end()) {
-            balance += output->second;
+            summary.production += output->second;
         }
 
         const auto input = definition->inputs.find(name);
 
         if (input != definition->inputs.end()) {
-            balance -= input->second;
+            summary.consumption += input->second;
         }
     }
 
-    return balance;
+    summary.balance = summary.production - summary.consumption;
+
+    if (summary.production > 0.0) {
+        summary.used_percent =
+            summary.consumption / summary.production * 100.0;
+    } else if (summary.consumption > 0.0) {
+        summary.used_percent = 100.0;
+    }
+
+    return summary;
+}
+
+double GameState::flowResourceAmount(const std::string& name) const
+{
+    return flowResourceSummary(name).balance;
 }
 
 std::int64_t GameState::resourceAmount(const std::string& name) const
