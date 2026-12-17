@@ -72,7 +72,11 @@ bool draw_game_menu(Simulation& simulation)
     return quit;
 }
 
-void draw_game_time(Simulation& simulation, const GameState& game_state)
+void draw_game_time(
+    Simulation& simulation,
+    const GameState& game_state,
+    double fps
+)
 {
     const GameClock clock = simulation.clock();
     char time_text[64];
@@ -110,9 +114,13 @@ void draw_game_time(Simulation& simulation, const GameState& game_state)
         "pop: %zu",
         game_state.agents().size());
 
+    char fps_text[64];
+    std::snprintf(fps_text, sizeof(fps_text), "FPS: %.1f", fps);
+
     const float text_width = ImGui::CalcTextSize(time_text).x;
     const float revenue_width = ImGui::CalcTextSize(revenue_text).x;
     const float population_width = ImGui::CalcTextSize(population_text).x;
+    const float fps_width = ImGui::CalcTextSize(fps_text).x;
     const float separator_width = ImGui::CalcTextSize("|").x;
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
 
@@ -122,8 +130,9 @@ void draw_game_time(Simulation& simulation, const GameState& game_state)
         - text_width
         - revenue_width
         - population_width
-        - separator_width * 3.0f
-        - spacing * 5.0f
+        - fps_width
+        - separator_width * 4.0f
+        - spacing * 7.0f
         - ImGui::GetStyle().WindowPadding.x);
     ImGui::TextUnformatted("|");
     ImGui::SameLine();
@@ -138,6 +147,10 @@ void draw_game_time(Simulation& simulation, const GameState& game_state)
     ImGui::TextUnformatted("|");
     ImGui::SameLine();
     ImGui::TextUnformatted(time_text);
+    ImGui::SameLine();
+    ImGui::TextUnformatted("|");
+    ImGui::SameLine();
+    ImGui::TextUnformatted(fps_text);
 
     if (ImGui::IsMouseHoveringRect(revenue_min, revenue_max)) {
         ImGui::GetWindowDrawList()->AddLine(

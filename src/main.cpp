@@ -737,7 +737,7 @@ int main() {
                     ImGui::EndMenu();
                 }
 
-                draw_game_time(simulation, gameState);
+                draw_game_time(simulation, gameState, fps);
                 ImGui::EndMainMenuBar();
             }
 
@@ -785,13 +785,6 @@ int main() {
                     ));
                 }
             }
-
-            ImGui::Begin("Loller City");
-
-            ImGui::Text("FPS: %.1f", fps);
-            ImGui::Text("mode: %s", ui.mode_name());
-
-            ImGui::End();
 
             if (menu_action.street) {
                 ui.begin_street_tool();
