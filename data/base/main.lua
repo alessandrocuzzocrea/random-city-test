@@ -2,13 +2,13 @@ print("==base/main.lua==")
 print("hello from LUA!!")
 
 -- asd
-game.createResource("currency", 20000)
-game.createResource("uranium", 88)
-game.createResource("coal", 500)
+game.createResource("currency", false, 20000)
+game.createResource("uranium", false, 88)
+game.createResource("coal", false, 500)
 
 -- flow resources
-game.createResource("electricity", 100, true)
-game.createResource("water", 100, true)
+game.createResource("electricity", true)
+game.createResource("water", true)
 
 game.setTerrainSize(256)
 

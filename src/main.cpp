@@ -679,11 +679,37 @@ int main() {
                                 ImGuiCol_Text, normal_text);
                         }
 
+                        bool showed_stock = false;
+                        bool has_flow = false;
+
                         for (const auto& entry : gameState.resources()) {
+                            if (gameState.isFlowResource(entry.first)) {
+                                has_flow = true;
+                                continue;
+                            }
+
                             ImGui::Text(
                                 "%s: %lld",
                                 entry.first.c_str(),
                                 static_cast<long long>(entry.second));
+                            showed_stock = true;
+                        }
+
+                        if (has_flow) {
+                            if (showed_stock) {
+                                ImGui::Separator();
+                            }
+
+                            for (const auto& entry : gameState.resources()) {
+                                if (!gameState.isFlowResource(entry.first)) {
+                                    continue;
+                                }
+
+                                ImGui::Text(
+                                    "%s: %lld",
+                                    entry.first.c_str(),
+                                    static_cast<long long>(entry.second));
+                            }
                         }
 
                         if (negative) {
