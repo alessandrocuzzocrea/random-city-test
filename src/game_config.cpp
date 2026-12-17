@@ -100,6 +100,7 @@ bool load_game_config(
     bool has_section = false;
     bool graphics_section = false;
     bool seen_fov = false;
+    bool seen_show_fps_counter = false;
     bool seen_agent_simulation = false;
 
     std::string line;
@@ -181,27 +182,49 @@ bool load_game_config(
         }
 
         if (graphics_section) {
-            if (key != "fov") {
+            if (key == "fov") {
+                if (seen_fov) {
+                    error = line_error(line_number, "duplicate key 'fov'");
+                    return false;
+                }
+
+                float fov = 0.0f;
+                if (!parse_fov(value, fov)) {
+                    error = line_error(
+                        line_number, "invalid fov '" + value + "'");
+                    return false;
+                }
+
+                parsed.fov = fov;
+                seen_fov = true;
+            } else if (key == "show_fps_counter") {
+                if (seen_show_fps_counter) {
+                    error = line_error(
+                        line_number, "duplicate key 'show_fps_counter'");
+                    return false;
+                }
+
+                const std::string lowered_value = lowercase(value);
+                if (lowered_value == "true") {
+                    parsed.show_fps_counter = true;
+                } else if (lowered_value == "false") {
+                    parsed.show_fps_counter = false;
+                } else {
+                    error = line_error(
+                        line_number,
+                        "invalid show_fps_counter '" + value + "'"
+                    );
+                    return false;
+                }
+
+                seen_show_fps_counter = true;
+            } else {
                 error = line_error(
                     line_number,
                     "unknown key '" + key + "' in [graphics]"
                 );
                 return false;
             }
-
-            if (seen_fov) {
-                error = line_error(line_number, "duplicate key 'fov'");
-                return false;
-            }
-
-            float fov = 0.0f;
-            if (!parse_fov(value, fov)) {
-                error = line_error(line_number, "invalid fov '" + value + "'");
-                return false;
-            }
-
-            parsed.fov = fov;
-            seen_fov = true;
         } else {
             if (key != "agent_simulation") {
                 error = line_error(

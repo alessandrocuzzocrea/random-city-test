@@ -6,6 +6,7 @@
 struct GameConfig {
     float fov = 60.0f;
     bool agent_simulation = true;
+    bool show_fps_counter = true;
 };
 
 bool load_game_config(

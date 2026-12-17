@@ -737,7 +737,12 @@ int main() {
                     ImGui::EndMenu();
                 }
 
-                draw_game_time(simulation, gameState, fps);
+                draw_game_time(
+                    simulation,
+                    gameState,
+                    fps,
+                    config.show_fps_counter
+                );
                 ImGui::EndMainMenuBar();
             }
 

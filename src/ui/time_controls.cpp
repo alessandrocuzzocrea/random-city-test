@@ -75,7 +75,8 @@ bool draw_game_menu(Simulation& simulation)
 void draw_game_time(
     Simulation& simulation,
     const GameState& game_state,
-    double fps
+    double fps,
+    bool show_fps_counter
 )
 {
     const GameClock clock = simulation.clock();
@@ -115,14 +116,20 @@ void draw_game_time(
         game_state.agents().size());
 
     char fps_text[64];
-    std::snprintf(fps_text, sizeof(fps_text), "FPS: %.1f", fps);
+    if (show_fps_counter) {
+        std::snprintf(fps_text, sizeof(fps_text), "FPS: %.1f", fps);
+    }
 
     const float text_width = ImGui::CalcTextSize(time_text).x;
     const float revenue_width = ImGui::CalcTextSize(revenue_text).x;
     const float population_width = ImGui::CalcTextSize(population_text).x;
-    const float fps_width = ImGui::CalcTextSize(fps_text).x;
+    const float fps_width = show_fps_counter
+        ? ImGui::CalcTextSize(fps_text).x
+        : 0.0f;
     const float separator_width = ImGui::CalcTextSize("|").x;
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const float separator_count = show_fps_counter ? 4.0f : 3.0f;
+    const float spacing_count = show_fps_counter ? 7.0f : 5.0f;
 
     ImGui::SameLine();
     ImGui::SetCursorPosX(
@@ -131,8 +138,8 @@ void draw_game_time(
         - revenue_width
         - population_width
         - fps_width
-        - separator_width * 4.0f
-        - spacing * 7.0f
+        - separator_width * separator_count
+        - spacing * spacing_count
         - ImGui::GetStyle().WindowPadding.x);
     ImGui::TextUnformatted("|");
     ImGui::SameLine();
@@ -147,10 +154,13 @@ void draw_game_time(
     ImGui::TextUnformatted("|");
     ImGui::SameLine();
     ImGui::TextUnformatted(time_text);
-    ImGui::SameLine();
-    ImGui::TextUnformatted("|");
-    ImGui::SameLine();
-    ImGui::TextUnformatted(fps_text);
+
+    if (show_fps_counter) {
+        ImGui::SameLine();
+        ImGui::TextUnformatted("|");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(fps_text);
+    }
 
     if (ImGui::IsMouseHoveringRect(revenue_min, revenue_max)) {
         ImGui::GetWindowDrawList()->AddLine(
