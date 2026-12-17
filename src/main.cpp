@@ -36,7 +36,6 @@
 #include "game/game_state.h"
 #include "game/grid.h"
 #include "game/lua_game.h"
-#include "game/power_grid.h"
 #include "game/simulation.h"
 #include "gfx/camera_controller.h"
 #include "gfx/agents.h"
@@ -788,23 +787,6 @@ int main() {
             }
 
             ImGui::Begin("Loller City");
-
-            const PowerGridSummary& power_grid = gameState.powerGrid();
-            double used_percent = 0.0;
-
-            if (power_grid.production > 0.0) {
-                used_percent =
-                    power_grid.consumption / power_grid.production * 100.0;
-            } else if (power_grid.consumption > 0.0) {
-                used_percent = 100.0;
-            }
-
-            ImGui::Text(
-                "Power: %.2f used // %.2f produced (used %.0f%%)",
-                power_grid.consumption,
-                power_grid.production,
-                used_percent
-            );
 
             ImGui::Text("FPS: %.1f", fps);
             ImGui::Text("mode: %s", ui.mode_name());
