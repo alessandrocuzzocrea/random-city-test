@@ -36,7 +36,6 @@
 #include "game/game_state.h"
 #include "game/grid.h"
 #include "game/lua_game.h"
-#include "game/power_grid.h"
 #include "game/simulation.h"
 #include "gfx/camera_controller.h"
 #include "gfx/agents.h"
@@ -194,6 +193,9 @@ int main() {
     std::cout << "Engine config: fov=" << config.fov
               << " agent_simulation="
               << (config.agent_simulation ? "true" : "false")
+              << " default_speed=" << config.default_speed
+              << " show_fps_counter="
+              << (config.show_fps_counter ? "true" : "false")
               << '\n';
 
     std::cout << "Hello, world!!!\n";
@@ -211,6 +213,7 @@ int main() {
 
     GameState gameState;
     Simulation simulation;
+    simulation.set_speed(config.default_speed);
     EngineState engineState;
     BuildingDefinitions definitions;
     std::string scriptMod;
@@ -394,6 +397,7 @@ int main() {
     Uint32 depth_height = 0;
 
     bool running = true;
+    float smoothed_fps = 0.0f;
     SDL_Event event;
 
     CameraController camera(config.fov);
@@ -570,10 +574,16 @@ int main() {
                 engineState.terrain_cells);
         }
 
-        // quick and dirty fps counter
-        float fps = 0.0f;
+        // Smooth the FPS with a time-based exponential moving average.
         if (dt > 0.0f) {
-            fps = 1.0f / dt;
+            const float instant_fps = 1.0f / dt;
+
+            if (smoothed_fps <= 0.0f) {
+                smoothed_fps = instant_fps;
+            } else {
+                const float alpha = 1.0f - std::exp(-dt);
+                smoothed_fps += (instant_fps - smoothed_fps) * alpha;
+            }
         }
 
         SDL_GPUCommandBuffer* cmd =
@@ -639,7 +649,9 @@ int main() {
 
             PaletteAction menu_action;
             if (ImGui::BeginMainMenuBar()) {
-                draw_game_menu(simulation);
+                if (draw_game_menu(simulation)) {
+                    running = false;
+                }
                 menu_action = draw_build_menu(
                     definitions,
                     gameState,
@@ -677,11 +689,44 @@ int main() {
                                 ImGuiCol_Text, normal_text);
                         }
 
+                        bool showed_stock = false;
+                        bool has_flow = false;
+
                         for (const auto& entry : gameState.resources()) {
+                            if (gameState.isFlowResource(entry.first)) {
+                                has_flow = true;
+                                continue;
+                            }
+
                             ImGui::Text(
                                 "%s: %lld",
                                 entry.first.c_str(),
                                 static_cast<long long>(entry.second));
+                            showed_stock = true;
+                        }
+
+                        if (has_flow) {
+                            if (showed_stock) {
+                                ImGui::Separator();
+                            }
+
+                            for (const auto& entry : gameState.resources()) {
+                                if (!gameState.isFlowResource(entry.first)) {
+                                    continue;
+                                }
+
+                                const FlowResourceSummary flow =
+                                    gameState.flowResourceSummary(entry.first);
+                                ImGui::Text(
+                                    "%s: %.2f (%.2f used / %.2f produced "
+                                    "- used %.0f%%)",
+                                    entry.first.c_str(),
+                                    flow.balance,
+                                    flow.consumption,
+                                    flow.production,
+                                    flow.used_percent
+                                );
+                            }
                         }
 
                         if (negative) {
@@ -692,7 +737,23 @@ int main() {
                     }
                 }
 
-                draw_game_time(simulation);
+                if (ImGui::BeginMenu("Debug")) {
+                    if (ImGui::MenuItem("Add Ppl")) {
+                        gameState.addPeopleForHousingAndJobs(
+                            engineState.terrain_cells,
+                            eventBus
+                        );
+                    }
+
+                    ImGui::EndMenu();
+                }
+
+                draw_game_time(
+                    simulation,
+                    gameState,
+                    smoothed_fps,
+                    config.show_fps_counter
+                );
                 ImGui::EndMainMenuBar();
             }
 
@@ -740,30 +801,6 @@ int main() {
                     ));
                 }
             }
-
-            ImGui::Begin("Loller City");
-
-            const PowerGridSummary& power_grid = gameState.powerGrid();
-            double used_percent = 0.0;
-
-            if (power_grid.production > 0.0) {
-                used_percent =
-                    power_grid.consumption / power_grid.production * 100.0;
-            } else if (power_grid.consumption > 0.0) {
-                used_percent = 100.0;
-            }
-
-            ImGui::Text(
-                "Power: %.2f used // %.2f produced (used %.0f%%)",
-                power_grid.consumption,
-                power_grid.production,
-                used_percent
-            );
-
-            ImGui::Text("FPS: %.1f", fps);
-            ImGui::Text("mode: %s", ui.mode_name());
-
-            ImGui::End();
 
             if (menu_action.street) {
                 ui.begin_street_tool();
@@ -865,6 +902,13 @@ int main() {
                 engineState.terrain_cells
             );
 
+            draw_name_labels(
+                view_projection,
+                gameState,
+                definitions,
+                engineState.terrain_cells
+            );
+
             ImGui::Render();
 
             ImDrawData* draw_data = ImGui::GetDrawData();
@@ -898,8 +942,8 @@ int main() {
             viewport.max_depth = 1.0f;
             SDL_SetGPUViewport(pass, &viewport);
 
-            // The terrain and grid also use the mesh shader. Give them an
-            // identity model matrix so they stay where they are.
+            // The axes also use the mesh shader. Give it an identity model
+            // matrix so it stays where it is.
             SceneUniform scene_uniform = {};
             scene_uniform.view_projection = view_projection;
             scene_uniform.model = glm::mat4(1.0f);
@@ -908,7 +952,16 @@ int main() {
                 cmd, 0, &scene_uniform, sizeof(scene_uniform)
             );
 
-            terrain.draw(pass);
+            const BuildingPlacement* preview = ui.preview();
+
+            terrain.draw(
+                cmd,
+                pass,
+                view_projection,
+                gameState.buildingPlacements(),
+                preview,
+                engineState.terrain_cells
+            );
 
             axes.draw(pass);
 
@@ -919,8 +972,6 @@ int main() {
                 gameState.streetCells(),
                 engineState.terrain_cells
             );
-
-            const BuildingPlacement* preview = ui.preview();
 
             buildings.draw(
                 cmd,

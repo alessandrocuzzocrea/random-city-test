@@ -16,6 +16,40 @@ float kMinTargetDistance = 3.0f;
 float kMaxTargetDistance = 12.0f;
 float kMinIdleGameSeconds = 30.0f;
 float kMaxIdleGameSeconds = 120.0f;
+float kMinWorkGameSeconds = 60.0f;
+float kMaxWorkGameSeconds = 240.0f;
+constexpr std::int64_t kMonthlyTaxPerResident = 2;
+
+static std::vector<MonthlyMoneySource> top_money_sources(
+    const std::map<std::string, std::int64_t>& amounts
+)
+{
+    std::vector<MonthlyMoneySource> sources;
+
+    for (const auto& entry : amounts) {
+        if (entry.second > 0) {
+            sources.push_back(MonthlyMoneySource{ entry.first, entry.second });
+        }
+    }
+
+    std::sort(
+        sources.begin(),
+        sources.end(),
+        [](const MonthlyMoneySource& a, const MonthlyMoneySource& b) {
+            if (a.amount != b.amount) {
+                return a.amount > b.amount;
+            }
+
+            return a.name < b.name;
+        }
+    );
+
+    if (sources.size() > 5) {
+        sources.resize(5);
+    }
+
+    return sources;
+}
 float kMaxNeedValue = 100.0f;
 float kMaxAttributeValue = 1.0f;
 float kEssentialNeedThreshold = 60.0f;
@@ -176,6 +210,8 @@ const char* agent_state_name(AgentState state)
         return "Training";
     case AgentState::SeekNeed:
         return "Seeking needs";
+    case AgentState::Work:
+        return "Working";
     }
 
     return "Idle";
@@ -205,17 +241,55 @@ void GameState::setBuildingDefinitions(
 )
 {
     definitions = &new_definitions;
-    refreshPowerGrid();
+    assignAvailableWorkers();
+    refreshBuildingActivity();
 }
 
 void GameState::refreshPowerGrid()
 {
     if (definitions == nullptr) {
         power_grid = PowerGridSummary{};
+        refreshFlowResources();
         return;
     }
 
     power_grid = calculate_power_grid(placedBuildings, *definitions);
+    refreshFlowResources();
+}
+
+void GameState::refreshFlowResources()
+{
+    for (const std::string& name : flow_resources) {
+        const auto resource = resource_amounts.find(name);
+
+        if (resource == resource_amounts.end()) {
+            continue;
+        }
+
+        resource->second = static_cast<std::int64_t>(
+            std::llround(flowResourceAmount(name)));
+    }
+}
+
+void GameState::refreshBuildingActivity()
+{
+    for (BuildingPlacement& placement : placedBuildings) {
+        const BuildingDefinition* definition =
+            definitions != nullptr
+                ? definitions->find(placement.name)
+                : nullptr;
+
+        if (definition == nullptr) {
+            placement.active = true;
+            continue;
+        }
+
+        const bool staffed =
+            placement.current_employees >= definition->required_employees;
+        placement.active = staffed && canRunBuilding(*definition);
+    }
+
+    refreshPowerGrid();
 }
 
 const PowerGridSummary& GameState::powerGrid() const
@@ -223,13 +297,26 @@ const PowerGridSummary& GameState::powerGrid() const
     return power_grid;
 }
 
-bool GameState::createResource(const std::string& name, std::int64_t amount)
+bool GameState::createResource(
+    const std::string& name,
+    std::int64_t amount,
+    bool flow
+)
 {
     if (name.empty()) {
         return false;
     }
 
-    return resource_amounts.emplace(name, amount).second;
+    if (!resource_amounts.emplace(name, flow ? 0 : amount).second) {
+        return false;
+    }
+
+    if (flow) {
+        flow_resources.insert(name);
+        refreshFlowResources();
+    }
+
+    return true;
 }
 
 bool GameState::hasResource(const std::string& name) const
@@ -241,8 +328,70 @@ bool GameState::hasResource(const std::string& name) const
     return resource_amounts.find(name) != resource_amounts.end();
 }
 
+bool GameState::isFlowResource(const std::string& name) const
+{
+    return flow_resources.find(name) != flow_resources.end();
+}
+
+FlowResourceSummary GameState::flowResourceSummary(
+    const std::string& name
+) const
+{
+    FlowResourceSummary summary;
+
+    if (definitions == nullptr) {
+        return summary;
+    }
+
+    for (const BuildingPlacement& placement : placedBuildings) {
+        if (!placement.active) {
+            continue;
+        }
+
+        const BuildingDefinition* definition =
+            definitions->find(placement.name);
+
+        if (definition == nullptr) {
+            continue;
+        }
+
+        const auto output = definition->outputs.find(name);
+
+        if (output != definition->outputs.end()) {
+            summary.production += output->second;
+        }
+
+        const auto input = definition->inputs.find(name);
+
+        if (input != definition->inputs.end()) {
+            summary.consumption += input->second;
+        }
+    }
+
+    summary.balance = summary.production - summary.consumption;
+
+    if (summary.production > 0.0) {
+        summary.used_percent =
+            summary.consumption / summary.production * 100.0;
+    } else if (summary.consumption > 0.0) {
+        summary.used_percent = 100.0;
+    }
+
+    return summary;
+}
+
+double GameState::flowResourceAmount(const std::string& name) const
+{
+    return flowResourceSummary(name).balance;
+}
+
 std::int64_t GameState::resourceAmount(const std::string& name) const
 {
+    if (isFlowResource(name)) {
+        return static_cast<std::int64_t>(
+            std::llround(flowResourceAmount(name)));
+    }
+
     const auto resource = resource_amounts.find(name);
 
     return resource == resource_amounts.end() ? 0 : resource->second;
@@ -256,7 +405,7 @@ const std::map<std::string, std::int64_t>& GameState::resources() const
 bool GameState::canRunBuilding(const BuildingDefinition& definition) const
 {
     for (const auto& entry : definition.inputs) {
-        if (is_flow_resource(entry.first)) {
+        if (is_flow_resource(entry.first) || isFlowResource(entry.first)) {
             continue;
         }
 
@@ -269,6 +418,41 @@ bool GameState::canRunBuilding(const BuildingDefinition& definition) const
     }
 
     return true;
+}
+
+void GameState::assignAvailableWorkers()
+{
+    if (definitions == nullptr) {
+        return;
+    }
+
+    for (BuildingPlacement& placement : placedBuildings) {
+        const BuildingDefinition* definition =
+            definitions->find(placement.name);
+
+        if (definition == nullptr || definition->required_employees <= 0) {
+            continue;
+        }
+
+        while (placement.current_employees < definition->required_employees) {
+            bool assigned = false;
+
+            for (Agent& agent : agent_list) {
+                if (agent.workplace_building_id != kNoId) {
+                    continue;
+                }
+
+                agent.workplace_building_id = placement.id;
+                ++placement.current_employees;
+                assigned = true;
+                break;
+            }
+
+            if (!assigned) {
+                break;
+            }
+        }
+    }
 }
 
 void GameState::runBuildingRecipes()
@@ -284,13 +468,18 @@ void GameState::runBuildingRecipes()
             continue;
         }
 
+        if (placement.current_employees < definition->required_employees) {
+            placement.active = false;
+            continue;
+        }
+
         if (!canRunBuilding(*definition)) {
             placement.active = false;
             continue;
         }
 
         for (const auto& entry : definition->inputs) {
-            if (is_flow_resource(entry.first)) {
+            if (is_flow_resource(entry.first) || isFlowResource(entry.first)) {
                 continue;
             }
 
@@ -309,7 +498,7 @@ void GameState::runBuildingRecipes()
         }
 
         for (const auto& entry : definition->outputs) {
-            if (is_flow_resource(entry.first)) {
+            if (is_flow_resource(entry.first) || isFlowResource(entry.first)) {
                 continue;
             }
 
@@ -348,32 +537,277 @@ void GameState::updateEconomy(std::int64_t total_game_minutes)
     }
 
     for (std::int64_t month = 0; month < months; ++month) {
+        runBuildingRecipes();
+
         std::int64_t upkeep = 0;
+        std::int64_t tax_revenue = 0;
+        std::map<std::string, std::int64_t> revenue_by_source;
+        std::map<std::string, std::int64_t> loss_by_source;
 
         if (definitions != nullptr) {
             for (const BuildingPlacement& placement : placedBuildings) {
                 const BuildingDefinition* definition =
                     definitions->find(placement.name);
 
-                if (definition != nullptr) {
-                    upkeep +=
+                if (definition == nullptr) {
+                    continue;
+                }
+
+                const std::string source_name =
+                    definition->display_name.empty()
+                        ? placement.name
+                        : definition->display_name;
+
+                upkeep +=
+                    static_cast<std::int64_t>(definition->empty_upkeep);
+
+                if (definition->empty_upkeep > 0) {
+                    loss_by_source[source_name] +=
                         static_cast<std::int64_t>(definition->empty_upkeep);
+                }
+
+                if (placement.active
+                    && definition->total_no_occupancy > 0
+                    && placement.current_occupancy > 0) {
+                    const std::int64_t tax =
+                        static_cast<std::int64_t>(placement.current_occupancy)
+                        * kMonthlyTaxPerResident;
+                    tax_revenue += tax;
+                    revenue_by_source[source_name] += tax;
                 }
             }
         }
 
-        if (upkeep > 0) {
+        const std::int64_t net = tax_revenue - upkeep;
+        last_month_revenue = net;
+        last_month_revenue_sources = top_money_sources(revenue_by_source);
+        last_month_loss_sources = top_money_sources(loss_by_source);
+
+        if (net != 0) {
             const auto resource = resource_amounts.find(kCurrencyResource);
 
             if (resource != resource_amounts.end()) {
-                resource->second -= upkeep;
+                resource->second += net;
             }
         }
-
-        runBuildingRecipes();
     }
 
     refreshPowerGrid();
+}
+
+std::int64_t GameState::lastMonthRevenue() const
+{
+    return last_month_revenue;
+}
+
+const std::vector<MonthlyMoneySource>&
+GameState::lastMonthRevenueSources() const
+{
+    return last_month_revenue_sources;
+}
+
+const std::vector<MonthlyMoneySource>&
+GameState::lastMonthLossSources() const
+{
+    return last_month_loss_sources;
+}
+
+void GameState::assignHomelessToHousing()
+{
+    if (definitions == nullptr) {
+        return;
+    }
+
+    for (BuildingPlacement& placement : placedBuildings) {
+        const BuildingDefinition* definition =
+            definitions->find(placement.name);
+
+        if (definition == nullptr || definition->total_no_occupancy <= 0) {
+            continue;
+        }
+
+        while (placement.current_occupancy < definition->total_no_occupancy) {
+            bool assigned = false;
+
+            for (Agent& agent : agent_list) {
+                std::size_t group_index = group_list.size();
+
+                for (std::size_t i = 0; i < group_list.size(); ++i) {
+                    if (group_list[i].id == agent.group_id) {
+                        group_index = i;
+                        break;
+                    }
+                }
+
+                if (group_index == group_list.size()
+                    || group_list[group_index].home_building_id != kNoId) {
+                    continue;
+                }
+
+                if (group_list[group_index].members.size() == 1) {
+                    group_list[group_index].home_building_id = placement.id;
+                } else {
+                    {
+                        std::vector<AgentId>& members =
+                            group_list[group_index].members;
+                        members.erase(
+                            std::remove(
+                                members.begin(), members.end(), agent.id),
+                            members.end()
+                        );
+                    }
+
+                    Group new_group;
+                    new_group.id = next_group_id;
+                    ++next_group_id;
+                    new_group.members.push_back(agent.id);
+                    new_group.home_building_id = placement.id;
+                    group_list.push_back(new_group);
+                    agent.group_id = new_group.id;
+                }
+
+                ++placement.current_occupancy;
+                assigned = true;
+                break;
+            }
+
+            if (!assigned) {
+                break;
+            }
+        }
+    }
+}
+
+void GameState::addPeopleForHousingAndJobs(
+    std::uint32_t terrain_cells,
+    EventBus& event_bus
+)
+{
+    if (terrain_cells == 0 || definitions == nullptr) {
+        return;
+    }
+
+    assignAvailableWorkers();
+    assignHomelessToHousing();
+    assignAvailableWorkers();
+
+    std::int64_t housing_vacancy = 0;
+    std::int64_t job_vacancy = 0;
+
+    for (const BuildingPlacement& placement : placedBuildings) {
+        const BuildingDefinition* definition =
+            definitions->find(placement.name);
+
+        if (definition == nullptr) {
+            continue;
+        }
+
+        if (definition->total_no_occupancy > placement.current_occupancy) {
+            housing_vacancy +=
+                static_cast<std::int64_t>(
+                    definition->total_no_occupancy
+                    - placement.current_occupancy);
+        }
+
+        if (definition->required_employees > placement.current_employees) {
+            job_vacancy +=
+                static_cast<std::int64_t>(
+                    definition->required_employees
+                    - placement.current_employees);
+        }
+    }
+
+    const std::int64_t needed =
+        std::max(housing_vacancy, job_vacancy);
+
+    if (needed <= 0) {
+        return;
+    }
+
+    bool found_spawn_cell = false;
+    double spawn_x = 0.0;
+    double spawn_z = 0.0;
+
+    const std::int64_t first_cell = min_cell_index(terrain_cells);
+    const std::int64_t end_cell = end_cell_index(terrain_cells);
+
+    for (std::int64_t z = first_cell; z < end_cell && !found_spawn_cell; ++z) {
+        for (std::int64_t x = first_cell; x < end_cell; ++x) {
+            if (cell_in_building_footprint(
+                    placedBuildings,
+                    static_cast<int>(x),
+                    static_cast<int>(z))) {
+                continue;
+            }
+
+            spawn_x = static_cast<double>(x) + 0.5;
+            spawn_z = static_cast<double>(z) + 0.5;
+            found_spawn_cell = true;
+            break;
+        }
+    }
+
+    if (!found_spawn_cell) {
+        return;
+    }
+
+    for (std::int64_t i = 0; i < needed; ++i) {
+        BuildingPlacement* housing = nullptr;
+
+        for (BuildingPlacement& placement : placedBuildings) {
+            const BuildingDefinition* definition =
+                definitions->find(placement.name);
+
+            if (definition != nullptr
+                && placement.current_occupancy < definition->total_no_occupancy) {
+                housing = &placement;
+                break;
+            }
+        }
+
+        bool spawned = false;
+
+        if (housing != nullptr) {
+            GroupId group_id = kNoId;
+
+            for (const Group& group : group_list) {
+                if (group.home_building_id == housing->id) {
+                    group_id = group.id;
+                    break;
+                }
+            }
+
+            if (group_id == kNoId) {
+                group_id = createGroup(housing->id);
+            }
+
+            if (group_id != kNoId) {
+                spawned = spawnAgentInGroup(
+                    AgentKind::Person,
+                    spawn_x,
+                    spawn_z,
+                    terrain_cells,
+                    group_id,
+                    event_bus
+                );
+            }
+        } else {
+            spawned = spawnAgent(
+                AgentKind::Person,
+                spawn_x,
+                spawn_z,
+                terrain_cells,
+                event_bus
+            );
+        }
+
+        if (!spawned) {
+            break;
+        }
+    }
+
+    assignAvailableWorkers();
+    refreshBuildingActivity();
 }
 
 bool GameState::placeBuilding(
@@ -398,6 +832,20 @@ bool GameState::placeBuilding(
                << cell_x << ", " << cell_z << ")";
         event_bus.publish(LogMessage{ stream.str() });
         return false;
+    }
+
+    for (const BuildingPlacement& existing : placedBuildings) {
+        if (cell_x < existing.cell_x + existing.width_m
+            && existing.cell_x < cell_x + width_m
+            && cell_z < existing.cell_z + existing.depth_m
+            && existing.cell_z < cell_z + depth_m) {
+            std::ostringstream stream;
+            stream << "placeBuilding: " << name
+                   << " overlaps building at cell (" << existing.cell_x
+                   << ", " << existing.cell_z << ")";
+            event_bus.publish(LogMessage{ stream.str() });
+            return false;
+        }
     }
 
     const BuildingDefinition* definition =
@@ -437,9 +885,8 @@ bool GameState::placeBuilding(
         }
     }
 
-    placedBuildings.back().active =
-        definition == nullptr || canRunBuilding(*definition);
-    refreshPowerGrid();
+    assignAvailableWorkers();
+    refreshBuildingActivity();
 
     std::ostringstream stream;
     stream << "placed " << name << " at cell (" << cell_x << ", " << cell_z
@@ -522,8 +969,22 @@ bool GameState::removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z)
             cell_x < placement.cell_x + placement.width_m &&
             cell_z >= placement.cell_z &&
             cell_z < placement.cell_z + placement.depth_m) {
+            const BuildingId removed_id = placement.id;
+
+            for (Agent& agent : agent_list) {
+                if (agent.workplace_building_id != removed_id) {
+                    continue;
+                }
+
+                agent.workplace_building_id = kNoId;
+                if (agent.state == AgentState::Work) {
+                    enterAgentIdle(agent);
+                }
+            }
+
             placedBuildings.erase(placedBuildings.begin() + i);
-            refreshPowerGrid();
+            assignAvailableWorkers();
+            refreshBuildingActivity();
             return true;
         }
     }
@@ -676,6 +1137,14 @@ bool GameState::spawnAgentWithGroup(
         }
     }
 
+    assignAvailableWorkers();
+    refreshBuildingActivity();
+
+    Agent& spawned_agent = agent_list.back();
+    if (spawned_agent.workplace_building_id != kNoId) {
+        chooseNextActivity(spawned_agent, terrain_cells);
+    }
+
     std::ostringstream stream;
     stream << "spawned " << agent_kind_name(kind) << " at cell ("
            << cell_x << ", " << cell_z << ")";
@@ -766,6 +1235,54 @@ void GameState::updateAgents(
             }
             break;
         }
+
+        case AgentState::Work:
+        {
+            if (agent.workplace_building_id == kNoId)
+            {
+                enterAgentIdle(agent);
+                break;
+            }
+
+            if (!agent.path.empty())
+            {
+                if (agent.path_index < agent.path.size())
+                {
+                    const AgentPathPoint& waypoint =
+                        agent.path[agent.path_index];
+
+                    if (cell_in_building_footprint(
+                            placedBuildings,
+                            static_cast<int>(std::floor(waypoint.cell_x)),
+                            static_cast<int>(std::floor(waypoint.cell_z))))
+                    {
+                        if (!pickWorkplaceTarget(agent, terrain_cells))
+                        {
+                            enterAgentIdle(agent);
+                            break;
+                        }
+                    }
+                }
+
+                if (walkTowardsTarget(agent, dt))
+                {
+                    agent.path.clear();
+                    agent.path_index = 0;
+                    agent.state_seconds = 0.0f;
+
+                    std::uniform_real_distribution<float>
+                        duration_distribution(
+                            kMinWorkGameSeconds, kMaxWorkGameSeconds);
+                    agent.duration = duration_distribution(agent_random);
+                }
+            }
+            else if (agent.state_seconds >= agent.duration
+                || agentNeedsAttention(agent))
+            {
+                enterAgentIdle(agent);
+            }
+            break;
+        }
         }
     }
 }
@@ -797,6 +1314,16 @@ void GameState::enterAgentTraining(Agent& agent)
     agent.path_index = 0;
 }
 
+void GameState::enterAgentWork(Agent& agent)
+{
+    std::uniform_real_distribution<float> duration_distribution(
+        kMinWorkGameSeconds, kMaxWorkGameSeconds);
+
+    agent.state = AgentState::Work;
+    agent.state_seconds = 0.0f;
+    agent.duration = duration_distribution(agent_random);
+}
+
 void GameState::chooseNextActivity(Agent& agent, std::uint32_t terrain_cells)
 {
     if (agentNeedsAttention(agent))
@@ -810,6 +1337,15 @@ void GameState::chooseNextActivity(Agent& agent, std::uint32_t terrain_cells)
         agent.state = AgentState::SeekNeed;
         agent.state_seconds = 0.0f;
         return;
+    }
+
+    if (agent.workplace_building_id != kNoId)
+    {
+        if (pickWorkplaceTarget(agent, terrain_cells))
+        {
+            enterAgentWork(agent);
+            return;
+        }
     }
 
     std::uniform_real_distribution<float> chance_distribution(0.0f, 1.0f);
@@ -903,6 +1439,139 @@ bool GameState::pickAgentTarget(Agent& agent, std::uint32_t terrain_cells)
 
         if (agent.path.empty())
         {
+            agent.path.push_back(AgentPathPoint{
+                agent.target_cell_x,
+                agent.target_cell_z
+            });
+        }
+
+        agent.path_index = 0;
+        return true;
+    }
+
+    return false;
+}
+
+bool GameState::pickWorkplaceTarget(
+    Agent& agent,
+    std::uint32_t terrain_cells
+)
+{
+    if (terrain_cells == 0) {
+        return false;
+    }
+
+    const BuildingPlacement* workplace = nullptr;
+
+    for (const BuildingPlacement& placement : placedBuildings) {
+        if (placement.id == agent.workplace_building_id) {
+            workplace = &placement;
+            break;
+        }
+    }
+
+    if (workplace == nullptr) {
+        return false;
+    }
+
+    const std::int64_t first_cell = min_cell_index(terrain_cells);
+    const std::int64_t end_cell = end_cell_index(terrain_cells);
+    const std::int64_t last_cell = end_cell - 1;
+
+    const int start_x = static_cast<int>(std::clamp(
+        static_cast<std::int64_t>(std::floor(agent.cell_x)),
+        first_cell,
+        last_cell));
+    const int start_z = static_cast<int>(std::clamp(
+        static_cast<std::int64_t>(std::floor(agent.cell_z)),
+        first_cell,
+        last_cell));
+
+    std::vector<std::pair<int, int>> candidates;
+
+    for (std::int64_t x = workplace->cell_x;
+         x < workplace->cell_x + workplace->width_m;
+         ++x) {
+        candidates.push_back({
+            static_cast<int>(x),
+            static_cast<int>(workplace->cell_z - 1)
+        });
+        candidates.push_back({
+            static_cast<int>(x),
+            static_cast<int>(workplace->cell_z + workplace->depth_m)
+        });
+    }
+
+    for (std::int64_t z = workplace->cell_z;
+         z < workplace->cell_z + workplace->depth_m;
+         ++z) {
+        candidates.push_back({
+            static_cast<int>(workplace->cell_x - 1),
+            static_cast<int>(z)
+        });
+        candidates.push_back({
+            static_cast<int>(workplace->cell_x + workplace->width_m),
+            static_cast<int>(z)
+        });
+    }
+
+    std::sort(
+        candidates.begin(),
+        candidates.end(),
+        [start_x, start_z](const std::pair<int, int>& a,
+                           const std::pair<int, int>& b) {
+            const int adx = a.first > start_x
+                ? a.first - start_x : start_x - a.first;
+            const int adz = a.second > start_z
+                ? a.second - start_z : start_z - a.second;
+            const int bdx = b.first > start_x
+                ? b.first - start_x : start_x - b.first;
+            const int bdz = b.second > start_z
+                ? b.second - start_z : start_z - b.second;
+            return adx + adz < bdx + bdz;
+        }
+    );
+
+    for (const std::pair<int, int>& candidate : candidates) {
+        const int candidate_x = candidate.first;
+        const int candidate_z = candidate.second;
+
+        if (candidate_x < first_cell || candidate_z < first_cell
+            || candidate_x >= end_cell || candidate_z >= end_cell) {
+            continue;
+        }
+
+        if (cell_in_building_footprint(
+                placedBuildings, candidate_x, candidate_z)) {
+            continue;
+        }
+
+        std::vector<PathCell> path;
+
+        if (!find_grid_path(
+                start_x,
+                start_z,
+                candidate_x,
+                candidate_z,
+                terrain_cells,
+                placedBuildings,
+                street_cells,
+                path)) {
+            continue;
+        }
+
+        agent.target_cell_x = static_cast<float>(candidate_x) + 0.5f;
+        agent.target_cell_z = static_cast<float>(candidate_z) + 0.5f;
+
+        agent.path.clear();
+        for (std::size_t i = 1; i < path.size(); ++i) {
+            agent.path.push_back(AgentPathPoint{
+                static_cast<float>(path[i].x) + 0.5f,
+                static_cast<float>(path[i].z) + 0.5f
+            });
+        }
+
+        if (agent.path.empty()) {
             agent.path.push_back(AgentPathPoint{
                 agent.target_cell_x,
                 agent.target_cell_z

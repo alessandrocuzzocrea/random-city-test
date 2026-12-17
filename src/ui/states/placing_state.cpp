@@ -37,16 +37,23 @@ void PlacingState::on_update(float, const ScreenInput& input)
     const std::int64_t last_cell =
         end_cell_index(ctx.engine_state.terrain_cells);
 
+    const std::int64_t placement_x =
+        hover_cell->x - static_cast<std::int64_t>(definition->width_m / 2);
+    const std::int64_t placement_z =
+        hover_cell->z - static_cast<std::int64_t>(definition->depth_m / 2);
+
     const bool fits =
-        hover_cell->x >= first_cell &&
-        hover_cell->z >= first_cell &&
-        hover_cell->x <= last_cell - definition->width_m &&
-        hover_cell->z <= last_cell - definition->depth_m;
+        placement_x >= first_cell &&
+        placement_z >= first_cell &&
+        placement_x <= last_cell - definition->width_m &&
+        placement_z <= last_cell - definition->depth_m;
 
     if (fits) {
         preview_placement.name = definition->name;
-        preview_placement.cell_x = hover_cell->x;
-        preview_placement.cell_z = hover_cell->z;
+        preview_placement.cell_x = placement_x;
+        preview_placement.cell_z = placement_z;
+        preview_placement.width_m = definition->width_m;
+        preview_placement.depth_m = definition->depth_m;
         preview_valid = true;
     }
 
@@ -55,8 +62,8 @@ void PlacingState::on_update(float, const ScreenInput& input)
             definition->name,
             definition->width_m,
             definition->depth_m,
-            hover_cell->x,
-            hover_cell->z,
+            placement_x,
+            placement_z,
             ctx.engine_state.terrain_cells,
             ctx.event_bus
         );

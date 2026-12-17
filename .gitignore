@@ -6,3 +6,4 @@ vcpkg_installed/
 CMakeUserPresets.json
 imgui.ini
 .cache/
+.DS_Store

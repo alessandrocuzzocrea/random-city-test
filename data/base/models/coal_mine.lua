@@ -3,6 +3,7 @@ return {
     footprint = { width = 10, depth = 10 },
     construction_cost = 300,
     total_no_occupancy = 0,
+    required_employees = 1,
     empty_upkeep = 10,
     inputs = {
       electricity = 3,
