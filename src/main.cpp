@@ -397,6 +397,7 @@ int main() {
     Uint32 depth_height = 0;
 
     bool running = true;
+    float smoothed_fps = 0.0f;
     SDL_Event event;
 
     CameraController camera(config.fov);
@@ -573,10 +574,16 @@ int main() {
                 engineState.terrain_cells);
         }
 
-        // quick and dirty fps counter
-        float fps = 0.0f;
+        // Smooth the FPS with a time-based exponential moving average.
         if (dt > 0.0f) {
-            fps = 1.0f / dt;
+            const float instant_fps = 1.0f / dt;
+
+            if (smoothed_fps <= 0.0f) {
+                smoothed_fps = instant_fps;
+            } else {
+                const float alpha = 1.0f - std::exp(-dt);
+                smoothed_fps += (instant_fps - smoothed_fps) * alpha;
+            }
         }
 
         SDL_GPUCommandBuffer* cmd =
@@ -744,7 +751,7 @@ int main() {
                 draw_game_time(
                     simulation,
                     gameState,
-                    fps,
+                    smoothed_fps,
                     config.show_fps_counter
                 );
                 ImGui::EndMainMenuBar();
