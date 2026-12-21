@@ -4,7 +4,7 @@
 
 #include "ui/ui_state.h"
 
-enum class StreetAxisLock { None, XFirst, ZFirst };
+enum class StreetAxisLock { None, XFirst, ZFirst, DiagonalFirst };
 
 class StreetPlacingState : public UiState {
 public:

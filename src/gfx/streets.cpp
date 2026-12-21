@@ -14,27 +14,19 @@
 #include "gfx/scene_uniform.h"
 #include "gfx/vertex.h"
 
-static bool has_street_cell(
-    const std::set<std::pair<std::int64_t, std::int64_t>>& cells,
-    std::int64_t cell_x,
-    std::int64_t cell_z
-)
-{
-    return cells.count({ cell_x, cell_z }) != 0;
-}
-
 MeshData Streets::buildTileMesh()
 {
     MeshData result;
 
-    const float v0 = 0.5f / 16.0f;
-    const float v1 = 15.5f / 16.0f;
-
-    for (int frame = 0; frame < 16; ++frame) {
-        const float u0 =
-            (static_cast<float>(frame) * 16.0f + 0.5f) / 256.0f;
-        const float u1 =
-            (static_cast<float>(frame + 1) * 16.0f - 0.5f) / 256.0f;
+    for (int frame = 0; frame < 256; ++frame) {
+        const int frame_column = frame % 16;
+        const int frame_row = frame / 16;
+        const float frame_x = static_cast<float>(frame_column * 16);
+        const float frame_y = static_cast<float>(frame_row * 16);
+        const float u0 = (frame_x + 0.5f) / 256.0f;
+        const float u1 = (frame_x + 15.5f) / 256.0f;
+        const float v0 = (frame_y + 0.5f) / 256.0f;
+        const float v1 = (frame_y + 15.5f) / 256.0f;
 
         const std::uint32_t base =
             static_cast<std::uint32_t>(result.vertices.size());
@@ -151,8 +143,9 @@ bool Streets::valid() const
 bool Streets::loadTexture()
 {
     constexpr Uint32 kAtlasWidth = 256;
-    constexpr Uint32 kAtlasHeight = 16;
+    constexpr Uint32 kAtlasHeight = 256;
     constexpr Uint32 kFrameSize = 16;
+    constexpr Uint32 kFramesPerRow = 16;
     constexpr Uint32 kAtlasBytes = kAtlasWidth * kAtlasHeight * 4;
 
     std::vector<Uint8> pixels(kAtlasBytes);
@@ -180,14 +173,40 @@ bool Streets::loadTexture()
     const Uint32 east_columns[4] = { 10, 11, 14, 15 };
     const Uint32 west_columns[4] = { 0, 1, 4, 5 };
 
-    for (Uint32 mask = 0; mask < 16; ++mask) {
-        const Uint32 frame_x = mask * kFrameSize;
+    for (Uint32 mask = 0; mask < 256; ++mask) {
+        const Uint32 frame_x =
+            (mask % kFramesPerRow) * kFrameSize;
+        const Uint32 frame_y =
+            (mask / kFramesPerRow) * kFrameSize;
+
+        const auto paint_diagonal_arm = [&set_white, frame_x, frame_y](
+            int step_x,
+            int step_z
+        ) {
+            const Uint32 start_column = step_x > 0 ? 8 : 7;
+            const Uint32 start_row = step_z > 0 ? 8 : 7;
+            const Uint32 steps[4] = { 2, 3, 6, 7 };
+
+            for (Uint32 i = 0; i < 4; ++i) {
+                const Uint32 column = static_cast<Uint32>(
+                    static_cast<int>(start_column)
+                    + step_x * static_cast<int>(steps[i]));
+                const Uint32 row = static_cast<Uint32>(
+                    static_cast<int>(start_row)
+                    + step_z * static_cast<int>(steps[i]));
+                const Uint32 second_column = static_cast<Uint32>(
+                    static_cast<int>(column) - step_x);
+
+                set_white(frame_x + column, frame_y + row);
+                set_white(frame_x + second_column, frame_y + row);
+            }
+        };
 
         for (Uint32 column = 0; column < 2; ++column) {
             for (Uint32 row = 0; row < 2; ++row) {
                 set_white(
                     frame_x + centerline_columns[column],
-                    centerline_rows[row]
+                    frame_y + centerline_rows[row]
                 );
             }
         }
@@ -197,7 +216,7 @@ bool Streets::loadTexture()
                 for (Uint32 column = 0; column < 2; ++column) {
                     set_white(
                         frame_x + centerline_columns[column],
-                        north_rows[row]
+                        frame_y + north_rows[row]
                     );
                 }
             }
@@ -208,7 +227,7 @@ bool Streets::loadTexture()
                 for (Uint32 column = 0; column < 2; ++column) {
                     set_white(
                         frame_x + centerline_columns[column],
-                        south_rows[row]
+                        frame_y + south_rows[row]
                     );
                 }
             }
@@ -219,7 +238,7 @@ bool Streets::loadTexture()
                 for (Uint32 row = 0; row < 2; ++row) {
                     set_white(
                         frame_x + east_columns[column],
-                        centerline_rows[row]
+                        frame_y + centerline_rows[row]
                     );
                 }
             }
@@ -230,10 +249,23 @@ bool Streets::loadTexture()
                 for (Uint32 row = 0; row < 2; ++row) {
                     set_white(
                         frame_x + west_columns[column],
-                        centerline_rows[row]
+                        frame_y + centerline_rows[row]
                     );
                 }
             }
+        }
+
+        if ((mask & static_cast<Uint32>(StreetTile::NorthEast)) != 0) {
+            paint_diagonal_arm(1, -1);
+        }
+        if ((mask & static_cast<Uint32>(StreetTile::SouthEast)) != 0) {
+            paint_diagonal_arm(1, 1);
+        }
+        if ((mask & static_cast<Uint32>(StreetTile::SouthWest)) != 0) {
+            paint_diagonal_arm(-1, 1);
+        }
+        if ((mask & static_cast<Uint32>(StreetTile::NorthWest)) != 0) {
+            paint_diagonal_arm(-1, -1);
         }
     }
 
@@ -335,10 +367,12 @@ void Streets::draw(
     SDL_GPUCommandBuffer* cmd,
     SDL_GPURenderPass* pass,
     const glm::mat4& view_projection,
-    const std::set<std::pair<std::int64_t, std::int64_t>>& cells,
+    const GameState& game_state,
     std::uint32_t terrain_cells
 ) const
 {
+    const auto& cells = game_state.streetCells();
+
     if (!valid() || cells.empty()) {
         return;
     }
@@ -355,13 +389,8 @@ void Streets::draw(
         const std::int64_t cell_x = cell.first;
         const std::int64_t cell_z = cell.second;
 
-        const bool north = has_street_cell(cells, cell_x, cell_z - 1);
-        const bool east = has_street_cell(cells, cell_x + 1, cell_z);
-        const bool south = has_street_cell(cells, cell_x, cell_z + 1);
-        const bool west = has_street_cell(cells, cell_x - 1, cell_z);
-
         const StreetTile tile =
-            choose_street_tile(north, east, south, west);
+            game_state.streetTileAt(cell_x, cell_z);
         const Uint32 mask = static_cast<Uint32>(tile);
 
         const glm::vec3 world = cell_position_to_world(

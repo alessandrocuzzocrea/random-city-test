@@ -1194,7 +1194,7 @@ int main(int argc, char** argv) {
                 cmd,
                 pass,
                 view_projection,
-                gameState.streetCells(),
+                gameState,
                 engineState.terrain_cells
             );
 

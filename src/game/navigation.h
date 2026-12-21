@@ -27,5 +27,6 @@ bool find_grid_path(
     std::uint32_t terrain_cells,
     const std::vector<BuildingPlacement>& buildings,
     const std::set<std::pair<std::int64_t, std::int64_t>>& streets,
+    const GameState* game_state,
     std::vector<PathCell>& path
 );

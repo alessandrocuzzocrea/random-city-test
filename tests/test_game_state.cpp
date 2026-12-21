@@ -189,6 +189,40 @@ TEST_CASE("streets are rejected on building footprints", "[game_state]")
     CHECK(state.buildingPlacements()[0].depth_m == 4);
 }
 
+TEST_CASE("diagonal street segments store and clear links", "[game_state]")
+{
+    GameState state;
+
+    REQUIRE(state.placeStreetSegment(0, 0, 1, 1, 16));
+    CHECK(state.hasStreetDiagonalConnection(0, 0, 1, 1));
+    CHECK(state.hasStreetDiagonalConnection(1, 1, 0, 0));
+    CHECK(state.streetTileAt(0, 0) == StreetTile::SouthEast);
+    CHECK(state.streetTileAt(1, 1) == StreetTile::NorthWest);
+    CHECK(static_cast<int>(state.streetTileAt(1, 0)) == 0);
+    CHECK_FALSE(state.hasStreetDiagonalConnection(0, 0, 1, 0));
+
+    REQUIRE(state.placeStreet(1, 0, 16));
+    CHECK(static_cast<int>(state.streetTileAt(0, 0)) ==
+          (static_cast<int>(StreetTile::East)
+           | static_cast<int>(StreetTile::SouthEast)));
+    REQUIRE(state.removeStreet(1, 0));
+
+    REQUIRE(state.placeStreetSegment(1, 1, 2, 2, 16));
+    CHECK(state.hasStreetDiagonalConnection(1, 1, 2, 2));
+    CHECK(static_cast<int>(state.streetTileAt(1, 1)) ==
+          (static_cast<int>(StreetTile::NorthWest)
+           | static_cast<int>(StreetTile::SouthEast)));
+
+    REQUIRE(state.removeStreet(1, 1));
+    CHECK(state.hasStreet(0, 0));
+    CHECK(state.hasStreet(2, 2));
+    CHECK_FALSE(state.hasStreet(1, 1));
+    CHECK_FALSE(state.hasStreetDiagonalConnection(0, 0, 1, 1));
+    CHECK_FALSE(state.hasStreetDiagonalConnection(2, 2, 1, 1));
+    CHECK(static_cast<int>(state.streetTileAt(0, 0)) == 0);
+    CHECK(static_cast<int>(state.streetTileAt(2, 2)) == 0);
+}
+
 TEST_CASE("removes streets and buildings", "[game_state]")
 {
     EventBus bus;
@@ -253,53 +287,56 @@ TEST_CASE("allocates terrain cell data per cell", "[game_state]")
     CHECK(state.terrainCellData().empty());
 }
 
-TEST_CASE("street auto-tiling picks frames from neighbors", "[game_state]")
+TEST_CASE("street auto-tiling builds the full connection mask", "[game_state]")
 {
     CHECK(static_cast<int>(StreetTile::Isolated) == 0);
     CHECK(static_cast<int>(StreetTile::North) == 1);
     CHECK(static_cast<int>(StreetTile::East) == 2);
     CHECK(static_cast<int>(StreetTile::South) == 4);
     CHECK(static_cast<int>(StreetTile::West) == 8);
+    CHECK(static_cast<int>(StreetTile::NorthEast) == 16);
+    CHECK(static_cast<int>(StreetTile::SouthEast) == 32);
+    CHECK(static_cast<int>(StreetTile::SouthWest) == 64);
+    CHECK(static_cast<int>(StreetTile::NorthWest) == 128);
     CHECK(static_cast<int>(StreetTile::Vertical) == 5);
     CHECK(static_cast<int>(StreetTile::Horizontal) == 10);
 
     CHECK(static_cast<int>(choose_street_tile(
-        false, false, false, false)) == 0);
+        false, false, false, false, false, false, false, false)) == 0);
+    CHECK(static_cast<int>(choose_street_tile(
+        true, false, true, false, false, false, false, false)) == 5);
+    CHECK(static_cast<int>(choose_street_tile(
+        false, true, false, true, false, false, false, false)) == 10);
+    CHECK(static_cast<int>(choose_street_tile(
+        false, false, false, false, true, false, true, false)) == 80);
+    CHECK(static_cast<int>(choose_street_tile(
+        false, true, false, false, false, true, false, false)) == 34);
+    CHECK(static_cast<int>(choose_street_tile(
+        true, true, false, false, false, false, false, false)) == 3);
+    CHECK(static_cast<int>(choose_street_tile(
+        true, true, true, false, false, false, false, false)) == 7);
+    CHECK(static_cast<int>(choose_street_tile(
+        true, true, true, true, false, false, false, false)) == 15);
 
-    CHECK(static_cast<int>(choose_street_tile(
-        true, false, true, false)) == 5);
-    CHECK(static_cast<int>(choose_street_tile(
-        false, true, false, true)) == 10);
-
-    CHECK(static_cast<int>(choose_street_tile(
-        true, true, false, false)) == 3);
-    CHECK(static_cast<int>(choose_street_tile(
-        false, true, true, false)) == 6);
-    CHECK(static_cast<int>(choose_street_tile(
-        false, false, true, true)) == 12);
-    CHECK(static_cast<int>(choose_street_tile(
-        true, false, false, true)) == 9);
-
-    CHECK(static_cast<int>(choose_street_tile(
-        true, true, true, false)) == 7);
-    CHECK(static_cast<int>(choose_street_tile(
-        true, true, false, true)) == 11);
-    CHECK(static_cast<int>(choose_street_tile(
-        true, false, true, true)) == 13);
-    CHECK(static_cast<int>(choose_street_tile(
-        false, true, true, true)) == 14);
-
-    CHECK(static_cast<int>(choose_street_tile(
-        true, true, true, true)) == 15);
-
-    for (int bits = 0; bits < 16; ++bits) {
+    for (int bits = 0; bits < 256; ++bits) {
         const bool north = (bits & 1) != 0;
         const bool east = (bits & 2) != 0;
         const bool south = (bits & 4) != 0;
         const bool west = (bits & 8) != 0;
+        const bool north_east = (bits & 16) != 0;
+        const bool south_east = (bits & 32) != 0;
+        const bool south_west = (bits & 64) != 0;
+        const bool north_west = (bits & 128) != 0;
 
         CHECK(static_cast<int>(choose_street_tile(
-            north, east, south, west)) == bits);
+            north,
+            east,
+            south,
+            west,
+            north_east,
+            south_east,
+            south_west,
+            north_west)) == bits);
     }
 }
 
