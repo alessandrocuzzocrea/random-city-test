@@ -649,7 +649,7 @@ int main() {
 
             PaletteAction menu_action;
             if (ImGui::BeginMainMenuBar()) {
-                if (draw_game_menu(simulation)) {
+                if (draw_game_menu(simulation, engineState)) {
                     running = false;
                 }
                 menu_action = draw_build_menu(
@@ -913,6 +913,13 @@ int main() {
 
             ImDrawData* draw_data = ImGui::GetDrawData();
 
+            if (engineState.visualize_pollution) {
+                terrain.updatePollutionOverlay(
+                    cmd,
+                    gameState.terrainCellData(),
+                    gameState.terrainPollutionVersion()
+                );
+            }
 
             SDL_GPUColorTargetInfo target{};
             target.texture = swapchain;
@@ -960,7 +967,8 @@ int main() {
                 view_projection,
                 gameState.buildingPlacements(),
                 preview,
-                engineState.terrain_cells
+                engineState.terrain_cells,
+                engineState.visualize_pollution
             );
 
             axes.draw(pass);

@@ -1,11 +1,18 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
+#include <sol/sol.hpp>
+
 #include "events/event_bus.h"
 #include "events/events.h"
+#include "game/building_definitions.h"
 #include "game/game_state.h"
+#include "game/grid.h"
 
 static void testHelperCollectLogs(EventBus& event_bus, std::vector<std::string>& logs)
 {
@@ -286,4 +293,76 @@ TEST_CASE("street auto-tiling picks frames from neighbors", "[game_state]")
           StreetTile::Intersection);
     CHECK(choose_street_tile(true, true, true, true) ==
           StreetTile::Intersection);
+}
+
+static const TerrainCellData& cell_at(
+    const std::vector<TerrainCellData>& cells,
+    std::int64_t x,
+    std::int64_t z
+)
+{
+    const std::int64_t first = min_cell_index(32);
+    const std::size_t index =
+        static_cast<std::size_t>(x - first)
+        + static_cast<std::size_t>(z - first) * 32;
+
+    return cells[index];
+}
+
+TEST_CASE("building pollution falls off accumulates and clears", "[game_state]")
+{
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path()
+        / "random_city_test_game_state_pollution";
+    const std::filesystem::path models = dir / "base" / "models";
+
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(models);
+
+    {
+        std::ofstream file(models / "source.lua", std::ios::binary);
+        file << "return { footprint = { width = 4, depth = 4 }, "
+                "pollution = 8 }";
+    }
+
+    {
+        std::ofstream file(models / "source.glb", std::ios::binary);
+    }
+
+    EventBus bus;
+    sol::state lua;
+    lua.open_libraries(sol::lib::base);
+
+    BuildingDefinitions definitions;
+    REQUIRE(definitions.load(lua, bus, dir));
+    REQUIRE(definitions.find("base:source") != nullptr);
+
+    GameState state;
+    state.setBuildingDefinitions(definitions);
+    state.initializeTerrainCells(32);
+
+    REQUIRE(state.placeBuilding("base:source", 4, 4, 0, 0, 32, bus));
+
+    const std::vector<TerrainCellData>& cells = state.terrainCellData();
+
+    CHECK(cell_at(cells, 0, 0).pollution == Catch::Approx(8.0f));
+    CHECK(cell_at(cells, 4, 0).pollution == Catch::Approx(7.6f));
+    CHECK(cell_at(cells, 13, 0).pollution == Catch::Approx(0.4f));
+    CHECK(cell_at(cells, 14, 0).pollution == Catch::Approx(0.0f));
+    CHECK(cell_at(cells, -10, 0).pollution == Catch::Approx(0.4f));
+    CHECK(cell_at(cells, -11, 0).pollution == Catch::Approx(0.0f));
+
+    REQUIRE(state.placeBuilding("base:source", 4, 4, 4, 0, 32, bus));
+
+    CHECK(cell_at(cells, 4, 0).pollution == Catch::Approx(10.0f));
+    CHECK(cell_at(cells, 0, 0).pollution == Catch::Approx(10.0f));
+
+    REQUIRE(state.removeBuildingAt(0, 0));
+
+    CHECK(cell_at(cells, 0, 0).pollution == Catch::Approx(5.2f));
+
+    REQUIRE(state.removeBuildingAt(4, 0));
+
+    CHECK(cell_at(cells, 0, 0).pollution == Catch::Approx(0.0f));
+    CHECK(cell_at(cells, 4, 0).pollution == Catch::Approx(0.0f));
 }

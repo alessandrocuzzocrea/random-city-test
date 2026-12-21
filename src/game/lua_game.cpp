@@ -363,8 +363,7 @@ void register_game_api(
                     placements[i].current_employees;
                 entry["inputs"] = recipe_to_table(lua, stats.inputs);
                 entry["outputs"] = recipe_to_table(lua, stats.outputs);
-                entry["noise_pollution"] = stats.noise_pollution;
-                entry["air_pollution"] = stats.air_pollution;
+                entry["pollution"] = stats.pollution;
                 entry["happiness"] = stats.happiness;
                 entry["health"] = stats.health;
                 entry["education"] = stats.education;

@@ -33,8 +33,7 @@ struct BuildingDefinition
     int empty_upkeep = 0;
     std::map<std::string, double> inputs;
     std::map<std::string, double> outputs;
-    double noise_pollution = 0.0;
-    double air_pollution = 0.0;
+    double pollution = 0.0;
     double happiness = 0.0;
     double health = 0.0;
     double education = 0.0;

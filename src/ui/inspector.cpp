@@ -587,17 +587,9 @@ void InspectorPanel::draw(
                     buffer,
                     sizeof(buffer),
                     "%.2f",
-                    definition->noise_pollution
+                    definition->pollution
                 );
-                draw_key_value("Noise", buffer);
-
-                std::snprintf(
-                    buffer,
-                    sizeof(buffer),
-                    "%.2f",
-                    definition->air_pollution
-                );
-                draw_key_value("Air pollution", buffer);
+                draw_key_value("Pollution", buffer);
 
                 std::snprintf(
                     buffer,
