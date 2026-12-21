@@ -62,6 +62,12 @@ bool draw_game_menu(Simulation& simulation)
             ImGui::EndMenu();
         }
 
+        if (ImGui::BeginMenu("Visualizations")) {
+            ImGui::MenuItem("Pollution");
+
+            ImGui::EndMenu();
+        }
+
         if (ImGui::MenuItem("Quit")) {
             quit = true;
         }
