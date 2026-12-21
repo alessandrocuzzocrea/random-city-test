@@ -364,3 +364,62 @@ void draw_hover_label(
 
     ImGui::End();
 }
+
+void draw_street_preview(
+    const glm::mat4& view_projection,
+    const StreetPreview* preview,
+    std::uint32_t terrain_cells
+)
+{
+    if (preview == nullptr) {
+        return;
+    }
+
+    const ImU32 fill_color = preview->valid
+        ? IM_COL32(80, 210, 110, 90)
+        : IM_COL32(230, 70, 60, 120);
+    const ImU32 outline_color = preview->valid
+        ? IM_COL32(80, 210, 110, 220)
+        : IM_COL32(255, 90, 80, 255);
+
+    ImDrawList* draw_list = ImGui::GetBackgroundDrawList();
+    constexpr float kPreviewHeight = 0.02f;
+
+    for (const HoverCell& cell : preview->cells) {
+        const glm::vec3 origin = cell_position_to_world(
+            static_cast<float>(cell.x),
+            static_cast<float>(cell.z),
+            terrain_cells
+        );
+
+        const glm::vec3 corners[4] = {
+            glm::vec3(origin.x, kPreviewHeight, origin.z),
+            glm::vec3(origin.x + 1.0f, kPreviewHeight, origin.z),
+            glm::vec3(origin.x + 1.0f, kPreviewHeight, origin.z + 1.0f),
+            glm::vec3(origin.x, kPreviewHeight, origin.z + 1.0f)
+        };
+
+        ImVec2 screen[4];
+        bool projectable = true;
+
+        for (int i = 0; i < 4; ++i) {
+            if (!project_to_screen(view_projection, corners[i], screen[i])) {
+                projectable = false;
+                break;
+            }
+        }
+
+        if (!projectable) {
+            continue;
+        }
+
+        draw_list->AddConvexPolyFilled(screen, 4, fill_color);
+        draw_list->AddPolyline(
+            screen,
+            4,
+            outline_color,
+            1.0f,
+            ImDrawFlags_Closed
+        );
+    }
+}

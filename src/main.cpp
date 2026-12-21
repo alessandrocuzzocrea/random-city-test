@@ -987,6 +987,8 @@ int main(int argc, char** argv) {
             screen_input.mouse_over_ui = io_now.WantCaptureMouse;
             screen_input.confirm_clicked =
                 ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+            screen_input.confirm_released =
+                ImGui::IsMouseReleased(ImGuiMouseButton_Left);
             screen_input.confirm_held =
                 ImGui::IsMouseDown(ImGuiMouseButton_Left);
 
@@ -1115,6 +1117,12 @@ int main(int argc, char** argv) {
                 view_projection,
                 gameState,
                 definitions,
+                engineState.terrain_cells
+            );
+
+            draw_street_preview(
+                view_projection,
+                ui.street_preview(),
                 engineState.terrain_cells
             );
 

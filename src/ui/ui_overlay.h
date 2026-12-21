@@ -37,3 +37,9 @@ void draw_name_labels(
     const BuildingDefinitions& definitions,
     std::uint32_t terrain_cells
 );
+
+void draw_street_preview(
+    const glm::mat4& view_projection,
+    const StreetPreview* preview,
+    std::uint32_t terrain_cells
+);

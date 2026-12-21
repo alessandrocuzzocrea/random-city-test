@@ -15,7 +15,20 @@ class EventBus;
 struct BuildingDefinition;
 class BuildingDefinitions;
 
-enum class StreetTile { Vertical = 0, Horizontal = 1, Intersection = 2 };
+enum class StreetTile : std::uint8_t {
+    Isolated = 0,
+    North = 1,
+    East = 2,
+    South = 4,
+    West = 8,
+    Vertical = 5,
+    Horizontal = 10,
+    NorthEast = 3,
+    SouthEast = 6,
+    SouthWest = 12,
+    NorthWest = 9,
+    Cross = 15
+};
 
 // Called only for an occupied cell. North = z-1, south = z+1.
 StreetTile choose_street_tile(bool north, bool east, bool south, bool west);
@@ -221,6 +234,11 @@ public:
 
     const PowerGridSummary& powerGrid() const;
 
+    bool canPlaceStreet(
+        std::int64_t cell_x,
+        std::int64_t cell_z,
+        std::uint32_t terrain_cells
+    ) const;
     bool placeStreet(
         std::int64_t cell_x,
         std::int64_t cell_z,

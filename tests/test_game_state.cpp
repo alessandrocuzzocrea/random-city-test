@@ -255,44 +255,52 @@ TEST_CASE("allocates terrain cell data per cell", "[game_state]")
 
 TEST_CASE("street auto-tiling picks frames from neighbors", "[game_state]")
 {
-    CHECK(static_cast<int>(StreetTile::Vertical) == 0);
-    CHECK(static_cast<int>(StreetTile::Horizontal) == 1);
-    CHECK(static_cast<int>(StreetTile::Intersection) == 2);
+    CHECK(static_cast<int>(StreetTile::Isolated) == 0);
+    CHECK(static_cast<int>(StreetTile::North) == 1);
+    CHECK(static_cast<int>(StreetTile::East) == 2);
+    CHECK(static_cast<int>(StreetTile::South) == 4);
+    CHECK(static_cast<int>(StreetTile::West) == 8);
+    CHECK(static_cast<int>(StreetTile::Vertical) == 5);
+    CHECK(static_cast<int>(StreetTile::Horizontal) == 10);
 
-    CHECK(choose_street_tile(false, false, false, false) ==
-          StreetTile::Vertical);
-    CHECK(choose_street_tile(true, false, false, false) ==
-          StreetTile::Vertical);
-    CHECK(choose_street_tile(false, false, true, false) ==
-          StreetTile::Vertical);
-    CHECK(choose_street_tile(true, false, true, false) ==
-          StreetTile::Vertical);
+    CHECK(static_cast<int>(choose_street_tile(
+        false, false, false, false)) == 0);
 
-    CHECK(choose_street_tile(false, true, false, false) ==
-          StreetTile::Horizontal);
-    CHECK(choose_street_tile(false, false, false, true) ==
-          StreetTile::Horizontal);
-    CHECK(choose_street_tile(false, true, false, true) ==
-          StreetTile::Horizontal);
+    CHECK(static_cast<int>(choose_street_tile(
+        true, false, true, false)) == 5);
+    CHECK(static_cast<int>(choose_street_tile(
+        false, true, false, true)) == 10);
 
-    CHECK(choose_street_tile(true, true, false, false) ==
-          StreetTile::Intersection);
-    CHECK(choose_street_tile(true, false, false, true) ==
-          StreetTile::Intersection);
-    CHECK(choose_street_tile(false, true, true, false) ==
-          StreetTile::Intersection);
-    CHECK(choose_street_tile(false, false, true, true) ==
-          StreetTile::Intersection);
-    CHECK(choose_street_tile(true, true, true, false) ==
-          StreetTile::Intersection);
-    CHECK(choose_street_tile(true, true, false, true) ==
-          StreetTile::Intersection);
-    CHECK(choose_street_tile(true, false, true, true) ==
-          StreetTile::Intersection);
-    CHECK(choose_street_tile(false, true, true, true) ==
-          StreetTile::Intersection);
-    CHECK(choose_street_tile(true, true, true, true) ==
-          StreetTile::Intersection);
+    CHECK(static_cast<int>(choose_street_tile(
+        true, true, false, false)) == 3);
+    CHECK(static_cast<int>(choose_street_tile(
+        false, true, true, false)) == 6);
+    CHECK(static_cast<int>(choose_street_tile(
+        false, false, true, true)) == 12);
+    CHECK(static_cast<int>(choose_street_tile(
+        true, false, false, true)) == 9);
+
+    CHECK(static_cast<int>(choose_street_tile(
+        true, true, true, false)) == 7);
+    CHECK(static_cast<int>(choose_street_tile(
+        true, true, false, true)) == 11);
+    CHECK(static_cast<int>(choose_street_tile(
+        true, false, true, true)) == 13);
+    CHECK(static_cast<int>(choose_street_tile(
+        false, true, true, true)) == 14);
+
+    CHECK(static_cast<int>(choose_street_tile(
+        true, true, true, true)) == 15);
+
+    for (int bits = 0; bits < 16; ++bits) {
+        const bool north = (bits & 1) != 0;
+        const bool east = (bits & 2) != 0;
+        const bool south = (bits & 4) != 0;
+        const bool west = (bits & 8) != 0;
+
+        CHECK(static_cast<int>(choose_street_tile(
+            north, east, south, west)) == bits);
+    }
 }
 
 static const TerrainCellData& cell_at(

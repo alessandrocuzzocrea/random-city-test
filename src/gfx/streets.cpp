@@ -2,6 +2,7 @@
 
 #include <cstring>
 #include <iostream>
+#include <vector>
 
 #include <SDL3/SDL.h>
 #include <glm/gtc/matrix_transform.hpp>
@@ -29,10 +30,11 @@ MeshData Streets::buildTileMesh()
     const float v0 = 0.5f / 16.0f;
     const float v1 = 15.5f / 16.0f;
 
-    for (int frame = 0; frame < 3; ++frame) {
-        const float u0 = (static_cast<float>(frame) * 16.0f + 0.5f) / 48.0f;
+    for (int frame = 0; frame < 16; ++frame) {
+        const float u0 =
+            (static_cast<float>(frame) * 16.0f + 0.5f) / 256.0f;
         const float u1 =
-            (static_cast<float>(frame + 1) * 16.0f - 0.5f) / 48.0f;
+            (static_cast<float>(frame + 1) * 16.0f - 0.5f) / 256.0f;
 
         const std::uint32_t base =
             static_cast<std::uint32_t>(result.vertices.size());
@@ -148,39 +150,99 @@ bool Streets::valid() const
 
 bool Streets::loadTexture()
 {
-    const char* path = "data/base/tex/street-sheet.png";
+    constexpr Uint32 kAtlasWidth = 256;
+    constexpr Uint32 kAtlasHeight = 16;
+    constexpr Uint32 kFrameSize = 16;
+    constexpr Uint32 kAtlasBytes = kAtlasWidth * kAtlasHeight * 4;
 
-    SDL_Surface* surface = SDL_LoadPNG(path);
+    std::vector<Uint8> pixels(kAtlasBytes);
 
-    if (!surface) {
-        std::cerr << "Failed to load street sheet " << path << ": "
-                  << SDL_GetError() << '\n';
-        return false;
+    for (Uint32 pixel = 0; pixel < kAtlasWidth * kAtlasHeight; ++pixel) {
+        const Uint32 index = pixel * 4;
+        pixels[index] = 132;
+        pixels[index + 1] = 126;
+        pixels[index + 2] = 135;
+        pixels[index + 3] = 255;
     }
 
-    SDL_Surface* converted =
-        SDL_ConvertSurface(surface, SDL_PIXELFORMAT_RGBA32);
-    SDL_DestroySurface(surface);
+    const auto set_white = [&pixels](Uint32 x, Uint32 y) {
+        const Uint32 index = (y * kAtlasWidth + x) * 4;
+        pixels[index] = 255;
+        pixels[index + 1] = 255;
+        pixels[index + 2] = 255;
+        pixels[index + 3] = 255;
+    };
 
-    if (!converted) {
-        std::cerr << "Failed to convert street sheet " << path << ": "
-                  << SDL_GetError() << '\n';
-        return false;
-    }
+    const Uint32 north_rows[4] = { 0, 1, 4, 5 };
+    const Uint32 south_rows[4] = { 10, 11, 14, 15 };
+    const Uint32 centerline_columns[2] = { 7, 8 };
+    const Uint32 centerline_rows[2] = { 7, 8 };
+    const Uint32 east_columns[4] = { 10, 11, 14, 15 };
+    const Uint32 west_columns[4] = { 0, 1, 4, 5 };
 
-    if (converted->w != 48 || converted->h != 16) {
-        std::cerr << "Street sheet " << path
-                  << " must be 48x16 pixels\n";
-        SDL_DestroySurface(converted);
-        return false;
+    for (Uint32 mask = 0; mask < 16; ++mask) {
+        const Uint32 frame_x = mask * kFrameSize;
+
+        for (Uint32 column = 0; column < 2; ++column) {
+            for (Uint32 row = 0; row < 2; ++row) {
+                set_white(
+                    frame_x + centerline_columns[column],
+                    centerline_rows[row]
+                );
+            }
+        }
+
+        if ((mask & static_cast<Uint32>(StreetTile::North)) != 0) {
+            for (Uint32 row = 0; row < 4; ++row) {
+                for (Uint32 column = 0; column < 2; ++column) {
+                    set_white(
+                        frame_x + centerline_columns[column],
+                        north_rows[row]
+                    );
+                }
+            }
+        }
+
+        if ((mask & static_cast<Uint32>(StreetTile::South)) != 0) {
+            for (Uint32 row = 0; row < 4; ++row) {
+                for (Uint32 column = 0; column < 2; ++column) {
+                    set_white(
+                        frame_x + centerline_columns[column],
+                        south_rows[row]
+                    );
+                }
+            }
+        }
+
+        if ((mask & static_cast<Uint32>(StreetTile::East)) != 0) {
+            for (Uint32 column = 0; column < 4; ++column) {
+                for (Uint32 row = 0; row < 2; ++row) {
+                    set_white(
+                        frame_x + east_columns[column],
+                        centerline_rows[row]
+                    );
+                }
+            }
+        }
+
+        if ((mask & static_cast<Uint32>(StreetTile::West)) != 0) {
+            for (Uint32 column = 0; column < 4; ++column) {
+                for (Uint32 row = 0; row < 2; ++row) {
+                    set_white(
+                        frame_x + west_columns[column],
+                        centerline_rows[row]
+                    );
+                }
+            }
+        }
     }
 
     SDL_GPUTextureCreateInfo texture_info{};
     texture_info.type = SDL_GPU_TEXTURETYPE_2D;
     texture_info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
     texture_info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    texture_info.width = 48;
-    texture_info.height = 16;
+    texture_info.width = kAtlasWidth;
+    texture_info.height = kAtlasHeight;
     texture_info.layer_count_or_depth = 1;
     texture_info.num_levels = 1;
     texture_info.sample_count = SDL_GPU_SAMPLECOUNT_1;
@@ -188,14 +250,13 @@ bool Streets::loadTexture()
     texture = SDL_CreateGPUTexture(gpu, &texture_info);
 
     if (!texture) {
-        std::cerr << "Street texture creation failed for " << path << ": "
+        std::cerr << "Street texture creation failed: "
                   << SDL_GetError() << '\n';
-        SDL_DestroySurface(converted);
         return false;
     }
 
-    const Uint32 row_bytes = 48 * 4;
-    const Uint32 texture_bytes = row_bytes * 16;
+    const Uint32 row_bytes = kAtlasWidth * 4;
+    const Uint32 texture_bytes = row_bytes * kAtlasHeight;
 
     SDL_GPUTransferBufferCreateInfo transfer_info{};
     transfer_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
@@ -207,7 +268,6 @@ bool Streets::loadTexture()
     if (!transfer) {
         std::cerr << "Street transfer buffer creation failed: "
                   << SDL_GetError() << '\n';
-        SDL_DestroySurface(converted);
         SDL_ReleaseGPUTexture(gpu, texture);
         texture = nullptr;
         return false;
@@ -219,27 +279,14 @@ bool Streets::loadTexture()
         std::cerr << "Street transfer buffer mapping failed: "
                   << SDL_GetError() << '\n';
         SDL_ReleaseGPUTransferBuffer(gpu, transfer);
-        SDL_DestroySurface(converted);
         SDL_ReleaseGPUTexture(gpu, texture);
         texture = nullptr;
         return false;
     }
 
-    const Uint8* source_pixels =
-        static_cast<const Uint8*>(converted->pixels);
-    Uint8* destination_pixels = static_cast<Uint8*>(mapped);
-    const Uint32 source_pitch = static_cast<Uint32>(converted->pitch);
-
-    for (Uint32 row = 0; row < 16; ++row) {
-        std::memcpy(
-            destination_pixels + row * row_bytes,
-            source_pixels + row * source_pitch,
-            row_bytes
-        );
-    }
+    std::memcpy(mapped, pixels.data(), texture_bytes);
 
     SDL_UnmapGPUTransferBuffer(gpu, transfer);
-    SDL_DestroySurface(converted);
 
     SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(gpu);
 
@@ -257,13 +304,13 @@ bool Streets::loadTexture()
     SDL_GPUTextureTransferInfo source{};
     source.transfer_buffer = transfer;
     source.offset = 0;
-    source.pixels_per_row = 48;
-    source.rows_per_layer = 16;
+    source.pixels_per_row = kAtlasWidth;
+    source.rows_per_layer = kAtlasHeight;
 
     SDL_GPUTextureRegion destination{};
     destination.texture = texture;
-    destination.w = 48;
-    destination.h = 16;
+    destination.w = kAtlasWidth;
+    destination.h = kAtlasHeight;
     destination.d = 1;
 
     SDL_UploadToGPUTexture(copy_pass, &source, &destination, false);
@@ -315,6 +362,7 @@ void Streets::draw(
 
         const StreetTile tile =
             choose_street_tile(north, east, south, west);
+        const Uint32 mask = static_cast<Uint32>(tile);
 
         const glm::vec3 world = cell_position_to_world(
             static_cast<float>(cell.first),
@@ -337,7 +385,7 @@ void Streets::draw(
             pass,
             6,
             1,
-            static_cast<Uint32>(tile) * 6,
+            mask * 6,
             0,
             0
         );

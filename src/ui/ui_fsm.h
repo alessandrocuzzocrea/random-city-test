@@ -32,6 +32,7 @@ public:
     const BuildingDefinition* placing() const;
     std::optional<HoverCell> hover() const;
     const BuildingPlacement* preview() const;
+    const StreetPreview* street_preview() const;
 
 private:
     UiState& active();

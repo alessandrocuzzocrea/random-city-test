@@ -145,13 +145,22 @@ bool walkTowardsTarget(Agent& agent, float game_seconds)
 
 StreetTile choose_street_tile(bool north, bool east, bool south, bool west)
 {
-    if (east || west) {
-        return (north || south)
-            ? StreetTile::Intersection
-            : StreetTile::Horizontal;
+    std::uint32_t mask = 0;
+
+    if (north) {
+        mask |= static_cast<std::uint32_t>(StreetTile::North);
+    }
+    if (east) {
+        mask |= static_cast<std::uint32_t>(StreetTile::East);
+    }
+    if (south) {
+        mask |= static_cast<std::uint32_t>(StreetTile::South);
+    }
+    if (west) {
+        mask |= static_cast<std::uint32_t>(StreetTile::West);
     }
 
-    return StreetTile::Vertical;
+    return static_cast<StreetTile>(mask);
 }
 
 const char* agent_kind_name(AgentKind kind)
@@ -985,11 +994,11 @@ const std::vector<BuildingPlacement>& GameState::buildingPlacements() const
     return placedBuildings;
 }
 
-bool GameState::placeStreet(
+bool GameState::canPlaceStreet(
     std::int64_t cell_x,
     std::int64_t cell_z,
     std::uint32_t terrain_cells
-)
+) const
 {
     const std::int64_t first_cell = min_cell_index(terrain_cells);
     const std::int64_t last_cell = end_cell_index(terrain_cells);
@@ -1006,6 +1015,19 @@ bool GameState::placeStreet(
             cell_z < placement.cell_z + placement.depth_m) {
             return false;
         }
+    }
+
+    return true;
+}
+
+bool GameState::placeStreet(
+    std::int64_t cell_x,
+    std::int64_t cell_z,
+    std::uint32_t terrain_cells
+)
+{
+    if (!canPlaceStreet(cell_x, cell_z, terrain_cells)) {
+        return false;
     }
 
     return street_cells.emplace(cell_x, cell_z).second;
