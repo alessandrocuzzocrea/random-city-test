@@ -179,6 +179,50 @@ bool Streets::loadTexture()
         const Uint32 frame_y =
             (mask / kFramesPerRow) * kFrameSize;
 
+        bool north =
+            (mask & static_cast<Uint32>(StreetTile::North)) != 0;
+        bool east =
+            (mask & static_cast<Uint32>(StreetTile::East)) != 0;
+        bool south =
+            (mask & static_cast<Uint32>(StreetTile::South)) != 0;
+        bool west =
+            (mask & static_cast<Uint32>(StreetTile::West)) != 0;
+        bool north_east =
+            (mask & static_cast<Uint32>(StreetTile::NorthEast)) != 0;
+        bool south_east =
+            (mask & static_cast<Uint32>(StreetTile::SouthEast)) != 0;
+        bool south_west =
+            (mask & static_cast<Uint32>(StreetTile::SouthWest)) != 0;
+        bool north_west =
+            (mask & static_cast<Uint32>(StreetTile::NorthWest)) != 0;
+
+        if (mask == 0) {
+            east = true;
+            west = true;
+        } else if (!north_east && !south_east &&
+                   !south_west && !north_west)
+        {
+            if (!east && !west && (north || south)) {
+                north = true;
+                south = true;
+            } else if (!north && !south && (east || west)) {
+                east = true;
+                west = true;
+            }
+        } else if (!north && !east && !south && !west) {
+            if (!north_west && !south_east &&
+                (north_east || south_west))
+            {
+                north_east = true;
+                south_west = true;
+            } else if (!north_east && !south_west &&
+                       (north_west || south_east))
+            {
+                north_west = true;
+                south_east = true;
+            }
+        }
+
         const auto paint_diagonal_arm = [&set_white, frame_x, frame_y](
             int step_x,
             int step_z
@@ -211,7 +255,7 @@ bool Streets::loadTexture()
             }
         }
 
-        if ((mask & static_cast<Uint32>(StreetTile::North)) != 0) {
+        if (north) {
             for (Uint32 row = 0; row < 4; ++row) {
                 for (Uint32 column = 0; column < 2; ++column) {
                     set_white(
@@ -222,7 +266,7 @@ bool Streets::loadTexture()
             }
         }
 
-        if ((mask & static_cast<Uint32>(StreetTile::South)) != 0) {
+        if (south) {
             for (Uint32 row = 0; row < 4; ++row) {
                 for (Uint32 column = 0; column < 2; ++column) {
                     set_white(
@@ -233,7 +277,7 @@ bool Streets::loadTexture()
             }
         }
 
-        if ((mask & static_cast<Uint32>(StreetTile::East)) != 0) {
+        if (east) {
             for (Uint32 column = 0; column < 4; ++column) {
                 for (Uint32 row = 0; row < 2; ++row) {
                     set_white(
@@ -244,7 +288,7 @@ bool Streets::loadTexture()
             }
         }
 
-        if ((mask & static_cast<Uint32>(StreetTile::West)) != 0) {
+        if (west) {
             for (Uint32 column = 0; column < 4; ++column) {
                 for (Uint32 row = 0; row < 2; ++row) {
                     set_white(
@@ -255,16 +299,16 @@ bool Streets::loadTexture()
             }
         }
 
-        if ((mask & static_cast<Uint32>(StreetTile::NorthEast)) != 0) {
+        if (north_east) {
             paint_diagonal_arm(1, -1);
         }
-        if ((mask & static_cast<Uint32>(StreetTile::SouthEast)) != 0) {
+        if (south_east) {
             paint_diagonal_arm(1, 1);
         }
-        if ((mask & static_cast<Uint32>(StreetTile::SouthWest)) != 0) {
+        if (south_west) {
             paint_diagonal_arm(-1, 1);
         }
-        if ((mask & static_cast<Uint32>(StreetTile::NorthWest)) != 0) {
+        if (north_west) {
             paint_diagonal_arm(-1, -1);
         }
     }

@@ -29,13 +29,36 @@ static std::int64_t abs_difference(std::int64_t a, std::int64_t b)
 
 static std::vector<HoverCell> build_route(
     const HoverCell& anchor,
-    const HoverCell& endpoint,
-    StreetAxisLock lock
+    const HoverCell& endpoint
 )
 {
     std::vector<HoverCell> cells;
+    const std::int64_t abs_dx =
+        abs_difference(endpoint.x, anchor.x);
+    const std::int64_t abs_dz =
+        abs_difference(endpoint.z, anchor.z);
 
-    if (lock == StreetAxisLock::XFirst) {
+    if (abs_dx == 0 && abs_dz == 0) {
+        cells.push_back(anchor);
+        return cells;
+    }
+
+    if (abs_dx == abs_dz) {
+        const std::int64_t step_x = endpoint.x >= anchor.x ? 1 : -1;
+        const std::int64_t step_z = endpoint.z >= anchor.z ? 1 : -1;
+        HoverCell current = anchor;
+        cells.push_back(current);
+
+        for (std::int64_t i = 0; i < abs_dx; ++i) {
+            current.x += step_x;
+            current.z += step_z;
+            cells.push_back(current);
+        }
+
+        return cells;
+    }
+
+    if (abs_dx > abs_dz) {
         const std::int64_t step_x = endpoint.x >= anchor.x ? 1 : -1;
         std::int64_t x = anchor.x;
 
@@ -59,67 +82,32 @@ static std::vector<HoverCell> build_route(
                 z += step_z;
             }
         }
-    } else if (lock == StreetAxisLock::ZFirst) {
-        const std::int64_t step_z = endpoint.z >= anchor.z ? 1 : -1;
-        std::int64_t z = anchor.z;
+
+        return cells;
+    }
+
+    const std::int64_t step_z = endpoint.z >= anchor.z ? 1 : -1;
+    std::int64_t z = anchor.z;
+
+    while (true) {
+        cells.push_back(HoverCell{ anchor.x, z });
+        if (z == endpoint.z) {
+            break;
+        }
+        z += step_z;
+    }
+
+    if (anchor.x != endpoint.x) {
+        const std::int64_t step_x = endpoint.x > anchor.x ? 1 : -1;
+        std::int64_t x = anchor.x + step_x;
 
         while (true) {
-            cells.push_back(HoverCell{ anchor.x, z });
-            if (z == endpoint.z) {
+            cells.push_back(HoverCell{ x, endpoint.z });
+            if (x == endpoint.x) {
                 break;
             }
-            z += step_z;
+            x += step_x;
         }
-
-        if (anchor.x != endpoint.x) {
-            const std::int64_t step_x = endpoint.x > anchor.x ? 1 : -1;
-            std::int64_t x = anchor.x + step_x;
-
-            while (true) {
-                cells.push_back(HoverCell{ x, endpoint.z });
-                if (x == endpoint.x) {
-                    break;
-                }
-                x += step_x;
-            }
-        }
-    } else if (lock == StreetAxisLock::DiagonalFirst) {
-        const std::int64_t dx =
-            abs_difference(endpoint.x, anchor.x);
-        const std::int64_t dz =
-            abs_difference(endpoint.z, anchor.z);
-        const std::int64_t diagonal_steps = dx < dz ? dx : dz;
-        const std::int64_t step_x = endpoint.x >= anchor.x ? 1 : -1;
-        const std::int64_t step_z = endpoint.z >= anchor.z ? 1 : -1;
-
-        HoverCell current = anchor;
-        cells.push_back(current);
-
-        for (std::int64_t i = 0; i < diagonal_steps; ++i) {
-            current.x += step_x;
-            current.z += step_z;
-            cells.push_back(current);
-        }
-
-        if (current.x != endpoint.x) {
-            const std::int64_t rest_step_x =
-                endpoint.x > current.x ? 1 : -1;
-
-            while (current.x != endpoint.x) {
-                current.x += rest_step_x;
-                cells.push_back(current);
-            }
-        } else if (current.z != endpoint.z) {
-            const std::int64_t rest_step_z =
-                endpoint.z > current.z ? 1 : -1;
-
-            while (current.z != endpoint.z) {
-                current.z += rest_step_z;
-                cells.push_back(current);
-            }
-        }
-    } else {
-        cells.push_back(anchor);
     }
 
     return cells;
@@ -148,7 +136,6 @@ void StreetPlacingState::on_update(float, const ScreenInput& input)
                 terrain_cells))
         {
             drag_anchor = hover_cell;
-            axis_lock = StreetAxisLock::None;
 
             StreetPreview one_cell;
             one_cell.cells.push_back(*hover_cell);
@@ -177,26 +164,8 @@ void StreetPlacingState::on_update(float, const ScreenInput& input)
             endpoint.z = last_cell - 1;
         }
 
-        if (axis_lock == StreetAxisLock::None &&
-            (endpoint.x != drag_anchor->x ||
-             endpoint.z != drag_anchor->z))
-        {
-            const std::int64_t dx =
-                abs_difference(endpoint.x, drag_anchor->x);
-            const std::int64_t dz =
-                abs_difference(endpoint.z, drag_anchor->z);
-
-            if (dx == dz) {
-                axis_lock = StreetAxisLock::DiagonalFirst;
-            } else {
-                axis_lock = dx > dz
-                    ? StreetAxisLock::XFirst
-                    : StreetAxisLock::ZFirst;
-            }
-        }
-
         StreetPreview next;
-        next.cells = build_route(*drag_anchor, endpoint, axis_lock);
+        next.cells = build_route(*drag_anchor, endpoint);
         next.valid = true;
 
         for (const HoverCell& cell : next.cells) {
@@ -239,14 +208,12 @@ void StreetPlacingState::on_update(float, const ScreenInput& input)
         }
 
         drag_anchor.reset();
-        axis_lock = StreetAxisLock::None;
         preview.reset();
         return;
     }
 
     if (!input.confirm_held) {
         drag_anchor.reset();
-        axis_lock = StreetAxisLock::None;
         preview.reset();
     }
 }
@@ -255,7 +222,6 @@ void StreetPlacingState::on_cancel()
 {
     if (drag_anchor) {
         drag_anchor.reset();
-        axis_lock = StreetAxisLock::None;
         preview.reset();
         return;
     }
