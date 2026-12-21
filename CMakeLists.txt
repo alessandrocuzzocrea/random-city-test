@@ -27,6 +27,7 @@ find_package(SDL3 CONFIG REQUIRED)
 find_package(assimp CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
 function(random_city_apply_compiler_flags target)
     if(MSVC)
@@ -69,6 +70,11 @@ endfunction()
 add_executable(random_city
     src/main.cpp
     src/assets/asset_root.cpp
+    src/automation/automation_bridge.cpp
+    src/automation/automation_input.cpp
+    src/automation/automation_lua.cpp
+    src/automation/automation_sdl.cpp
+    src/automation/ui_registry.cpp
     src/game_config.cpp
     src/events/event_bus.cpp
     src/fsm/state_machine.cpp
@@ -87,11 +93,13 @@ add_executable(random_city
     src/gfx/camera_controller.cpp
     src/gfx/mesh.cpp
     src/gfx/render_pipeline.cpp
+    src/gfx/screenshot.cpp
     src/gfx/terrain.cpp
     src/gfx/streets.cpp
     src/ui/building_palette.cpp
     src/ui/console.cpp
     src/ui/inspector.cpp
+    src/ui/inspector_state.cpp
     src/ui/time_controls.cpp
     src/ui/ui_fsm.cpp
     src/ui/ui_overlay.cpp
@@ -115,6 +123,7 @@ target_link_libraries(random_city PRIVATE
     assimp::assimp
     imgui::imgui
     glm::glm
+    nlohmann_json::nlohmann_json
 )
 
 random_city_apply_compiler_flags(random_city)

@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cstddef>
+#include <memory>
 #include <optional>
 
 #include <imgui.h>
@@ -23,6 +24,13 @@
 #include "game_config.h"
 #include "engine_state.h"
 #include "assets/asset_root.h"
+#include "automation/automation_bridge.h"
+#include "automation/automation_context.h"
+#include "automation/automation_input.h"
+#include "automation/automation_lua.h"
+#include "automation/automation_sdl.h"
+#include "automation/ui_registry.h"
+#include "automation/ui_registry_imgui.h"
 #include "ui/building_palette.h"
 #include "ui/console.h"
 #include "ui/time_controls.h"
@@ -42,6 +50,7 @@
 #include "gfx/axes.h"
 #include "gfx/buildings.h"
 #include "gfx/gfx.h"
+#include "gfx/screenshot.h"
 #include "gfx/scene_uniform.h"
 #include "gfx/streets.h"
 #include "gfx/terrain.h"
@@ -179,7 +188,25 @@ void enter_asset_root()
     }
 }
 
-int main() {
+int main(int argc, char** argv) {
+    bool automation_mode = false;
+
+    if (argc == 2) {
+        if (std::strcmp(argv[1], "--automation") == 0) {
+            automation_mode = true;
+        } else {
+            std::cerr << "usage: random_city [--automation]\n";
+            return 1;
+        }
+    } else if (argc > 2) {
+        std::cerr << "usage: random_city [--automation]\n";
+        return 1;
+    }
+
+    if (automation_mode) {
+        std::cout.rdbuf(std::cerr.rdbuf());
+    }
+
     enter_asset_root();
 
     GameConfig config;
@@ -295,6 +322,9 @@ int main() {
         return 1;
     }
 
+    const SDL_GPUTextureFormat swapchain_format =
+        SDL_GetGPUSwapchainTextureFormat(gpu, window);
+
     const SDL_GPUTextureFormat scene_depth_format =
         chooseSceneDepthFormat(gpu);
 
@@ -316,7 +346,7 @@ int main() {
     ImGui_ImplSDLGPU3_InitInfo init_info{};
     init_info.Device = gpu;
     init_info.ColorTargetFormat =
-        SDL_GetGPUSwapchainTextureFormat(gpu, window);
+        swapchain_format;
     init_info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
 
     if (!ImGui_ImplSDLGPU3_Init(&init_info)) {
@@ -361,7 +391,7 @@ int main() {
 
     SDL_GPUColorTargetDescription depth_viz_color_target{};
     depth_viz_color_target.format =
-        SDL_GetGPUSwapchainTextureFormat(gpu, window);
+        swapchain_format;
 
     SDL_GPUGraphicsPipelineCreateInfo depth_viz_pipeline_info{};
     depth_viz_pipeline_info.vertex_shader = depth_viz_vertex_shader;
@@ -396,6 +426,36 @@ int main() {
     Uint32 depth_width = 0;
     Uint32 depth_height = 0;
 
+    auto ensure_depth_size = [&](Uint32 width, Uint32 height) -> bool {
+        if (depth_texture != nullptr
+            && width == depth_width
+            && height == depth_height) {
+            return true;
+        }
+
+        SDL_WaitForGPUIdle(gpu);
+
+        if (depth_texture) {
+            SDL_ReleaseGPUTexture(gpu, depth_texture);
+            depth_texture = nullptr;
+        }
+
+        depth_texture = createDepthTexture(
+            gpu,
+            width,
+            height,
+            scene_depth_format
+        );
+
+        if (!depth_texture) {
+            return false;
+        }
+
+        depth_width = width;
+        depth_height = height;
+        return true;
+    };
+
     bool running = true;
     float smoothed_fps = 0.0f;
     SDL_Event event;
@@ -414,6 +474,33 @@ int main() {
     UiContext ui_context{ camera, gameState, engineState, eventBus };
     UiStateMachine ui(ui_context);
     InspectorPanel inspector;
+    UiAutomationRegistry ui_registry;
+    AutomationInputQueue automation_input;
+    AutomationContext automation_context{
+        eventBus,
+        gameState,
+        definitions,
+        engineState,
+        simulation,
+        camera,
+        ui,
+        inspector,
+        automation_input,
+        ui_registry
+    };
+
+    register_automation_lua(lua, automation_context);
+
+    std::unique_ptr<AutomationBridge> automation_bridge;
+
+    if (automation_mode) {
+        automation_bridge = std::make_unique<AutomationBridge>(
+            stdout,
+            window,
+            lua,
+            automation_context
+        );
+    }
 
     auto sync_relative_mouse = [&]() {
         const bool want = camera.looking();
@@ -430,7 +517,7 @@ int main() {
         Terrain terrain(
             gfx,
             kTerrainCells,
-            SDL_GetGPUSwapchainTextureFormat(gpu, window),
+            swapchain_format,
             scene_depth_format
         );
 
@@ -443,7 +530,7 @@ int main() {
 
         Axes axes(
             gfx,
-            SDL_GetGPUSwapchainTextureFormat(gpu, window),
+            swapchain_format,
             scene_depth_format
         );
 
@@ -454,7 +541,7 @@ int main() {
 
         Streets streets(
             gfx,
-            SDL_GetGPUSwapchainTextureFormat(gpu, window),
+            swapchain_format,
             scene_depth_format
         );
 
@@ -465,7 +552,7 @@ int main() {
 
         Buildings buildings(
             gfx,
-            SDL_GetGPUSwapchainTextureFormat(gpu, window),
+            swapchain_format,
             scene_depth_format
         );
 
@@ -478,7 +565,7 @@ int main() {
 
         Agents agents(
             gfx,
-            SDL_GetGPUSwapchainTextureFormat(gpu, window),
+            swapchain_format,
             scene_depth_format
         );
 
@@ -489,8 +576,25 @@ int main() {
 
         agents.load(eventBus);
 
+        if (automation_bridge) {
+            automation_bridge->send_ready();
+        }
+
         while (running)
         {
+        if (automation_bridge) {
+            automation_bridge->begin_frame();
+            if (automation_bridge->quit_requested()) {
+                break;
+            }
+        }
+
+        apply_automation_input_events(
+            automation_input,
+            SDL_GetWindowID(window),
+            automation_context.frame
+        );
+
         while (SDL_PollEvent(&event))
         {
             // Console toggle lives outside of ImGui so it works even when
@@ -566,6 +670,10 @@ int main() {
             dt = 0.1f;
         }
 
+        if (automation_mode) {
+            dt = 1.0f / 60.0f;
+        }
+
         const std::int64_t game_minutes = simulation.advance(dt);
         gameState.updateEconomy(simulation.game_minutes());
         if (config.agent_simulation) {
@@ -597,59 +705,147 @@ int main() {
         SDL_GPUTexture* swapchain = nullptr;
         Uint32 swapchain_width = 0;
         Uint32 swapchain_height = 0;
+        SDL_GPUTexture* render_texture = nullptr;
+        Uint32 render_width = 0;
+        Uint32 render_height = 0;
+        ScreenshotTarget screenshot_target;
+        const bool capturing = automation_context.screenshot_requested;
 
-        if (!SDL_WaitAndAcquireGPUSwapchainTexture(
-            cmd, window, &swapchain, &swapchain_width, &swapchain_height
-        )) {
-            std::cerr << SDL_GetError() << '\n';
-            SDL_CancelGPUCommandBuffer(cmd);
-            break;
-        }
+        if (capturing) {
+            int pixel_width = 0;
+            int pixel_height = 0;
+            const bool got_size = SDL_GetWindowSizeInPixels(
+                window,
+                &pixel_width,
+                &pixel_height
+            );
 
-        if (swapchain)
-        {
-            // if minimized window
-            if (swapchain_width == 0 || swapchain_height == 0) {
+            if (!got_size || pixel_width <= 0 || pixel_height <= 0) {
+                automation_context.screenshot_requested = false;
+                automation_context.screenshot_finished = true;
+                automation_context.screenshot_ok = false;
+                automation_context.screenshot_width = 0;
+                automation_context.screenshot_height = 0;
+                automation_context.screenshot_error =
+                    "window has zero size";
                 SDL_CancelGPUCommandBuffer(cmd);
+                if (automation_bridge) {
+                    automation_bridge->end_frame();
+                }
                 continue;
             }
 
-            // if resized window
-            if (swapchain_width != depth_width ||
-                swapchain_height != depth_height) {
+            render_width = static_cast<Uint32>(pixel_width);
+            render_height = static_cast<Uint32>(pixel_height);
 
-                // wait for gpu
-                SDL_WaitForGPUIdle(gpu);
+            std::string capture_error;
+            if (!create_screenshot_target(
+                    gpu,
+                    swapchain_format,
+                    render_width,
+                    render_height,
+                    screenshot_target,
+                    capture_error)) {
+                automation_context.screenshot_requested = false;
+                automation_context.screenshot_finished = true;
+                automation_context.screenshot_ok = false;
+                automation_context.screenshot_width = 0;
+                automation_context.screenshot_height = 0;
+                automation_context.screenshot_error = capture_error;
+                SDL_CancelGPUCommandBuffer(cmd);
+                if (automation_bridge) {
+                    automation_bridge->end_frame();
+                }
+                continue;
+            }
 
-                if (depth_texture) {
-                    SDL_ReleaseGPUTexture(gpu, depth_texture);
-                    depth_texture = nullptr;
+            if (!ensure_depth_size(render_width, render_height)) {
+                if (screenshot_target.texture) {
+                    SDL_ReleaseGPUTexture(
+                        gpu,
+                        screenshot_target.texture
+                    );
+                    screenshot_target.texture = nullptr;
+                }
+                if (screenshot_target.transfer) {
+                    SDL_ReleaseGPUTransferBuffer(
+                        gpu,
+                        screenshot_target.transfer
+                    );
+                    screenshot_target.transfer = nullptr;
+                }
+                automation_context.screenshot_requested = false;
+                automation_context.screenshot_finished = true;
+                automation_context.screenshot_ok = false;
+                automation_context.screenshot_width = 0;
+                automation_context.screenshot_height = 0;
+                automation_context.screenshot_error =
+                    "depth texture creation failed";
+                SDL_CancelGPUCommandBuffer(cmd);
+                if (automation_bridge) {
+                    automation_bridge->end_frame();
+                }
+                continue;
+            }
+
+            render_texture = screenshot_target.texture;
+        } else {
+            if (!SDL_WaitAndAcquireGPUSwapchainTexture(
+                cmd,
+                window,
+                &swapchain,
+                &swapchain_width,
+                &swapchain_height
+            )) {
+                std::cerr << SDL_GetError() << '\n';
+                SDL_CancelGPUCommandBuffer(cmd);
+                break;
+            }
+
+            if (swapchain)
+            {
+                // if minimized window
+                if (swapchain_width == 0 || swapchain_height == 0) {
+                    SDL_CancelGPUCommandBuffer(cmd);
+                    continue;
                 }
 
-                depth_texture = createDepthTexture(
-                    gpu,
-                    swapchain_width,
-                    swapchain_height,
-                    scene_depth_format
-                );
-
-                if (!depth_texture) {
+                if (!ensure_depth_size(
+                        swapchain_width,
+                        swapchain_height)) {
                     SDL_CancelGPUCommandBuffer(cmd);
                     break;
                 }
 
-                depth_width = swapchain_width;
-                depth_height = swapchain_height;
+                render_texture = swapchain;
+                render_width = swapchain_width;
+                render_height = swapchain_height;
             }
+        }
 
+        if (render_texture)
+        {
             //imgui frame --------------------------------------------
             ImGui_ImplSDLGPU3_NewFrame();
             ImGui_ImplSDL3_NewFrame();
+
+            if (automation_mode) {
+                io.DeltaTime = 1.0f / 60.0f;
+                io.AddMousePosEvent(
+                    automation_input.mouse_x(),
+                    automation_input.mouse_y()
+                );
+            }
+
             ImGui::NewFrame();
+
+            automation_context.display_w = io.DisplaySize.x;
+            automation_context.display_h = io.DisplaySize.y;
+            ui_registry.clear();
 
             PaletteAction menu_action;
             if (ImGui::BeginMainMenuBar()) {
-                if (draw_game_menu(simulation, engineState)) {
+                if (draw_game_menu(simulation, engineState, ui_registry)) {
                     running = false;
                 }
                 menu_action = draw_build_menu(
@@ -657,7 +853,8 @@ int main() {
                     gameState,
                     ui.placing(),
                     ui.top_is(StateKind::StreetPlacing),
-                    ui.top_is(StateKind::Bulldozing));
+                    ui.top_is(StateKind::Bulldozing),
+                    ui_registry);
 
                 if (gameState.hasResource(kCurrencyResource)) {
                     ImGui::SameLine();
@@ -737,8 +934,20 @@ int main() {
                     }
                 }
 
-                if (ImGui::BeginMenu("Debug")) {
-                    if (ImGui::MenuItem("Add Ppl")) {
+                const bool debug_open = ImGui::BeginMenu("Debug");
+                record_menu_item(ui_registry, "Debug", false, true);
+
+                if (debug_open) {
+                    const bool add_people_clicked =
+                        ImGui::MenuItem("Add Ppl");
+                    record_menu_item(
+                        ui_registry,
+                        "Add Ppl",
+                        false,
+                        true
+                    );
+
+                    if (add_people_clicked) {
                         gameState.addPeopleForHousingAndJobs(
                             engineState.terrain_cells,
                             eventBus
@@ -880,9 +1089,9 @@ int main() {
             }
 
             float aspect = 1.0f;
-            if (swapchain_height > 0) {
-                aspect = static_cast<float>(swapchain_width) /
-                         static_cast<float>(swapchain_height);
+            if (render_height > 0) {
+                aspect = static_cast<float>(render_width) /
+                         static_cast<float>(render_height);
             }
 
             const glm::mat4 view_projection =
@@ -922,7 +1131,7 @@ int main() {
             }
 
             SDL_GPUColorTargetInfo target{};
-            target.texture = swapchain;
+            target.texture = render_texture;
             target.clear_color = { 0.1725f, 0.2431f, 0.3137f, 1.f };
             target.load_op = SDL_GPU_LOADOP_CLEAR;
             target.store_op = SDL_GPU_STOREOP_STORE;
@@ -941,10 +1150,10 @@ int main() {
                 cmd, &target, 1, &depth_target
             );
 
-            // draw on the swapchain
+            // draw into the render target
             SDL_GPUViewport viewport{};
-            viewport.w = static_cast<float>(swapchain_width);
-            viewport.h = static_cast<float>(swapchain_height);
+            viewport.w = static_cast<float>(render_width);
+            viewport.h = static_cast<float>(render_height);
             viewport.min_depth = 0.0f;
             viewport.max_depth = 1.0f;
             SDL_SetGPUViewport(pass, &viewport);
@@ -1002,7 +1211,7 @@ int main() {
 
             if (engineState.visualize_depth) {
                 SDL_GPUColorTargetInfo viz_target{};
-                viz_target.texture = swapchain;
+                viz_target.texture = render_texture;
                 viz_target.load_op = SDL_GPU_LOADOP_LOAD;
                 viz_target.store_op = SDL_GPU_STOREOP_STORE;
 
@@ -1026,7 +1235,7 @@ int main() {
             ImGui_ImplSDLGPU3_PrepareDrawData(draw_data, cmd);
 
             SDL_GPUColorTargetInfo gui_target{};
-            gui_target.texture = swapchain;
+            gui_target.texture = render_texture;
             gui_target.load_op = SDL_GPU_LOADOP_LOAD;
             gui_target.store_op = SDL_GPU_STOREOP_STORE;
 
@@ -1040,11 +1249,44 @@ int main() {
             );
 
             SDL_EndGPURenderPass(gui_pass);
+
+            if (capturing) {
+                record_screenshot_download(cmd, screenshot_target);
+            }
         }
 
         if (!SDL_SubmitGPUCommandBuffer(cmd)) {
             std::cerr << SDL_GetError() << '\n';
             break;
+        }
+
+        if (capturing) {
+            SDL_WaitForGPUIdle(gpu);
+
+            std::string save_error;
+            const bool saved = save_screenshot(
+                gpu,
+                swapchain_format,
+                screenshot_target,
+                automation_context.screenshot_path,
+                save_error
+            );
+
+            automation_context.screenshot_requested = false;
+            automation_context.screenshot_finished = true;
+            automation_context.screenshot_ok = saved;
+            automation_context.screenshot_width =
+                saved ? screenshot_target.width : 0;
+            automation_context.screenshot_height =
+                saved ? screenshot_target.height : 0;
+            automation_context.screenshot_error =
+                saved ? std::string() : save_error;
+        }
+
+        ++automation_context.frame;
+
+        if (automation_bridge) {
+            automation_bridge->end_frame();
         }
     }
 
