@@ -13,6 +13,13 @@ class EventBus;
 
 bool is_flow_resource(const std::string& name);
 
+struct BuildingFloorDefinition
+{
+    int level = 0;
+    std::string type = "Empty";
+    std::vector<std::string> allowed_types;
+};
+
 struct BuildingDefinition
 {
     std::string name;
@@ -22,6 +29,7 @@ struct BuildingDefinition
     int depth_m = 0;
     int construction_cost = 0;
     int total_no_occupancy = 0;
+    int required_employees = 0;
     int empty_upkeep = 0;
     std::map<std::string, double> inputs;
     std::map<std::string, double> outputs;
@@ -35,6 +43,7 @@ struct BuildingDefinition
     double attractiveness = 0.0;
     double fire_risk = 0.0;
     double maintenance_level = 0.0;
+    std::vector<BuildingFloorDefinition> floors;
 };
 
 std::vector<std::filesystem::path> collectMods(

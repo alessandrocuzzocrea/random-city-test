@@ -30,3 +30,10 @@ void draw_building_status_labels(
     const BuildingDefinitions& definitions,
     std::uint32_t terrain_cells
 );
+
+void draw_name_labels(
+    const glm::mat4& view_projection,
+    const GameState& game_state,
+    const BuildingDefinitions& definitions,
+    std::uint32_t terrain_cells
+);

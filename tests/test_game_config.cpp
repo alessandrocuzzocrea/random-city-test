@@ -78,6 +78,8 @@ TEST_CASE("load_game_config treats a missing file as unchanged defaults", "[game
     CHECK(error.empty());
     CHECK(config.fov == 60.0f);
     CHECK(config.agent_simulation);
+    CHECK(config.show_fps_counter);
+    CHECK(config.default_speed == 1);
 }
 
 TEST_CASE("load_game_config parses valid settings", "[game_config]")
@@ -89,9 +91,11 @@ TEST_CASE("load_game_config parses valid settings", "[game_config]")
         "\r\n"
         "  [ GrApHiCs ]  \r\n"
         "\t FoV = 75.5 \r\n"
+        "Show_Fps_Counter = FALSE\r\n"
         "\r\n"
         "  [ SIMULATION ]\r\n"
         "Agent_Simulation = FALSE\r\n"
+        "Default_Speed = 4\r\n"
         "  [graphics]  \r\n"
         "  [simulation]  \r\n";
 
@@ -106,6 +110,8 @@ TEST_CASE("load_game_config parses valid settings", "[game_config]")
     CHECK(error.empty());
     CHECK(config.fov == Catch::Approx(75.5f));
     CHECK_FALSE(config.agent_simulation);
+    CHECK_FALSE(config.show_fps_counter);
+    CHECK(config.default_speed == 4);
 }
 
 TEST_CASE("load_game_config rejects invalid content", "[game_config]")
@@ -135,6 +141,36 @@ TEST_CASE("load_game_config rejects invalid content", "[game_config]")
     checkInvalid("bool_numeric", "[simulation]\nagent_simulation = 1\n", 2);
     checkInvalid("bool_yes", "[simulation]\nagent_simulation = yes\n", 2);
     checkInvalid("bool_missing", "[simulation]\nagent_simulation =\n", 2);
+    checkInvalid(
+        "fps_bool_numeric",
+        "[graphics]\nshow_fps_counter = 1\n",
+        2
+    );
+    checkInvalid(
+        "fps_duplicate",
+        "[graphics]\nshow_fps_counter = true\nshow_fps_counter = false\n",
+        3
+    );
+    checkInvalid(
+        "speed_negative",
+        "[simulation]\ndefault_speed = -1\n",
+        2
+    );
+    checkInvalid(
+        "speed_too_high",
+        "[simulation]\ndefault_speed = 7\n",
+        2
+    );
+    checkInvalid(
+        "speed_non_numeric",
+        "[simulation]\ndefault_speed = fast\n",
+        2
+    );
+    checkInvalid(
+        "speed_duplicate",
+        "[simulation]\ndefault_speed = 1\ndefault_speed = 2\n",
+        3
+    );
 }
 
 TEST_CASE("load_game_config rejects an unreadable path", "[game_config]")

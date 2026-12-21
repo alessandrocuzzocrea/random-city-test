@@ -94,6 +94,27 @@ TEST_CASE("accepts the first and last fitting cells", "[game_state]")
     CHECK(state.buildingPlacements()[1].cell_x == 502);
 }
 
+TEST_CASE("rejects buildings that overlap another footprint", "[game_state]")
+{
+    EventBus bus;
+    std::vector<std::string> logs;
+    testHelperCollectLogs(bus, logs);
+
+    GameState state;
+
+    REQUIRE(state.placeBuilding("house_1", 10, 10, -5, -5, 1024, bus));
+
+    CHECK_FALSE(state.placeBuilding("house_2", 10, 10, 4, 4, 1024, bus));
+    CHECK(state.buildingPlacements().size() == 1);
+    REQUIRE(logs.size() == 2);
+    CHECK(logs.back()
+        == "placeBuilding: house_2 overlaps building at cell (-5, -5)");
+
+    // Shared edge without shared cells is allowed.
+    CHECK(state.placeBuilding("house_2", 10, 10, 5, 5, 1024, bus));
+    CHECK(state.buildingPlacements().size() == 2);
+}
+
 TEST_CASE("starts empty", "[game_state]")
 {
     GameState state;

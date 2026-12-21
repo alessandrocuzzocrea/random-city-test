@@ -1,11 +1,14 @@
 #include "game_config.h"
 
 #include <cctype>
+#include <cerrno>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <string>
 #include <system_error>
+
+#include "game/simulation.h"
 
 namespace {
 
@@ -63,6 +66,24 @@ bool parse_fov(const std::string& value, float& fov)
     return true;
 }
 
+bool parse_default_speed(const std::string& value, int& default_speed)
+{
+    errno = 0;
+    char* end = nullptr;
+    const long parsed = std::strtol(value.c_str(), &end, 10);
+
+    if (errno == ERANGE || end == value.c_str() || *end != '\0') {
+        return false;
+    }
+
+    if (parsed < 0 || parsed >= Simulation::SPEED_COUNT) {
+        return false;
+    }
+
+    default_speed = static_cast<int>(parsed);
+    return true;
+}
+
 }
 
 bool load_game_config(
@@ -100,7 +121,9 @@ bool load_game_config(
     bool has_section = false;
     bool graphics_section = false;
     bool seen_fov = false;
+    bool seen_show_fps_counter = false;
     bool seen_agent_simulation = false;
+    bool seen_default_speed = false;
 
     std::string line;
     int line_number = 0;
@@ -181,36 +204,50 @@ bool load_game_config(
         }
 
         if (graphics_section) {
-            if (key != "fov") {
+            if (key == "fov") {
+                if (seen_fov) {
+                    error = line_error(line_number, "duplicate key 'fov'");
+                    return false;
+                }
+
+                float fov = 0.0f;
+                if (!parse_fov(value, fov)) {
+                    error = line_error(
+                        line_number, "invalid fov '" + value + "'");
+                    return false;
+                }
+
+                parsed.fov = fov;
+                seen_fov = true;
+            } else if (key == "show_fps_counter") {
+                if (seen_show_fps_counter) {
+                    error = line_error(
+                        line_number, "duplicate key 'show_fps_counter'");
+                    return false;
+                }
+
+                const std::string lowered_value = lowercase(value);
+                if (lowered_value == "true") {
+                    parsed.show_fps_counter = true;
+                } else if (lowered_value == "false") {
+                    parsed.show_fps_counter = false;
+                } else {
+                    error = line_error(
+                        line_number,
+                        "invalid show_fps_counter '" + value + "'"
+                    );
+                    return false;
+                }
+
+                seen_show_fps_counter = true;
+            } else {
                 error = line_error(
                     line_number,
                     "unknown key '" + key + "' in [graphics]"
                 );
                 return false;
             }
-
-            if (seen_fov) {
-                error = line_error(line_number, "duplicate key 'fov'");
-                return false;
-            }
-
-            float fov = 0.0f;
-            if (!parse_fov(value, fov)) {
-                error = line_error(line_number, "invalid fov '" + value + "'");
-                return false;
-            }
-
-            parsed.fov = fov;
-            seen_fov = true;
-        } else {
-            if (key != "agent_simulation") {
-                error = line_error(
-                    line_number,
-                    "unknown key '" + key + "' in [simulation]"
-                );
-                return false;
-            }
-
+        } else if (key == "agent_simulation") {
             if (seen_agent_simulation) {
                 error = line_error(
                     line_number,
@@ -233,6 +270,32 @@ bool load_game_config(
             }
 
             seen_agent_simulation = true;
+        } else if (key == "default_speed") {
+            if (seen_default_speed) {
+                error = line_error(
+                    line_number,
+                    "duplicate key 'default_speed'"
+                );
+                return false;
+            }
+
+            int default_speed = 1;
+            if (!parse_default_speed(value, default_speed)) {
+                error = line_error(
+                    line_number,
+                    "invalid default_speed '" + value + "'"
+                );
+                return false;
+            }
+
+            parsed.default_speed = default_speed;
+            seen_default_speed = true;
+        } else {
+            error = line_error(
+                line_number,
+                "unknown key '" + key + "' in [simulation]"
+            );
+            return false;
         }
     }
 

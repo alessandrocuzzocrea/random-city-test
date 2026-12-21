@@ -20,7 +20,8 @@ namespace
 {
 constexpr const char* MAPS_ROOT = "resources/maps";
 // Each immediate subdirectory is a mod: data/<mod>/main.lua and
-// data/<mod>/models/*.glb.
+// data/<mod>/models/*.lua with optional matching .glb meshes
+// (no_mesh.glb in base/models is the fallback).
 constexpr const char* DATA_ROOT = "data";
 
 std::vector<std::filesystem::path> collect_lua_files(
@@ -196,7 +197,8 @@ void register_game_api(
         "createResource",
         [&game_state, &event_bus, &current_mod](
             const std::string& name,
-            sol::optional<lua_Integer> amount
+            sol::optional<sol::object> second,
+            sol::optional<lua_Integer> third
         ) {
             if (name.empty()) {
                 event_bus.publish(LogMessage{
@@ -216,12 +218,52 @@ void register_game_api(
                 return false;
             }
 
-            const std::string key = qualified_name(current_mod, name);
-            const lua_Integer initial_amount = amount.value_or(0);
+            bool is_flow = false;
+            lua_Integer initial_amount = 0;
+
+            if (second.has_value()) {
+                sol::object value = *second;
+
+                if (value.get_type() == sol::type::boolean) {
+                    is_flow = value.as<bool>();
+
+                    if (is_flow) {
+                        if (third.has_value()) {
+                            event_bus.publish(LogMessage{
+                                "createResource: flow resource '" + name
+                                    + "' cannot have an initial amount"
+                            });
+                            return false;
+                        }
+                    } else {
+                        initial_amount = third.value_or(0);
+                    }
+                } else if (value.get_type() == sol::type::number) {
+                    initial_amount = value.as<lua_Integer>();
+
+                    if (third.has_value()) {
+                        event_bus.publish(LogMessage{
+                            "createResource: unexpected third argument"
+                        });
+                        return false;
+                    }
+                } else if (value.get_type() != sol::type::lua_nil) {
+                    event_bus.publish(LogMessage{
+                        "createResource: second argument must be a flow "
+                        "boolean or amount"
+                    });
+                    return false;
+                }
+            }
+
+            const std::string key = is_flow
+                ? name
+                : qualified_name(current_mod, name);
 
             if (!game_state.createResource(
                     key,
-                    static_cast<std::int64_t>(initial_amount))) {
+                    static_cast<std::int64_t>(initial_amount),
+                    is_flow)) {
                 event_bus.publish(LogMessage{
                     "resource already exists: " + key
                 });
@@ -229,10 +271,16 @@ void register_game_api(
                 return false;
             }
 
-            event_bus.publish(LogMessage{
-                "created resource " + key + " = "
-                    + std::to_string(initial_amount)
-            });
+            if (is_flow) {
+                event_bus.publish(LogMessage{
+                    "created flow resource " + key
+                });
+            } else {
+                event_bus.publish(LogMessage{
+                    "created resource " + key + " = "
+                        + std::to_string(initial_amount)
+                });
+            }
 
             return true;
         }
@@ -241,9 +289,18 @@ void register_game_api(
     game.set_function(
         "getResource",
         [&game_state, &current_mod](const std::string& name) {
-            return static_cast<lua_Integer>(
-                game_state.resourceAmount(
-                    qualified_name(current_mod, name)));
+            std::string key = qualified_name(current_mod, name);
+
+            if (!game_state.hasResource(key)
+                && game_state.hasResource(name)) {
+                key = name;
+            }
+
+            if (game_state.isFlowResource(key)) {
+                return game_state.flowResourceAmount(key);
+            }
+
+            return static_cast<double>(game_state.resourceAmount(key));
         }
     );
 
@@ -298,9 +355,12 @@ void register_game_api(
 
                 entry["construction_cost"] = stats.construction_cost;
                 entry["total_no_occupancy"] = stats.total_no_occupancy;
+                entry["required_employees"] = stats.required_employees;
                 entry["empty_upkeep"] = stats.empty_upkeep;
                 entry["current_occupancy"] =
                     placements[i].current_occupancy;
+                entry["current_employees"] =
+                    placements[i].current_employees;
                 entry["inputs"] = recipe_to_table(lua, stats.inputs);
                 entry["outputs"] = recipe_to_table(lua, stats.outputs);
                 entry["noise_pollution"] = stats.noise_pollution;
@@ -412,6 +472,7 @@ void register_game_api(
             for (std::size_t i = 0; i < list.size(); ++i) {
                 sol::table entry = lua.create_table();
                 entry["kind"] = agent_kind_name(list[i].kind);
+                entry["workplace_id"] = list[i].workplace_building_id;
                 entry["cell_x"] = list[i].cell_x;
                 entry["cell_z"] = list[i].cell_z;
 
