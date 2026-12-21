@@ -22,6 +22,11 @@ struct HoverCell {
     std::int64_t z = 0;
 };
 
+struct StreetPreview {
+    std::vector<HoverCell> cells;
+    bool valid = false;
+};
+
 enum class SelectionKind { None, Agent, Building, Terrain };
 
 struct Selection {
@@ -57,6 +62,7 @@ public:
     virtual void on_cancel() {}
     virtual std::optional<HoverCell> hover() const { return std::nullopt; }
     virtual const BuildingPlacement* preview() const { return nullptr; }
+    virtual const StreetPreview* street_preview() const { return nullptr; }
     virtual const BuildingDefinition* placing() const { return nullptr; }
 
 protected:

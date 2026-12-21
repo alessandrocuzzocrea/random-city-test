@@ -156,6 +156,11 @@ const BuildingPlacement* UiStateMachine::preview() const
     return active().preview();
 }
 
+const StreetPreview* UiStateMachine::street_preview() const
+{
+    return active().street_preview();
+}
+
 UiState& UiStateMachine::active()
 {
     return static_cast<UiState&>(top());

@@ -143,15 +143,45 @@ bool walkTowardsTarget(Agent& agent, float game_seconds)
     return true;
 }
 
-StreetTile choose_street_tile(bool north, bool east, bool south, bool west)
+StreetTile choose_street_tile(
+    bool north,
+    bool east,
+    bool south,
+    bool west,
+    bool north_east,
+    bool south_east,
+    bool south_west,
+    bool north_west
+)
 {
-    if (east || west) {
-        return (north || south)
-            ? StreetTile::Intersection
-            : StreetTile::Horizontal;
+    std::uint32_t mask = 0;
+
+    if (north) {
+        mask |= static_cast<std::uint32_t>(StreetTile::North);
+    }
+    if (east) {
+        mask |= static_cast<std::uint32_t>(StreetTile::East);
+    }
+    if (south) {
+        mask |= static_cast<std::uint32_t>(StreetTile::South);
+    }
+    if (west) {
+        mask |= static_cast<std::uint32_t>(StreetTile::West);
+    }
+    if (north_east) {
+        mask |= static_cast<std::uint32_t>(StreetTile::NorthEast);
+    }
+    if (south_east) {
+        mask |= static_cast<std::uint32_t>(StreetTile::SouthEast);
+    }
+    if (south_west) {
+        mask |= static_cast<std::uint32_t>(StreetTile::SouthWest);
+    }
+    if (north_west) {
+        mask |= static_cast<std::uint32_t>(StreetTile::NorthWest);
     }
 
-    return StreetTile::Vertical;
+    return static_cast<StreetTile>(mask);
 }
 
 const char* agent_kind_name(AgentKind kind)
@@ -985,11 +1015,11 @@ const std::vector<BuildingPlacement>& GameState::buildingPlacements() const
     return placedBuildings;
 }
 
-bool GameState::placeStreet(
+bool GameState::canPlaceStreet(
     std::int64_t cell_x,
     std::int64_t cell_z,
     std::uint32_t terrain_cells
-)
+) const
 {
     const std::int64_t first_cell = min_cell_index(terrain_cells);
     const std::int64_t last_cell = end_cell_index(terrain_cells);
@@ -1008,7 +1038,77 @@ bool GameState::placeStreet(
         }
     }
 
+    return true;
+}
+
+bool GameState::placeStreet(
+    std::int64_t cell_x,
+    std::int64_t cell_z,
+    std::uint32_t terrain_cells
+)
+{
+    if (!canPlaceStreet(cell_x, cell_z, terrain_cells)) {
+        return false;
+    }
+
     return street_cells.emplace(cell_x, cell_z).second;
+}
+
+bool GameState::placeStreetSegment(
+    std::int64_t from_x,
+    std::int64_t from_z,
+    std::int64_t to_x,
+    std::int64_t to_z,
+    std::uint32_t terrain_cells
+)
+{
+    const std::int64_t dx = to_x - from_x;
+    const std::int64_t dz = to_z - from_z;
+    const std::int64_t abs_dx = dx < 0 ? -dx : dx;
+    const std::int64_t abs_dz = dz < 0 ? -dz : dz;
+
+    if ((abs_dx == 0 && abs_dz == 0) || abs_dx > 1 || abs_dz > 1) {
+        return false;
+    }
+
+    if (!canPlaceStreet(from_x, from_z, terrain_cells) ||
+        !canPlaceStreet(to_x, to_z, terrain_cells)) {
+        return false;
+    }
+
+    street_cells.emplace(from_x, from_z);
+    street_cells.emplace(to_x, to_z);
+
+    if (abs_dx == 1 && abs_dz == 1) {
+        StreetTile from_bit = StreetTile::Isolated;
+        StreetTile to_bit = StreetTile::Isolated;
+
+        if (dx == 1 && dz == -1) {
+            from_bit = StreetTile::NorthEast;
+            to_bit = StreetTile::SouthWest;
+        } else if (dx == 1 && dz == 1) {
+            from_bit = StreetTile::SouthEast;
+            to_bit = StreetTile::NorthWest;
+        } else if (dx == -1 && dz == 1) {
+            from_bit = StreetTile::SouthWest;
+            to_bit = StreetTile::NorthEast;
+        } else {
+            from_bit = StreetTile::NorthWest;
+            to_bit = StreetTile::SouthEast;
+        }
+
+        std::uint8_t& from_mask =
+            street_diagonal_masks[{ from_x, from_z }];
+        from_mask = static_cast<std::uint8_t>(
+            from_mask | static_cast<std::uint8_t>(from_bit));
+
+        std::uint8_t& to_mask =
+            street_diagonal_masks[{ to_x, to_z }];
+        to_mask = static_cast<std::uint8_t>(
+            to_mask | static_cast<std::uint8_t>(to_bit));
+    }
+
+    return true;
 }
 
 bool GameState::hasStreet(std::int64_t cell_x, std::int64_t cell_z) const
@@ -1016,9 +1116,99 @@ bool GameState::hasStreet(std::int64_t cell_x, std::int64_t cell_z) const
     return street_cells.count({ cell_x, cell_z }) != 0;
 }
 
+bool GameState::hasStreetDiagonalConnection(
+    std::int64_t from_x,
+    std::int64_t from_z,
+    std::int64_t to_x,
+    std::int64_t to_z
+) const
+{
+    if (!hasStreet(from_x, from_z) || !hasStreet(to_x, to_z)) {
+        return false;
+    }
+
+    const auto found = street_diagonal_masks.find({ from_x, from_z });
+    if (found == street_diagonal_masks.end()) {
+        return false;
+    }
+
+    const std::int64_t dx = to_x - from_x;
+    const std::int64_t dz = to_z - from_z;
+    std::uint8_t bit = 0;
+
+    if (dx == 1 && dz == -1) {
+        bit = static_cast<std::uint8_t>(StreetTile::NorthEast);
+    } else if (dx == 1 && dz == 1) {
+        bit = static_cast<std::uint8_t>(StreetTile::SouthEast);
+    } else if (dx == -1 && dz == 1) {
+        bit = static_cast<std::uint8_t>(StreetTile::SouthWest);
+    } else if (dx == -1 && dz == -1) {
+        bit = static_cast<std::uint8_t>(StreetTile::NorthWest);
+    }
+
+    return bit != 0 && (found->second & bit) != 0;
+}
+
+StreetTile GameState::streetTileAt(
+    std::int64_t cell_x,
+    std::int64_t cell_z
+) const
+{
+    if (!hasStreet(cell_x, cell_z)) {
+        return StreetTile::Isolated;
+    }
+
+    std::uint8_t diagonal = 0;
+    const auto found = street_diagonal_masks.find({ cell_x, cell_z });
+    if (found != street_diagonal_masks.end()) {
+        diagonal = found->second;
+    }
+
+    return choose_street_tile(
+        hasStreet(cell_x, cell_z - 1),
+        hasStreet(cell_x + 1, cell_z),
+        hasStreet(cell_x, cell_z + 1),
+        hasStreet(cell_x - 1, cell_z),
+        (diagonal & static_cast<std::uint8_t>(StreetTile::NorthEast)) != 0,
+        (diagonal & static_cast<std::uint8_t>(StreetTile::SouthEast)) != 0,
+        (diagonal & static_cast<std::uint8_t>(StreetTile::SouthWest)) != 0,
+        (diagonal & static_cast<std::uint8_t>(StreetTile::NorthWest)) != 0
+    );
+}
+
 bool GameState::removeStreet(std::int64_t cell_x, std::int64_t cell_z)
 {
-    return street_cells.erase({ cell_x, cell_z }) != 0;
+    if (street_cells.erase({ cell_x, cell_z }) == 0) {
+        return false;
+    }
+
+    street_diagonal_masks.erase({ cell_x, cell_z });
+
+    const auto clear_back_link = [this](std::int64_t back_x,
+                                        std::int64_t back_z,
+                                        StreetTile bit) {
+        const auto found =
+            street_diagonal_masks.find({ back_x, back_z });
+        if (found == street_diagonal_masks.end()) {
+            return;
+        }
+
+        const std::uint8_t remaining = static_cast<std::uint8_t>(
+            found->second & ~static_cast<std::uint8_t>(bit));
+
+        if (remaining == 0) {
+            street_diagonal_masks.erase(found);
+        } else {
+            found->second = remaining;
+        }
+    };
+
+    clear_back_link(cell_x - 1, cell_z - 1, StreetTile::SouthEast);
+    clear_back_link(cell_x + 1, cell_z - 1, StreetTile::SouthWest);
+    clear_back_link(cell_x + 1, cell_z + 1, StreetTile::NorthWest);
+    clear_back_link(cell_x - 1, cell_z + 1, StreetTile::NorthEast);
+
+    return true;
 }
 
 const std::set<std::pair<std::int64_t, std::int64_t>>&
@@ -1513,6 +1703,7 @@ bool GameState::pickAgentTarget(Agent& agent, std::uint32_t terrain_cells)
                 terrain_cells,
                 placedBuildings,
                 street_cells,
+                this,
                 path))
         {
             continue;
@@ -1649,6 +1840,7 @@ bool GameState::pickWorkplaceTarget(
                 terrain_cells,
                 placedBuildings,
                 street_cells,
+                this,
                 path)) {
             continue;
         }

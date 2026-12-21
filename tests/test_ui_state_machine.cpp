@@ -422,6 +422,41 @@ TEST_CASE("hover maps centered world coordinates to cells", "[ui_fsm]")
     CHECK(fixture.ui.hover()->z == 3);
 }
 
+static ScreenInput street_press(
+    UiFixture& fixture,
+    float cell_x,
+    float cell_z
+)
+{
+    ScreenInput input = input_for_cell(fixture, cell_x, cell_z);
+    input.confirm_clicked = true;
+    input.confirm_held = true;
+    return input;
+}
+
+static ScreenInput street_drag(
+    UiFixture& fixture,
+    float cell_x,
+    float cell_z
+)
+{
+    ScreenInput input = input_for_cell(fixture, cell_x, cell_z);
+    input.confirm_held = true;
+    return input;
+}
+
+static ScreenInput street_release(
+    UiFixture& fixture,
+    float cell_x,
+    float cell_z
+)
+{
+    ScreenInput input = input_for_cell(fixture, cell_x, cell_z);
+    input.confirm_released = true;
+    input.confirm_held = false;
+    return input;
+}
+
 TEST_CASE("street tool enters street mode without building preview", "[ui_fsm]")
 {
     UiFixture fixture;
@@ -432,68 +467,305 @@ TEST_CASE("street tool enters street mode without building preview", "[ui_fsm]")
     CHECK(std::string(fixture.ui.mode_name()) == "street");
     CHECK(fixture.ui.placing() == nullptr);
     CHECK(fixture.ui.preview() == nullptr);
+    CHECK(fixture.ui.street_preview() == nullptr);
 }
 
-TEST_CASE("street tool click paints one cell and stays active", "[ui_fsm]")
+TEST_CASE("street tool previews a diagonal drag and commits on release", "[ui_fsm]")
 {
     UiFixture fixture;
     fixture.engine.terrain_cells = 16;
 
     fixture.ui.begin_street_tool();
 
-    ScreenInput click = center_input();
-    click.confirm_clicked = true;
-    click.confirm_held = true;
-    fixture.ui.update(0.0f, click);
+    fixture.ui.update(0.0f, street_press(fixture, 0.0f, 0.0f));
 
-    REQUIRE(fixture.ui.hover().has_value());
-    CHECK(fixture.ui.hover()->x == 0);
-    CHECK(fixture.ui.hover()->z == 0);
-    CHECK(fixture.game.hasStreet(0, 0));
-    CHECK(fixture.game.streetCells().size() == 1);
+    const StreetPreview* one_cell = fixture.ui.street_preview();
+    REQUIRE(one_cell != nullptr);
+    REQUIRE(one_cell->cells.size() == 1);
+    CHECK(one_cell->cells[0].x == 0);
+    CHECK(one_cell->cells[0].z == 0);
+    CHECK(one_cell->valid);
+    CHECK(fixture.game.streetCells().empty());
+
+    fixture.ui.update(0.0f, street_drag(fixture, 2.0f, 2.0f));
+
+    const StreetPreview* preview = fixture.ui.street_preview();
+    REQUIRE(preview != nullptr);
+    REQUIRE(preview->cells.size() == 3);
+    CHECK(preview->valid);
+
+    const std::pair<std::int64_t, std::int64_t> expected[3] = {
+        { 0, 0 }, { 1, 1 }, { 2, 2 }
+    };
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK(preview->cells[i].x == expected[i].first);
+        CHECK(preview->cells[i].z == expected[i].second);
+    }
+
+    CHECK(fixture.game.streetCells().empty());
+
+    fixture.ui.update(0.0f, street_release(fixture, 2.0f, 2.0f));
+
+    CHECK(fixture.ui.street_preview() == nullptr);
     CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
-    CHECK(fixture.ui.placing() == nullptr);
-    CHECK(fixture.ui.preview() == nullptr);
+    CHECK(fixture.game.streetCells().size() == 3);
+    for (const std::pair<std::int64_t, std::int64_t>& cell : expected) {
+        CHECK(fixture.game.hasStreet(cell.first, cell.second));
+    }
+    CHECK_FALSE(fixture.game.hasStreet(1, 0));
+    CHECK_FALSE(fixture.game.hasStreet(0, 1));
+    CHECK(fixture.game.hasStreetDiagonalConnection(0, 0, 1, 1));
+    CHECK(fixture.game.hasStreetDiagonalConnection(1, 1, 2, 2));
+    CHECK(fixture.game.streetTileAt(0, 0) == StreetTile::SouthEast);
+    CHECK(fixture.game.streetTileAt(1, 1) == StreetTile::DiagonalNWSE);
+    CHECK(fixture.game.streetTileAt(2, 2) == StreetTile::NorthWest);
 }
 
-TEST_CASE("street tool drag paints the line between hover cells", "[ui_fsm]")
+TEST_CASE("street tool recomputes the route from the current endpoint", "[ui_fsm]")
 {
     UiFixture fixture;
     fixture.engine.terrain_cells = 16;
 
     fixture.ui.begin_street_tool();
 
-    ScreenInput click = center_input();
-    click.confirm_clicked = true;
-    click.confirm_held = true;
-    fixture.ui.update(0.0f, click);
-    REQUIRE(fixture.game.hasStreet(0, 0));
+    fixture.ui.update(0.0f, street_press(fixture, 0.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 1.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 2.0f, 2.0f));
 
-    ScreenInput drag = input_for_cell(fixture, 2.0f, 2.0f);
-    drag.confirm_held = true;
-    fixture.ui.update(0.0f, drag);
+    const StreetPreview* preview = fixture.ui.street_preview();
+    REQUIRE(preview != nullptr);
+    REQUIRE(preview->cells.size() == 3);
+    const std::pair<std::int64_t, std::int64_t> expected[3] = {
+        { 0, 0 }, { 1, 1 }, { 2, 2 }
+    };
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK(preview->cells[i].x == expected[i].first);
+        CHECK(preview->cells[i].z == expected[i].second);
+    }
 
+    fixture.ui.update(0.0f, street_release(fixture, 2.0f, 2.0f));
     CHECK(fixture.game.hasStreet(0, 0));
     CHECK(fixture.game.hasStreet(1, 1));
     CHECK(fixture.game.hasStreet(2, 2));
     CHECK_FALSE(fixture.game.hasStreet(1, 0));
-    CHECK_FALSE(fixture.game.hasStreet(0, 1));
-    CHECK(fixture.game.streetCells().size() == 3);
+    CHECK(fixture.game.hasStreetDiagonalConnection(0, 0, 1, 1));
+}
 
-    ScreenInput release = drag;
-    release.confirm_held = false;
+TEST_CASE("street tool uses horizontal-first route when X span is larger", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_street_tool();
+
+    fixture.ui.update(0.0f, street_press(fixture, 0.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 2.0f, 1.0f));
+
+    const StreetPreview* preview = fixture.ui.street_preview();
+    REQUIRE(preview != nullptr);
+    REQUIRE(preview->cells.size() == 4);
+    const std::pair<std::int64_t, std::int64_t> expected[4] = {
+        { 0, 0 }, { 1, 0 }, { 2, 0 }, { 2, 1 }
+    };
+    for (std::size_t i = 0; i < 4; ++i) {
+        CHECK(preview->cells[i].x == expected[i].first);
+        CHECK(preview->cells[i].z == expected[i].second);
+    }
+
+    fixture.ui.update(0.0f, street_release(fixture, 2.0f, 1.0f));
+    CHECK(fixture.game.hasStreet(1, 0));
+    CHECK(fixture.game.hasStreet(2, 0));
+    CHECK(fixture.game.hasStreet(2, 1));
+    CHECK_FALSE(fixture.game.hasStreet(0, 1));
+    CHECK_FALSE(fixture.game.hasStreet(1, 1));
+}
+
+TEST_CASE("street tool uses vertical-first route when Z span is larger", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_street_tool();
+
+    fixture.ui.update(0.0f, street_press(fixture, 0.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 1.0f, 2.0f));
+
+    const StreetPreview* preview = fixture.ui.street_preview();
+    REQUIRE(preview != nullptr);
+    REQUIRE(preview->cells.size() == 4);
+    const std::pair<std::int64_t, std::int64_t> expected[4] = {
+        { 0, 0 }, { 0, 1 }, { 0, 2 }, { 1, 2 }
+    };
+    for (std::size_t i = 0; i < 4; ++i) {
+        CHECK(preview->cells[i].x == expected[i].first);
+        CHECK(preview->cells[i].z == expected[i].second);
+    }
+
+    fixture.ui.update(0.0f, street_release(fixture, 1.0f, 2.0f));
+    CHECK(fixture.game.hasStreet(0, 1));
+    CHECK(fixture.game.hasStreet(0, 2));
+    CHECK(fixture.game.hasStreet(1, 2));
+    CHECK_FALSE(fixture.game.hasStreet(1, 0));
+    CHECK_FALSE(fixture.game.hasStreet(1, 1));
+}
+
+TEST_CASE("street tool release at the start commits one cell", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_street_tool();
+
+    fixture.ui.update(0.0f, street_press(fixture, 0.0f, 0.0f));
+    REQUIRE(fixture.ui.street_preview() != nullptr);
+    fixture.ui.update(0.0f, street_release(fixture, 0.0f, 0.0f));
+
+    CHECK(fixture.ui.street_preview() == nullptr);
+    CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
+    CHECK(fixture.ui.placing() == nullptr);
+    CHECK(fixture.ui.preview() == nullptr);
+    CHECK(fixture.game.hasStreet(0, 0));
+    CHECK(fixture.game.streetCells().size() == 1);
+}
+
+TEST_CASE("street tool invalid preview across a building commits nothing", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    REQUIRE(fixture.game.placeBuilding(
+        "house_1", 4, 4, -1, -1, 16, fixture.bus));
+
+    fixture.ui.begin_street_tool();
+
+    fixture.ui.update(0.0f, street_press(fixture, -3.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 3.0f, 0.0f));
+
+    const StreetPreview* preview = fixture.ui.street_preview();
+    REQUIRE(preview != nullptr);
+    CHECK_FALSE(preview->valid);
+    CHECK(preview->cells.size() == 7);
+
+    fixture.ui.update(0.0f, street_release(fixture, 3.0f, 0.0f));
+
+    CHECK(fixture.ui.street_preview() == nullptr);
+    CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
+    CHECK(fixture.game.streetCells().empty());
+}
+
+TEST_CASE("street tool clamps the drag endpoint to the terrain edge", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 7;
+
+    fixture.ui.begin_street_tool();
+
+    fixture.ui.update(0.0f, street_press(fixture, 0.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 4.0f, 4.0f));
+
+    REQUIRE(fixture.ui.hover().has_value());
+    CHECK(fixture.ui.hover()->x == 4);
+    CHECK(fixture.ui.hover()->z == 4);
+
+    const StreetPreview* preview = fixture.ui.street_preview();
+    REQUIRE(preview != nullptr);
+    CHECK(preview->valid);
+    REQUIRE(preview->cells.size() == 4);
+    const HoverCell& last = preview->cells.back();
+    CHECK(last.x == 3);
+    CHECK(last.z == 3);
+
+    fixture.ui.update(0.0f, street_release(fixture, 4.0f, 4.0f));
+
+    CHECK(fixture.game.hasStreet(3, 3));
+    CHECK_FALSE(fixture.game.hasStreet(4, 4));
+    CHECK(fixture.game.streetCells().size() == 4);
+}
+
+TEST_CASE("street tool release over UI commits nothing", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_street_tool();
+
+    fixture.ui.update(0.0f, street_press(fixture, 0.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 2.0f, 2.0f));
+    REQUIRE(fixture.ui.street_preview() != nullptr);
+
+    ScreenInput release = street_release(fixture, 2.0f, 2.0f);
+    release.mouse_over_ui = true;
     fixture.ui.update(0.0f, release);
 
-    ScreenInput stray_drag = input_for_cell(fixture, 3.0f, 0.0f);
-    stray_drag.confirm_held = true;
-    fixture.ui.update(0.0f, stray_drag);
-    CHECK(fixture.game.streetCells().size() == 3);
+    CHECK(fixture.ui.street_preview() == nullptr);
+    CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
+    CHECK(fixture.game.streetCells().empty());
+}
 
-    ScreenInput click_again = input_for_cell(fixture, 3.0f, 0.0f);
-    click_again.confirm_clicked = true;
-    click_again.confirm_held = true;
-    fixture.ui.update(0.0f, click_again);
-    CHECK(fixture.game.hasStreet(3, 0));
+TEST_CASE("street tool lost held state commits nothing", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_street_tool();
+
+    fixture.ui.update(0.0f, street_press(fixture, 0.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 2.0f, 2.0f));
+    REQUIRE(fixture.ui.street_preview() != nullptr);
+
+    ScreenInput lost = input_for_cell(fixture, 2.0f, 2.0f);
+    fixture.ui.update(0.0f, lost);
+
+    CHECK(fixture.ui.street_preview() == nullptr);
+    CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
+    CHECK(fixture.game.streetCells().empty());
+}
+
+TEST_CASE("street tool Escape cancels an active drag before exiting", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_street_tool();
+
+    fixture.ui.update(0.0f, street_press(fixture, 0.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 2.0f, 2.0f));
+    REQUIRE(fixture.ui.street_preview() != nullptr);
+
+    fixture.ui.cancel();
+
+    CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
+    CHECK(fixture.ui.street_preview() == nullptr);
+    CHECK(fixture.game.streetCells().empty());
+
+    fixture.ui.cancel();
+
+    CHECK(fixture.ui.top_is(StateKind::Explore));
+}
+
+TEST_CASE("street tool drag across existing streets commits new cells", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    REQUIRE(fixture.game.placeStreet(1, 0, 16));
+
+    fixture.ui.begin_street_tool();
+
+    fixture.ui.update(0.0f, street_press(fixture, 0.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 2.0f, 0.0f));
+
+    const StreetPreview* preview = fixture.ui.street_preview();
+    REQUIRE(preview != nullptr);
+    CHECK(preview->valid);
+    REQUIRE(preview->cells.size() == 3);
+
+    fixture.ui.update(0.0f, street_release(fixture, 2.0f, 0.0f));
+
+    CHECK(fixture.game.hasStreet(0, 0));
+    CHECK(fixture.game.hasStreet(1, 0));
+    CHECK(fixture.game.hasStreet(2, 0));
+    CHECK(fixture.game.streetCells().size() == 3);
 }
 
 TEST_CASE("street tool paints nothing when terrain is too small", "[ui_fsm]")
@@ -509,6 +781,7 @@ TEST_CASE("street tool paints nothing when terrain is too small", "[ui_fsm]")
     fixture.ui.update(0.0f, click);
 
     CHECK(fixture.game.streetCells().empty());
+    CHECK(fixture.ui.street_preview() == nullptr);
     CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
     REQUIRE(fixture.ui.hover().has_value());
     CHECK(fixture.ui.hover()->x == 4);
@@ -522,10 +795,8 @@ TEST_CASE("street tool Esc exits and keeps placed streets", "[ui_fsm]")
 
     fixture.ui.begin_street_tool();
 
-    ScreenInput click = center_input();
-    click.confirm_clicked = true;
-    click.confirm_held = true;
-    fixture.ui.update(0.0f, click);
+    fixture.ui.update(0.0f, street_press(fixture, 0.0f, 0.0f));
+    fixture.ui.update(0.0f, street_release(fixture, 0.0f, 0.0f));
 
     fixture.ui.cancel();
 
@@ -552,7 +823,7 @@ TEST_CASE("street tool and building placement replace each other", "[ui_fsm]")
     CHECK(fixture.ui.top_is(StateKind::Explore));
 }
 
-TEST_CASE("street tool does not paint on a building footprint", "[ui_fsm]")
+TEST_CASE("street tool does not start on a building footprint", "[ui_fsm]")
 {
     UiFixture fixture;
     fixture.engine.terrain_cells = 16;
@@ -569,6 +840,7 @@ TEST_CASE("street tool does not paint on a building footprint", "[ui_fsm]")
 
     CHECK_FALSE(fixture.game.hasStreet(0, 0));
     CHECK(fixture.game.streetCells().empty());
+    CHECK(fixture.ui.street_preview() == nullptr);
     CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
 }
 

@@ -12,8 +12,10 @@ public:
     void on_update(float, const ScreenInput& input) override;
     void on_cancel() override;
     std::optional<HoverCell> hover() const override;
+    const StreetPreview* street_preview() const override;
 
 private:
     std::optional<HoverCell> hover_cell;
-    std::optional<HoverCell> last_painted;
+    std::optional<HoverCell> drag_anchor;
+    std::optional<StreetPreview> preview;
 };

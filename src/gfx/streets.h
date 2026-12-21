@@ -1,8 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <set>
-#include <utility>
 
 #include <glm/glm.hpp>
 #include <SDL3/SDL_gpu.h>
@@ -10,6 +8,7 @@
 #include "gfx/mesh.h"
 
 class GFX;
+class GameState;
 
 class Streets {
 public:
@@ -31,7 +30,7 @@ public:
         SDL_GPUCommandBuffer* cmd,
         SDL_GPURenderPass* pass,
         const glm::mat4& view_projection,
-        const std::set<std::pair<std::int64_t, std::int64_t>>& cells,
+        const GameState& game_state,
         std::uint32_t terrain_cells
     ) const;
 

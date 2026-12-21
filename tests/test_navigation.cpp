@@ -32,7 +32,7 @@ TEST_CASE("grid path avoids building footprints", "[navigation]")
 
     std::vector<PathCell> path;
     const bool found = find_grid_path(
-        -6, -2, 4, -2, 16, buildings, streets, path);
+        -6, -2, 4, -2, 16, buildings, streets, nullptr, path);
 
     REQUIRE(found);
     REQUIRE(path.size() > 11);
@@ -64,7 +64,7 @@ TEST_CASE("grid path prefers street cells", "[navigation]")
 
     std::vector<PathCell> path;
     const bool found = find_grid_path(
-        -7, -3, 2, -3, 16, buildings, streets, path);
+        -7, -3, 2, -3, 16, buildings, streets, nullptr, path);
 
     REQUIRE(found);
     REQUIRE(path.size() == 12);
@@ -88,19 +88,19 @@ TEST_CASE("grid path rejects blocked and unreachable goals", "[navigation]")
     };
 
     CHECK_FALSE(find_grid_path(
-        -6, -2, -2, -3, 16, buildings, streets, path));
+        -6, -2, -2, -3, 16, buildings, streets, nullptr, path));
     CHECK(path.empty());
 
     CHECK_FALSE(find_grid_path(
-        -9, -2, -2, -3, 16, buildings, streets, path));
+        -9, -2, -2, -3, 16, buildings, streets, nullptr, path));
     CHECK(path.empty());
 
     CHECK_FALSE(find_grid_path(
-        -6, -2, 8, -3, 16, buildings, streets, path));
+        -6, -2, 8, -3, 16, buildings, streets, nullptr, path));
     CHECK(path.empty());
 
     CHECK_FALSE(find_grid_path(
-        -6, -2, -2, -3, 0, buildings, streets, path));
+        -6, -2, -2, -3, 0, buildings, streets, nullptr, path));
     CHECK(path.empty());
 
     std::vector<BuildingPlacement> wall = {
@@ -108,6 +108,65 @@ TEST_CASE("grid path rejects blocked and unreachable goals", "[navigation]")
     };
 
     CHECK_FALSE(find_grid_path(
-        -7, -3, 2, -3, 16, wall, streets, path));
+        -7, -3, 2, -3, 16, wall, streets, nullptr, path));
     CHECK(path.empty());
+}
+
+TEST_CASE("grid path follows explicit diagonal street links", "[navigation]")
+{
+    GameState state;
+    REQUIRE(state.placeStreetSegment(0, 0, 1, 1, 16));
+    REQUIRE(state.placeStreetSegment(1, 1, 2, 2, 16));
+
+    const std::vector<BuildingPlacement> buildings;
+    std::vector<PathCell> path;
+    const bool found = find_grid_path(
+        0,
+        0,
+        2,
+        2,
+        16,
+        buildings,
+        state.streetCells(),
+        &state,
+        path
+    );
+
+    REQUIRE(found);
+    REQUIRE(path.size() == 3);
+    CHECK(path[0].x == 0);
+    CHECK(path[0].z == 0);
+    CHECK(path[1].x == 1);
+    CHECK(path[1].z == 1);
+    CHECK(path[2].x == 2);
+    CHECK(path[2].z == 2);
+}
+
+TEST_CASE("grid path ignores unlinked diagonal street cells", "[navigation]")
+{
+    GameState state;
+    REQUIRE(state.placeStreet(0, 0, 16));
+    REQUIRE(state.placeStreet(1, 1, 16));
+
+    const std::vector<BuildingPlacement> buildings;
+    std::vector<PathCell> path;
+    const bool found = find_grid_path(
+        0,
+        0,
+        1,
+        1,
+        16,
+        buildings,
+        state.streetCells(),
+        &state,
+        path
+    );
+
+    REQUIRE(found);
+    REQUIRE(path.size() >= 3);
+    for (std::size_t i = 1; i < path.size(); ++i) {
+        const int step = std::abs(path[i].x - path[i - 1].x)
+            + std::abs(path[i].z - path[i - 1].z);
+        CHECK(step == 1);
+    }
 }
