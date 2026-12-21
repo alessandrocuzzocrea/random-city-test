@@ -5,6 +5,7 @@
 
 #include <imgui.h>
 
+#include "engine_state.h"
 #include "game/game_state.h"
 #include "game/simulation.h"
 
@@ -44,7 +45,7 @@ void draw_money_source_section(
 }
 }
 
-bool draw_game_menu(Simulation& simulation)
+bool draw_game_menu(Simulation& simulation, EngineState& engine_state)
 {
     bool quit = false;
 
@@ -63,7 +64,13 @@ bool draw_game_menu(Simulation& simulation)
         }
 
         if (ImGui::BeginMenu("Visualizations")) {
-            ImGui::MenuItem("Pollution");
+            if (ImGui::MenuItem(
+                    "Pollution",
+                    nullptr,
+                    engine_state.visualize_pollution)) {
+                engine_state.visualize_pollution =
+                    !engine_state.visualize_pollution;
+            }
 
             ImGui::EndMenu();
         }

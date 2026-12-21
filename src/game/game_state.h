@@ -145,6 +145,9 @@ struct Agent
 
 std::string agent_display_name(const Agent& agent, std::size_t index);
 
+constexpr float kMaxTerrainPollution = 10.0f;
+constexpr float kPollutionInfluenceRadius = 10.0f;
+
 struct TerrainCellData
 {
     float pollution = 0.0f;
@@ -232,6 +235,8 @@ public:
     std::vector<TerrainCellData>& terrainCellData();
     const std::vector<TerrainCellData>& terrainCellData() const;
 
+    std::uint64_t terrainPollutionVersion() const;
+
     bool removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z);
 
     GroupId createGroup(BuildingId home_building_id = kNoId);
@@ -275,6 +280,8 @@ private:
     std::set<std::pair<std::int64_t, std::int64_t>> street_cells;
 
     std::vector<TerrainCellData> terrain_cell_data;
+    std::uint32_t terrain_cell_side = 0;
+    std::uint64_t terrain_pollution_version = 0;
 
     std::vector<Agent> agent_list;
     std::vector<Group> group_list;
@@ -285,6 +292,7 @@ private:
 
     void refreshPowerGrid();
     void refreshFlowResources();
+    void refreshTerrainPollution();
     void refreshBuildingActivity();
     bool canRunBuilding(const BuildingDefinition& definition) const;
     void assignAvailableWorkers();

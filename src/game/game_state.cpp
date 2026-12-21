@@ -241,8 +241,92 @@ void GameState::setBuildingDefinitions(
 )
 {
     definitions = &new_definitions;
+    refreshTerrainPollution();
     assignAvailableWorkers();
     refreshBuildingActivity();
+}
+
+void GameState::refreshTerrainPollution()
+{
+    ++terrain_pollution_version;
+
+    for (TerrainCellData& cell : terrain_cell_data) {
+        cell.pollution = 0.0f;
+    }
+
+    if (terrain_cell_side == 0 || definitions == nullptr
+        || terrain_cell_data.empty()) {
+        return;
+    }
+
+    const std::int64_t first = min_cell_index(terrain_cell_side);
+    const std::int64_t end = end_cell_index(terrain_cell_side);
+    const std::size_t side = static_cast<std::size_t>(terrain_cell_side);
+    const std::int64_t radius_cells =
+        static_cast<std::int64_t>(kPollutionInfluenceRadius);
+
+    for (const BuildingPlacement& placement : placedBuildings) {
+        const BuildingDefinition* definition =
+            definitions->find(placement.name);
+
+        if (definition == nullptr || definition->pollution <= 0.0) {
+            continue;
+        }
+
+        const std::int64_t first_x =
+            std::max(first, placement.cell_x - radius_cells);
+        const std::int64_t end_x =
+            std::min(end, placement.cell_x + placement.width_m + radius_cells);
+        const std::int64_t first_z =
+            std::max(first, placement.cell_z - radius_cells);
+        const std::int64_t end_z =
+            std::min(end, placement.cell_z + placement.depth_m + radius_cells);
+
+        const float left = static_cast<float>(placement.cell_x);
+        const float right =
+            static_cast<float>(placement.cell_x + placement.width_m);
+        const float top = static_cast<float>(placement.cell_z);
+        const float bottom =
+            static_cast<float>(placement.cell_z + placement.depth_m);
+        const float emission = static_cast<float>(definition->pollution);
+
+        for (std::int64_t cell_z = first_z; cell_z < end_z; ++cell_z) {
+            const float center_z = static_cast<float>(cell_z) + 0.5f;
+
+            float dz = 0.0f;
+            if (center_z < top) {
+                dz = top - center_z;
+            } else if (center_z > bottom) {
+                dz = center_z - bottom;
+            }
+
+            for (std::int64_t cell_x = first_x; cell_x < end_x; ++cell_x) {
+                const float center_x = static_cast<float>(cell_x) + 0.5f;
+
+                float dx = 0.0f;
+                if (center_x < left) {
+                    dx = left - center_x;
+                } else if (center_x > right) {
+                    dx = center_x - right;
+                }
+
+                const float distance = std::sqrt(dx * dx + dz * dz);
+                if (distance >= kPollutionInfluenceRadius) {
+                    continue;
+                }
+
+                const float contribution =
+                    emission * (1.0f - distance / kPollutionInfluenceRadius);
+                const std::size_t index =
+                    static_cast<std::size_t>(cell_x - first)
+                    + static_cast<std::size_t>(cell_z - first) * side;
+
+                terrain_cell_data[index].pollution = std::min(
+                    kMaxTerrainPollution,
+                    terrain_cell_data[index].pollution + contribution);
+            }
+        }
+    }
 }
 
 void GameState::refreshPowerGrid()
@@ -875,6 +959,7 @@ bool GameState::placeBuilding(
     placement.width_m = width_m;
     placement.depth_m = depth_m;
     placedBuildings.push_back(placement);
+    refreshTerrainPollution();
 
     if (definition != nullptr && hasResource(kCurrencyResource)) {
         const auto resource = resource_amounts.find(kCurrencyResource);
@@ -947,7 +1032,9 @@ void GameState::initializeTerrainCells(std::uint32_t cells)
     const std::size_t count =
         static_cast<std::size_t>(cells) * static_cast<std::size_t>(cells);
 
+    terrain_cell_side = cells;
     terrain_cell_data.assign(count, TerrainCellData{});
+    refreshTerrainPollution();
 }
 
 std::vector<TerrainCellData>& GameState::terrainCellData()
@@ -958,6 +1045,11 @@ std::vector<TerrainCellData>& GameState::terrainCellData()
 const std::vector<TerrainCellData>& GameState::terrainCellData() const
 {
     return terrain_cell_data;
+}
+
+std::uint64_t GameState::terrainPollutionVersion() const
+{
+    return terrain_pollution_version;
 }
 
 bool GameState::removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z)
@@ -983,6 +1075,7 @@ bool GameState::removeBuildingAt(std::int64_t cell_x, std::int64_t cell_z)
             }
 
             placedBuildings.erase(placedBuildings.begin() + i);
+            refreshTerrainPollution();
             assignAvailableWorkers();
             refreshBuildingActivity();
             return true;
