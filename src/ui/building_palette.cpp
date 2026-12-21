@@ -4,6 +4,8 @@
 
 #include <string>
 
+#include "automation/ui_registry.h"
+#include "automation/ui_registry_imgui.h"
 #include "game/building_definitions.h"
 #include "game/game_state.h"
 
@@ -12,18 +14,36 @@ PaletteAction draw_build_menu(
     const GameState& game_state,
     const BuildingDefinition* placing,
     bool street_placing,
-    bool bulldozing
+    bool bulldozing,
+    UiAutomationRegistry& ui_registry
 )
 {
     PaletteAction action;
 
-    if (!ImGui::BeginMenu("Build")) {
+    const bool build_open = ImGui::BeginMenu("Build");
+    record_menu_item(ui_registry, "Build", false, true);
+
+    if (!build_open) {
         return action;
     }
 
-    if (ImGui::BeginMenu("Buildings")) {
+    const bool buildings_open = ImGui::BeginMenu("Buildings");
+    record_menu_item(ui_registry, "Buildings", false, true);
+
+    if (buildings_open) {
         if (definitions.definitions().empty()) {
-            ImGui::MenuItem("No buildings available", nullptr, false, false);
+            ImGui::MenuItem(
+                "No buildings available",
+                nullptr,
+                false,
+                false
+            );
+            record_menu_item(
+                ui_registry,
+                "No buildings available",
+                false,
+                false
+            );
         }
 
         for (const BuildingDefinition& definition : definitions.definitions()) {
@@ -36,11 +56,20 @@ PaletteAction draw_build_menu(
                 || game_state.resourceAmount(kCurrencyResource)
                     >= definition.construction_cost;
 
-            if (ImGui::MenuItem(
-                    label.c_str(),
-                    nullptr,
-                    is_selected,
-                    affordable)) {
+            const bool clicked = ImGui::MenuItem(
+                label.c_str(),
+                nullptr,
+                is_selected,
+                affordable
+            );
+            record_menu_item(
+                ui_registry,
+                label.c_str(),
+                is_selected,
+                affordable
+            );
+
+            if (clicked) {
                 action.select = &definition;
             }
         }
@@ -48,18 +77,35 @@ PaletteAction draw_build_menu(
         ImGui::EndMenu();
     }
 
-    if (ImGui::MenuItem("Street tool", nullptr, street_placing)) {
+    const bool street_clicked = ImGui::MenuItem(
+        "Street tool",
+        nullptr,
+        street_placing
+    );
+    record_menu_item(ui_registry, "Street tool", street_placing, true);
+
+    if (street_clicked) {
         action.street = true;
     }
 
-    if (ImGui::MenuItem("Bulldozer", nullptr, bulldozing)) {
+    const bool bulldoze_clicked = ImGui::MenuItem(
+        "Bulldozer",
+        nullptr,
+        bulldozing
+    );
+    record_menu_item(ui_registry, "Bulldozer", bulldozing, true);
+
+    if (bulldoze_clicked) {
         action.bulldoze = true;
     }
 
     if (street_placing || bulldozing || placing != nullptr) {
         ImGui::Separator();
 
-        if (ImGui::MenuItem("Cancel")) {
+        const bool cancel_clicked = ImGui::MenuItem("Cancel");
+        record_menu_item(ui_registry, "Cancel", false, true);
+
+        if (cancel_clicked) {
             action.cancel = true;
         }
     }

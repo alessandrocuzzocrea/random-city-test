@@ -549,6 +549,22 @@ void register_game_api(
             return engine_state.visualize_depth;
         }
     );
+
+    engine.set_function(
+        "visualizePollution",
+        [&engine_state, &event_bus](sol::optional<bool> enabled) {
+            engine_state.visualize_pollution =
+                enabled.value_or(!engine_state.visualize_pollution);
+
+            event_bus.publish(LogMessage{
+                engine_state.visualize_pollution
+                    ? "pollution visualization: on"
+                    : "pollution visualization: off"
+            });
+
+            return engine_state.visualize_pollution;
+        }
+    );
 }
 }
 

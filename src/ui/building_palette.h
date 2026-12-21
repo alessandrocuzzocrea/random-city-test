@@ -3,6 +3,7 @@
 struct BuildingDefinition;
 class BuildingDefinitions;
 class GameState;
+class UiAutomationRegistry;
 
 struct PaletteAction {
     const BuildingDefinition* select = nullptr;
@@ -16,5 +17,6 @@ PaletteAction draw_build_menu(
     const GameState& game_state,
     const BuildingDefinition* placing,
     bool street_placing,
-    bool bulldozing
+    bool bulldozing,
+    UiAutomationRegistry& ui_registry
 );

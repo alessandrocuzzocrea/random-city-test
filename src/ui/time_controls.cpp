@@ -5,6 +5,8 @@
 
 #include <imgui.h>
 
+#include "automation/ui_registry.h"
+#include "automation/ui_registry_imgui.h"
 #include "engine_state.h"
 #include "game/game_state.h"
 #include "game/simulation.h"
@@ -45,17 +47,37 @@ void draw_money_source_section(
 }
 }
 
-bool draw_game_menu(Simulation& simulation, EngineState& engine_state)
+bool draw_game_menu(
+    Simulation& simulation,
+    EngineState& engine_state,
+    UiAutomationRegistry& ui_registry
+)
 {
     bool quit = false;
 
-    if (ImGui::BeginMenu("Game")) {
-        if (ImGui::BeginMenu("Speed")) {
+    const bool game_open = ImGui::BeginMenu("Game");
+    record_menu_item(ui_registry, "Game", false, true);
+
+    if (game_open) {
+        const bool speed_open = ImGui::BeginMenu("Speed");
+        record_menu_item(ui_registry, "Speed", false, true);
+
+        if (speed_open) {
             for (int index = 1; index < Simulation::SPEED_COUNT; ++index) {
-                if (ImGui::MenuItem(
-                        SPEED_LABELS[index - 1],
-                        nullptr,
-                        simulation.speed_index() == index)) {
+                const bool selected = simulation.speed_index() == index;
+                const bool clicked = ImGui::MenuItem(
+                    SPEED_LABELS[index - 1],
+                    nullptr,
+                    selected
+                );
+                record_menu_item(
+                    ui_registry,
+                    SPEED_LABELS[index - 1],
+                    selected,
+                    true
+                );
+
+                if (clicked) {
                     simulation.set_speed(index);
                 }
             }
@@ -63,11 +85,26 @@ bool draw_game_menu(Simulation& simulation, EngineState& engine_state)
             ImGui::EndMenu();
         }
 
-        if (ImGui::BeginMenu("Visualizations")) {
-            if (ImGui::MenuItem(
-                    "Pollution",
-                    nullptr,
-                    engine_state.visualize_pollution)) {
+        const bool visualizations_open =
+            ImGui::BeginMenu("Visualizations");
+        record_menu_item(ui_registry, "Visualizations", false, true);
+
+        if (visualizations_open) {
+            const bool pollution_checked =
+                engine_state.visualize_pollution;
+            const bool pollution_clicked = ImGui::MenuItem(
+                "Pollution",
+                nullptr,
+                pollution_checked
+            );
+            record_menu_item(
+                ui_registry,
+                "Pollution",
+                pollution_checked,
+                true
+            );
+
+            if (pollution_clicked) {
                 engine_state.visualize_pollution =
                     !engine_state.visualize_pollution;
             }
@@ -75,7 +112,10 @@ bool draw_game_menu(Simulation& simulation, EngineState& engine_state)
             ImGui::EndMenu();
         }
 
-        if (ImGui::MenuItem("Quit")) {
+        const bool quit_clicked = ImGui::MenuItem("Quit");
+        record_menu_item(ui_registry, "Quit", false, true);
+
+        if (quit_clicked) {
             quit = true;
         }
 
