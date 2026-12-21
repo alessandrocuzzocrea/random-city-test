@@ -378,8 +378,7 @@ TEST_CASE("loads building stats", "[building_definitions]")
         "[\"other:ore\"] = 1 }, "
         "outputs = { electricity = 12.5, sewage = 2.5, garbage = 1.2, "
         "gold = 4 }, "
-        "noise_pollution = 0.5, "
-        "air_pollution = 0.3, happiness = 5, health = 1, education = 0, "
+        "pollution = 0.8, happiness = 5, health = 1, education = 0, "
         "entertainment = 1, safety = 2, attractiveness = 3, fire_risk = 1, "
         "maintenance_level = 1.5 }"
     );
@@ -409,8 +408,7 @@ TEST_CASE("loads building stats", "[building_definitions]")
     CHECK(definition.outputs.at("sewage") == Catch::Approx(2.5));
     CHECK(definition.outputs.at("garbage") == Catch::Approx(1.2));
     CHECK(definition.outputs.at("base:gold") == Catch::Approx(4.0));
-    CHECK(definition.noise_pollution == Catch::Approx(0.5));
-    CHECK(definition.air_pollution == Catch::Approx(0.3));
+    CHECK(definition.pollution == Catch::Approx(0.8));
     CHECK(definition.happiness == Catch::Approx(5.0));
     CHECK(definition.health == Catch::Approx(1.0));
     CHECK(definition.education == Catch::Approx(0.0));
@@ -448,8 +446,7 @@ TEST_CASE("omitted building stats default to zero", "[building_definitions]")
     CHECK(definition.empty_upkeep == 0);
     CHECK(definition.inputs.empty());
     CHECK(definition.outputs.empty());
-    CHECK(definition.noise_pollution == 0.0);
-    CHECK(definition.air_pollution == 0.0);
+    CHECK(definition.pollution == 0.0);
     CHECK(definition.happiness == 0.0);
     CHECK(definition.health == 0.0);
     CHECK(definition.education == 0.0);

@@ -11,8 +11,7 @@ return {
     outputs = {
       water = 50,
     },
-    noise_pollution = 2,
-    air_pollution = 1,
+    pollution = 3,
     happiness = 0,
     health = 2,
     education = 0,

@@ -570,18 +570,10 @@ static bool read_definition(
     }
 
     if (!read_non_negative_number(
-            props, "noise_pollution", definition.noise_pollution)) {
+            props, "pollution", definition.pollution)) {
         publish_log(event_bus,
             "building " + name
-                + ": noise_pollution must be a non-negative number");
-        return false;
-    }
-
-    if (!read_non_negative_number(
-            props, "air_pollution", definition.air_pollution)) {
-        publish_log(event_bus,
-            "building " + name
-                + ": air_pollution must be a non-negative number");
+                + ": pollution must be a non-negative number");
         return false;
     }
 

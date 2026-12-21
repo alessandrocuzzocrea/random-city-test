@@ -11,8 +11,7 @@ return {
     outputs = {
       coal = 8,
     },
-    noise_pollution = 3,
-    air_pollution = 4,
+    pollution = 7,
     happiness = 0,
     health = 0,
     education = 0,
