@@ -1,14 +1,23 @@
 #include "ui/states/street_placing_state.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <vector>
 
 #include "engine_state.h"
 #include "game/grid.h"
+#include "gfx/camera.h"
+#include "gfx/camera_controller.h"
 #include "ui/ui_context.h"
 #include "ui/ui_fsm.h"
+
+// Pointer movement is grouped into segments; a clear direction change
+// switches the drag from the clean L route to the traced stair-step route.
+static constexpr float kTraceSegmentCells = 0.40f;
+static constexpr float kTraceTurnCos = 0.78f; // about 39 degrees
 
 static bool street_cell_in_bounds(
     const HoverCell& cell,
@@ -27,6 +36,43 @@ static std::int64_t abs_difference(std::int64_t a, std::int64_t b)
     return a >= b ? a - b : b - a;
 }
 
+static std::optional<glm::vec2> pointer_ground(
+    const UiContext& ctx,
+    const ScreenInput& input
+)
+{
+    if (input.mouse_over_ui || ctx.cameras.looking()) {
+        return std::nullopt;
+    }
+
+    glm::vec3 ground;
+    if (!ctx.cameras.active().intersectGroundPlane(
+            input.mouse_x,
+            input.mouse_y,
+            input.display_w,
+            input.display_h,
+            ground))
+    {
+        return std::nullopt;
+    }
+
+    return glm::vec2(ground.x, ground.z);
+}
+
+static bool route_contains(
+    const std::vector<HoverCell>& cells,
+    const HoverCell& cell
+)
+{
+    for (const HoverCell& existing : cells) {
+        if (existing.x == cell.x && existing.z == cell.z) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 static std::vector<HoverCell> build_route(
     const HoverCell& anchor,
     const HoverCell& endpoint
@@ -43,22 +89,7 @@ static std::vector<HoverCell> build_route(
         return cells;
     }
 
-    if (abs_dx == abs_dz) {
-        const std::int64_t step_x = endpoint.x >= anchor.x ? 1 : -1;
-        const std::int64_t step_z = endpoint.z >= anchor.z ? 1 : -1;
-        HoverCell current = anchor;
-        cells.push_back(current);
-
-        for (std::int64_t i = 0; i < abs_dx; ++i) {
-            current.x += step_x;
-            current.z += step_z;
-            cells.push_back(current);
-        }
-
-        return cells;
-    }
-
-    if (abs_dx > abs_dz) {
+    if (abs_dx >= abs_dz) {
         const std::int64_t step_x = endpoint.x >= anchor.x ? 1 : -1;
         std::int64_t x = anchor.x;
 
@@ -136,9 +167,21 @@ void StreetPlacingState::on_update(float, const ScreenInput& input)
                 terrain_cells))
         {
             drag_anchor = hover_cell;
+            drag_last_hover = hover_cell;
+            drag_route.clear();
+            drag_route.push_back(*hover_cell);
+            drag_has_segment = false;
+            drag_last_segment = glm::vec2(0.0f, 0.0f);
+            drag_traced = false;
+
+            if (const std::optional<glm::vec2> ground =
+                    pointer_ground(ctx, input))
+            {
+                drag_turn_anchor = *ground;
+            }
 
             StreetPreview one_cell;
-            one_cell.cells.push_back(*hover_cell);
+            one_cell.cells = drag_route;
             one_cell.valid = true;
             preview = std::move(one_cell);
         }
@@ -164,8 +207,60 @@ void StreetPlacingState::on_update(float, const ScreenInput& input)
             endpoint.z = last_cell - 1;
         }
 
+        if (const std::optional<glm::vec2> ground =
+                pointer_ground(ctx, input))
+        {
+            const glm::vec2 delta = *ground - drag_turn_anchor;
+            const float length = std::sqrt(
+                delta.x * delta.x + delta.y * delta.y);
+
+            if (length >= kTraceSegmentCells) {
+                if (drag_has_segment && !drag_traced) {
+                    const float previous_length = std::sqrt(
+                        drag_last_segment.x * drag_last_segment.x
+                        + drag_last_segment.y * drag_last_segment.y);
+                    const float dot =
+                        drag_last_segment.x * delta.x
+                        + drag_last_segment.y * delta.y;
+                    const float denominator = previous_length * length;
+
+                    if (denominator > 0.0001f &&
+                        dot / denominator < kTraceTurnCos)
+                    {
+                        drag_traced = true;
+                    }
+                }
+
+                drag_last_segment = delta;
+                drag_has_segment = true;
+                drag_turn_anchor = *ground;
+            }
+        }
+
+        if (drag_last_hover &&
+            (drag_last_hover->x != endpoint.x ||
+             drag_last_hover->z != endpoint.z))
+        {
+            const std::vector<HoverCell> connector =
+                build_route(*drag_last_hover, endpoint);
+
+            for (std::size_t i = 1; i < connector.size(); ++i) {
+                if (!route_contains(drag_route, connector[i])) {
+                    drag_route.push_back(connector[i]);
+                }
+            }
+
+            drag_last_hover = endpoint;
+        }
+
         StreetPreview next;
-        next.cells = build_route(*drag_anchor, endpoint);
+
+        if (drag_traced) {
+            next.cells = drag_route;
+        } else {
+            next.cells = build_route(*drag_anchor, endpoint);
+        }
+
         next.valid = true;
 
         for (const HoverCell& cell : next.cells) {
@@ -186,48 +281,45 @@ void StreetPlacingState::on_update(float, const ScreenInput& input)
 
     if (input.confirm_released) {
         if (hover_cell && preview && preview->valid) {
-            const std::vector<HoverCell>& cells = preview->cells;
-
-            if (!cells.empty()) {
+            for (const HoverCell& cell : preview->cells) {
                 ctx.game_state.placeStreet(
-                    cells[0].x,
-                    cells[0].z,
+                    cell.x,
+                    cell.z,
                     terrain_cells
                 );
-
-                for (std::size_t i = 1; i < cells.size(); ++i) {
-                    ctx.game_state.placeStreetSegment(
-                        cells[i - 1].x,
-                        cells[i - 1].z,
-                        cells[i].x,
-                        cells[i].z,
-                        terrain_cells
-                    );
-                }
             }
         }
 
-        drag_anchor.reset();
-        preview.reset();
+        reset_drag();
         return;
     }
 
     if (!input.confirm_held) {
-        drag_anchor.reset();
-        preview.reset();
+        reset_drag();
     }
 }
 
 void StreetPlacingState::on_cancel()
 {
     if (drag_anchor) {
-        drag_anchor.reset();
-        preview.reset();
+        reset_drag();
         return;
     }
 
     preview.reset();
     ctx.fsm->pop();
+}
+
+void StreetPlacingState::reset_drag()
+{
+    drag_anchor.reset();
+    drag_last_hover.reset();
+    drag_route.clear();
+    drag_turn_anchor = glm::vec2(0.0f, 0.0f);
+    drag_last_segment = glm::vec2(0.0f, 0.0f);
+    drag_has_segment = false;
+    drag_traced = false;
+    preview.reset();
 }
 
 std::optional<HoverCell> StreetPlacingState::hover() const

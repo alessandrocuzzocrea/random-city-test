@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -470,7 +471,7 @@ TEST_CASE("street tool enters street mode without building preview", "[ui_fsm]")
     CHECK(fixture.ui.street_preview() == nullptr);
 }
 
-TEST_CASE("street tool previews a diagonal drag and commits on release", "[ui_fsm]")
+TEST_CASE("street tool previews an equal-span drag and commits on release", "[ui_fsm]")
 {
     UiFixture fixture;
     fixture.engine.terrain_cells = 16;
@@ -491,13 +492,13 @@ TEST_CASE("street tool previews a diagonal drag and commits on release", "[ui_fs
 
     const StreetPreview* preview = fixture.ui.street_preview();
     REQUIRE(preview != nullptr);
-    REQUIRE(preview->cells.size() == 3);
+    REQUIRE(preview->cells.size() == 5);
     CHECK(preview->valid);
 
-    const std::pair<std::int64_t, std::int64_t> expected[3] = {
-        { 0, 0 }, { 1, 1 }, { 2, 2 }
+    const std::pair<std::int64_t, std::int64_t> expected[5] = {
+        { 0, 0 }, { 1, 0 }, { 2, 0 }, { 2, 1 }, { 2, 2 }
     };
-    for (std::size_t i = 0; i < 3; ++i) {
+    for (std::size_t i = 0; i < 5; ++i) {
         CHECK(preview->cells[i].x == expected[i].first);
         CHECK(preview->cells[i].z == expected[i].second);
     }
@@ -508,20 +509,54 @@ TEST_CASE("street tool previews a diagonal drag and commits on release", "[ui_fs
 
     CHECK(fixture.ui.street_preview() == nullptr);
     CHECK(fixture.ui.top_is(StateKind::StreetPlacing));
-    CHECK(fixture.game.streetCells().size() == 3);
+    CHECK(fixture.game.streetCells().size() == 5);
     for (const std::pair<std::int64_t, std::int64_t>& cell : expected) {
         CHECK(fixture.game.hasStreet(cell.first, cell.second));
     }
-    CHECK_FALSE(fixture.game.hasStreet(1, 0));
     CHECK_FALSE(fixture.game.hasStreet(0, 1));
-    CHECK(fixture.game.hasStreetDiagonalConnection(0, 0, 1, 1));
-    CHECK(fixture.game.hasStreetDiagonalConnection(1, 1, 2, 2));
-    CHECK(fixture.game.streetTileAt(0, 0) == StreetTile::SouthEast);
-    CHECK(fixture.game.streetTileAt(1, 1) == StreetTile::DiagonalNWSE);
-    CHECK(fixture.game.streetTileAt(2, 2) == StreetTile::NorthWest);
+    CHECK_FALSE(fixture.game.hasStreet(1, 2));
+    CHECK(fixture.game.streetTileAt(0, 0) == StreetTile::East);
+    CHECK(fixture.game.streetTileAt(1, 0) == StreetTile::Horizontal);
+    CHECK(fixture.game.streetTileAt(2, 0) == StreetTile::CornerSouthWest);
+    CHECK(fixture.game.streetTileAt(2, 1) == StreetTile::Vertical);
+    CHECK(fixture.game.streetTileAt(2, 2) == StreetTile::North);
 }
 
-TEST_CASE("street tool recomputes the route from the current endpoint", "[ui_fsm]")
+TEST_CASE("street tool drags horizontal-first L for (0,0) to (3,2)", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_street_tool();
+
+    fixture.ui.update(0.0f, street_press(fixture, 0.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 3.0f, 2.0f));
+
+    const StreetPreview* preview = fixture.ui.street_preview();
+    REQUIRE(preview != nullptr);
+    REQUIRE(preview->cells.size() == 6);
+    CHECK(preview->valid);
+
+    const std::pair<std::int64_t, std::int64_t> expected[6] = {
+        { 0, 0 }, { 1, 0 }, { 2, 0 },
+        { 3, 0 }, { 3, 1 }, { 3, 2 }
+    };
+    for (std::size_t i = 0; i < 6; ++i) {
+        CHECK(preview->cells[i].x == expected[i].first);
+        CHECK(preview->cells[i].z == expected[i].second);
+    }
+
+    fixture.ui.update(0.0f, street_release(fixture, 3.0f, 2.0f));
+
+    CHECK(fixture.game.streetCells().size() == 6);
+    for (const std::pair<std::int64_t, std::int64_t>& cell : expected) {
+        CHECK(fixture.game.hasStreet(cell.first, cell.second));
+    }
+    CHECK_FALSE(fixture.game.hasStreet(0, 1));
+    CHECK_FALSE(fixture.game.hasStreet(1, 1));
+}
+
+TEST_CASE("street tool follows the cursor path in one drag", "[ui_fsm]")
 {
     UiFixture fixture;
     fixture.engine.terrain_cells = 16;
@@ -534,21 +569,163 @@ TEST_CASE("street tool recomputes the route from the current endpoint", "[ui_fsm
 
     const StreetPreview* preview = fixture.ui.street_preview();
     REQUIRE(preview != nullptr);
-    REQUIRE(preview->cells.size() == 3);
-    const std::pair<std::int64_t, std::int64_t> expected[3] = {
-        { 0, 0 }, { 1, 1 }, { 2, 2 }
+    REQUIRE(preview->cells.size() == 5);
+    const std::pair<std::int64_t, std::int64_t> expected[5] = {
+        { 0, 0 }, { 1, 0 }, { 1, 1 }, { 1, 2 }, { 2, 2 }
     };
-    for (std::size_t i = 0; i < 3; ++i) {
+    for (std::size_t i = 0; i < 5; ++i) {
         CHECK(preview->cells[i].x == expected[i].first);
         CHECK(preview->cells[i].z == expected[i].second);
     }
 
     fixture.ui.update(0.0f, street_release(fixture, 2.0f, 2.0f));
     CHECK(fixture.game.hasStreet(0, 0));
+    CHECK(fixture.game.hasStreet(1, 0));
     CHECK(fixture.game.hasStreet(1, 1));
+    CHECK(fixture.game.hasStreet(1, 2));
     CHECK(fixture.game.hasStreet(2, 2));
-    CHECK_FALSE(fixture.game.hasStreet(1, 0));
-    CHECK(fixture.game.hasStreetDiagonalConnection(0, 0, 1, 1));
+    CHECK_FALSE(fixture.game.hasStreet(2, 0));
+    CHECK_FALSE(fixture.game.hasStreet(2, 1));
+}
+
+TEST_CASE("one street drag traces an S-curve with corner masks", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_street_tool();
+
+    fixture.ui.update(0.0f, street_press(fixture, 1.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 2.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 2.0f, 1.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 3.0f, 1.0f));
+
+    const StreetPreview* preview = fixture.ui.street_preview();
+    REQUIRE(preview != nullptr);
+    REQUIRE(preview->cells.size() == 4);
+    CHECK(preview->valid);
+
+    const std::pair<std::int64_t, std::int64_t> expected[4] = {
+        { 1, 0 }, { 2, 0 }, { 2, 1 }, { 3, 1 }
+    };
+    for (std::size_t i = 0; i < 4; ++i) {
+        CHECK(preview->cells[i].x == expected[i].first);
+        CHECK(preview->cells[i].z == expected[i].second);
+    }
+
+    CHECK(fixture.game.streetCells().empty());
+
+    fixture.ui.update(0.0f, street_release(fixture, 3.0f, 1.0f));
+
+    REQUIRE(fixture.game.streetCells().size() == 4);
+    CHECK(fixture.game.hasStreet(1, 0));
+    CHECK(fixture.game.hasStreet(2, 0));
+    CHECK(fixture.game.hasStreet(2, 1));
+    CHECK(fixture.game.hasStreet(3, 1));
+    CHECK(fixture.game.streetTileAt(1, 0) == StreetTile::East);
+    CHECK(fixture.game.streetTileAt(2, 0) == StreetTile::CornerSouthWest);
+    CHECK(fixture.game.streetTileAt(2, 1) == StreetTile::CornerNorthEast);
+    CHECK(fixture.game.streetTileAt(3, 1) == StreetTile::West);
+}
+
+TEST_CASE("straight street drag keeps the orthogonal L route", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_street_tool();
+
+    fixture.ui.update(0.0f, street_press(fixture, 0.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 0.75f, 0.75f));
+    fixture.ui.update(0.0f, street_drag(fixture, 2.0f, 2.0f));
+
+    const StreetPreview* preview = fixture.ui.street_preview();
+    REQUIRE(preview != nullptr);
+    REQUIRE(preview->cells.size() == 5);
+    const std::pair<std::int64_t, std::int64_t> expected[5] = {
+        { 0, 0 }, { 1, 0 }, { 2, 0 }, { 2, 1 }, { 2, 2 }
+    };
+    for (std::size_t i = 0; i < 5; ++i) {
+        CHECK(preview->cells[i].x == expected[i].first);
+        CHECK(preview->cells[i].z == expected[i].second);
+    }
+}
+
+TEST_CASE("wobbly straight street drag stays on the orthogonal L route", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_street_tool();
+
+    const float start_x = 0.5f;
+    const float start_z = 2.5f;
+    const float end_x = 4.5f;
+    const float end_z = 4.5f;
+    const float perpendicular_length = std::sqrt(20.0f);
+    const float perpendicular_x = -2.0f / perpendicular_length;
+    const float perpendicular_z = 4.0f / perpendicular_length;
+
+    fixture.ui.update(0.0f, street_press(
+        fixture, start_x - 0.5f, start_z - 0.5f));
+
+    const int steps = 24;
+    for (int i = 1; i <= steps; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(steps);
+        const float wobble = 0.35f * std::sin(3.14159265f * t);
+        const float u = start_x + 4.0f * t + perpendicular_x * wobble;
+        const float v = start_z + 2.0f * t + perpendicular_z * wobble;
+        fixture.ui.update(0.0f, street_drag(fixture, u - 0.5f, v - 0.5f));
+    }
+
+    const StreetPreview* preview = fixture.ui.street_preview();
+    REQUIRE(preview != nullptr);
+    REQUIRE(preview->cells.size() == 7);
+    const std::pair<std::int64_t, std::int64_t> expected[7] = {
+        { 0, 2 }, { 1, 2 }, { 2, 2 }, { 3, 2 },
+        { 4, 2 }, { 4, 3 }, { 4, 4 }
+    };
+    for (std::size_t i = 0; i < 7; ++i) {
+        CHECK(preview->cells[i].x == expected[i].first);
+        CHECK(preview->cells[i].z == expected[i].second);
+    }
+
+    fixture.ui.update(0.0f, street_release(
+        fixture, end_x - 0.5f, end_z - 0.5f));
+
+    REQUIRE(fixture.game.streetCells().size() == 7);
+    CHECK_FALSE(fixture.game.hasStreet(1, 3));
+    CHECK_FALSE(fixture.game.hasStreet(2, 3));
+    CHECK_FALSE(fixture.game.hasStreet(3, 3));
+    CHECK_FALSE(fixture.game.hasStreet(1, 4));
+    CHECK_FALSE(fixture.game.hasStreet(2, 4));
+    CHECK_FALSE(fixture.game.hasStreet(3, 4));
+}
+
+TEST_CASE("two street drags build an S-curve with corner masks", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_street_tool();
+
+    fixture.ui.update(0.0f, street_press(fixture, 1.0f, 0.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 2.0f, 0.0f));
+    fixture.ui.update(0.0f, street_release(fixture, 2.0f, 0.0f));
+
+    fixture.ui.update(0.0f, street_press(fixture, 2.0f, 1.0f));
+    fixture.ui.update(0.0f, street_drag(fixture, 3.0f, 1.0f));
+    fixture.ui.update(0.0f, street_release(fixture, 3.0f, 1.0f));
+
+    REQUIRE(fixture.game.streetCells().size() == 4);
+    CHECK(fixture.game.hasStreet(1, 0));
+    CHECK(fixture.game.hasStreet(2, 0));
+    CHECK(fixture.game.hasStreet(2, 1));
+    CHECK(fixture.game.hasStreet(3, 1));
+    CHECK(fixture.game.streetTileAt(1, 0) == StreetTile::East);
+    CHECK(fixture.game.streetTileAt(2, 0) == StreetTile::CornerSouthWest);
+    CHECK(fixture.game.streetTileAt(2, 1) == StreetTile::CornerNorthEast);
+    CHECK(fixture.game.streetTileAt(3, 1) == StreetTile::West);
 }
 
 TEST_CASE("street tool uses horizontal-first route when X span is larger", "[ui_fsm]")
@@ -670,7 +847,7 @@ TEST_CASE("street tool clamps the drag endpoint to the terrain edge", "[ui_fsm]"
     const StreetPreview* preview = fixture.ui.street_preview();
     REQUIRE(preview != nullptr);
     CHECK(preview->valid);
-    REQUIRE(preview->cells.size() == 4);
+    REQUIRE(preview->cells.size() == 7);
     const HoverCell& last = preview->cells.back();
     CHECK(last.x == 3);
     CHECK(last.z == 3);
@@ -679,7 +856,7 @@ TEST_CASE("street tool clamps the drag endpoint to the terrain edge", "[ui_fsm]"
 
     CHECK(fixture.game.hasStreet(3, 3));
     CHECK_FALSE(fixture.game.hasStreet(4, 4));
-    CHECK(fixture.game.streetCells().size() == 4);
+    CHECK(fixture.game.streetCells().size() == 7);
 }
 
 TEST_CASE("street tool release over UI commits nothing", "[ui_fsm]")
