@@ -25,7 +25,8 @@ private:
     std::optional<HoverCell> drag_last_hover;
     std::optional<StreetPreview> preview;
     std::vector<HoverCell> drag_route;
-    std::vector<glm::vec2> drag_pointer_samples;
-    glm::vec2 drag_start_ground{ 0.0f, 0.0f };
+    glm::vec2 drag_turn_anchor{ 0.0f, 0.0f };
+    glm::vec2 drag_last_segment{ 0.0f, 0.0f };
+    bool drag_has_segment = false;
     bool drag_traced = false;
 };

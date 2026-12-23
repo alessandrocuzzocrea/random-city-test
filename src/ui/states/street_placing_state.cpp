@@ -14,7 +14,10 @@
 #include "ui/ui_context.h"
 #include "ui/ui_fsm.h"
 
-static constexpr float kTraceDeviationCells = 0.30f;
+// Pointer movement is grouped into segments; a clear direction change
+// switches the drag from the clean L route to the traced stair-step route.
+static constexpr float kTraceSegmentCells = 0.40f;
+static constexpr float kTraceTurnCos = 0.78f; // about 39 degrees
 
 static bool street_cell_in_bounds(
     const HoverCell& cell,
@@ -54,27 +57,6 @@ static std::optional<glm::vec2> pointer_ground(
     }
 
     return glm::vec2(ground.x, ground.z);
-}
-
-static float distance_to_line(
-    const glm::vec2& point,
-    const glm::vec2& start,
-    const glm::vec2& end
-)
-{
-    const float dx = end.x - start.x;
-    const float dz = end.y - start.y;
-    const float length = std::sqrt(dx * dx + dz * dz);
-
-    if (length < 0.0001f) {
-        const float px = point.x - start.x;
-        const float pz = point.y - start.y;
-        return std::sqrt(px * px + pz * pz);
-    }
-
-    const float cross =
-        dx * (point.y - start.y) - dz * (point.x - start.x);
-    return std::fabs(cross) / length;
 }
 
 static bool route_contains(
@@ -188,14 +170,14 @@ void StreetPlacingState::on_update(float, const ScreenInput& input)
             drag_last_hover = hover_cell;
             drag_route.clear();
             drag_route.push_back(*hover_cell);
-            drag_pointer_samples.clear();
+            drag_has_segment = false;
+            drag_last_segment = glm::vec2(0.0f, 0.0f);
             drag_traced = false;
 
             if (const std::optional<glm::vec2> ground =
                     pointer_ground(ctx, input))
             {
-                drag_start_ground = *ground;
-                drag_pointer_samples.push_back(*ground);
+                drag_turn_anchor = *ground;
             }
 
             StreetPreview one_cell;
@@ -228,19 +210,30 @@ void StreetPlacingState::on_update(float, const ScreenInput& input)
         if (const std::optional<glm::vec2> ground =
                 pointer_ground(ctx, input))
         {
-            drag_pointer_samples.push_back(*ground);
+            const glm::vec2 delta = *ground - drag_turn_anchor;
+            const float length = std::sqrt(
+                delta.x * delta.x + delta.y * delta.y);
 
-            if (!drag_traced) {
-                for (const glm::vec2& sample : drag_pointer_samples) {
-                    if (distance_to_line(
-                            sample,
-                            drag_start_ground,
-                            *ground) > kTraceDeviationCells)
+            if (length >= kTraceSegmentCells) {
+                if (drag_has_segment && !drag_traced) {
+                    const float previous_length = std::sqrt(
+                        drag_last_segment.x * drag_last_segment.x
+                        + drag_last_segment.y * drag_last_segment.y);
+                    const float dot =
+                        drag_last_segment.x * delta.x
+                        + drag_last_segment.y * delta.y;
+                    const float denominator = previous_length * length;
+
+                    if (denominator > 0.0001f &&
+                        dot / denominator < kTraceTurnCos)
                     {
                         drag_traced = true;
-                        break;
                     }
                 }
+
+                drag_last_segment = delta;
+                drag_has_segment = true;
+                drag_turn_anchor = *ground;
             }
         }
 
@@ -322,8 +315,9 @@ void StreetPlacingState::reset_drag()
     drag_anchor.reset();
     drag_last_hover.reset();
     drag_route.clear();
-    drag_pointer_samples.clear();
-    drag_start_ground = glm::vec2(0.0f, 0.0f);
+    drag_turn_anchor = glm::vec2(0.0f, 0.0f);
+    drag_last_segment = glm::vec2(0.0f, 0.0f);
+    drag_has_segment = false;
     drag_traced = false;
     preview.reset();
 }

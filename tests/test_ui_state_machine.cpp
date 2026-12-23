@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -648,6 +649,57 @@ TEST_CASE("straight street drag keeps the orthogonal L route", "[ui_fsm]")
         CHECK(preview->cells[i].x == expected[i].first);
         CHECK(preview->cells[i].z == expected[i].second);
     }
+}
+
+TEST_CASE("wobbly straight street drag stays on the orthogonal L route", "[ui_fsm]")
+{
+    UiFixture fixture;
+    fixture.engine.terrain_cells = 16;
+
+    fixture.ui.begin_street_tool();
+
+    const float start_x = 0.5f;
+    const float start_z = 2.5f;
+    const float end_x = 4.5f;
+    const float end_z = 4.5f;
+    const float perpendicular_length = std::sqrt(20.0f);
+    const float perpendicular_x = -2.0f / perpendicular_length;
+    const float perpendicular_z = 4.0f / perpendicular_length;
+
+    fixture.ui.update(0.0f, street_press(
+        fixture, start_x - 0.5f, start_z - 0.5f));
+
+    const int steps = 24;
+    for (int i = 1; i <= steps; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(steps);
+        const float wobble = 0.35f * std::sin(3.14159265f * t);
+        const float u = start_x + 4.0f * t + perpendicular_x * wobble;
+        const float v = start_z + 2.0f * t + perpendicular_z * wobble;
+        fixture.ui.update(0.0f, street_drag(fixture, u - 0.5f, v - 0.5f));
+    }
+
+    const StreetPreview* preview = fixture.ui.street_preview();
+    REQUIRE(preview != nullptr);
+    REQUIRE(preview->cells.size() == 7);
+    const std::pair<std::int64_t, std::int64_t> expected[7] = {
+        { 0, 2 }, { 1, 2 }, { 2, 2 }, { 3, 2 },
+        { 4, 2 }, { 4, 3 }, { 4, 4 }
+    };
+    for (std::size_t i = 0; i < 7; ++i) {
+        CHECK(preview->cells[i].x == expected[i].first);
+        CHECK(preview->cells[i].z == expected[i].second);
+    }
+
+    fixture.ui.update(0.0f, street_release(
+        fixture, end_x - 0.5f, end_z - 0.5f));
+
+    REQUIRE(fixture.game.streetCells().size() == 7);
+    CHECK_FALSE(fixture.game.hasStreet(1, 3));
+    CHECK_FALSE(fixture.game.hasStreet(2, 3));
+    CHECK_FALSE(fixture.game.hasStreet(3, 3));
+    CHECK_FALSE(fixture.game.hasStreet(1, 4));
+    CHECK_FALSE(fixture.game.hasStreet(2, 4));
+    CHECK_FALSE(fixture.game.hasStreet(3, 4));
 }
 
 TEST_CASE("two street drags build an S-curve with corner masks", "[ui_fsm]")
