@@ -21,32 +21,22 @@ enum class StreetTile : std::uint8_t {
     East = 2,
     South = 4,
     West = 8,
-    NorthEast = 16,
-    SouthEast = 32,
-    SouthWest = 64,
-    NorthWest = 128,
     Vertical = 5,
     Horizontal = 10,
     CornerNorthEast = 3,
     CornerSouthEast = 6,
     CornerSouthWest = 12,
     CornerNorthWest = 9,
-    DiagonalNESW = 80,
-    DiagonalNWSE = 160,
     Cross = 15
 };
 
-// Called only for an occupied cell. North = z-1, south = z+1.
-// Diagonal bits are ordered north-east, south-east, south-west, north-west.
+// Called only for an occupied cell.
+// North = z-1, East = x+1, South = z+1, West = x-1.
 StreetTile choose_street_tile(
     bool north,
     bool east,
     bool south,
-    bool west,
-    bool north_east,
-    bool south_east,
-    bool south_west,
-    bool north_west
+    bool west
 );
 using AgentId = std::uint64_t;
 using GroupId = std::uint64_t;
@@ -260,20 +250,7 @@ public:
         std::int64_t cell_z,
         std::uint32_t terrain_cells
     );
-    bool placeStreetSegment(
-        std::int64_t from_x,
-        std::int64_t from_z,
-        std::int64_t to_x,
-        std::int64_t to_z,
-        std::uint32_t terrain_cells
-    );
     bool hasStreet(std::int64_t cell_x, std::int64_t cell_z) const;
-    bool hasStreetDiagonalConnection(
-        std::int64_t from_x,
-        std::int64_t from_z,
-        std::int64_t to_x,
-        std::int64_t to_z
-    ) const;
     StreetTile streetTileAt(
         std::int64_t cell_x,
         std::int64_t cell_z
@@ -329,10 +306,6 @@ private:
     PowerGridSummary power_grid;
 
     std::set<std::pair<std::int64_t, std::int64_t>> street_cells;
-    std::map<
-        std::pair<std::int64_t, std::int64_t>,
-        std::uint8_t
-    > street_diagonal_masks;
 
     std::vector<TerrainCellData> terrain_cell_data;
     std::uint32_t terrain_cell_side = 0;

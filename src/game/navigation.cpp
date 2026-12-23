@@ -75,7 +75,6 @@ bool find_grid_path(
     std::uint32_t terrain_cells,
     const std::vector<BuildingPlacement>& buildings,
     const std::set<std::pair<std::int64_t, std::int64_t>>& streets,
-    const GameState* game_state,
     std::vector<PathCell>& path
 )
 {
@@ -133,9 +132,9 @@ bool find_grid_path(
         start_index
     });
 
-    // North, east, south, west, then the four diagonal street links.
-    const int dx[8] = { 0, 1, 0, -1, 1, 1, -1, -1 };
-    const int dz[8] = { -1, 0, 1, 0, -1, 1, 1, -1 };
+    // North, east, south, west.
+    const int dx[4] = { 0, 1, 0, -1 };
+    const int dz[4] = { -1, 0, 1, 0 };
 
     while (!open.empty())
     {
@@ -183,7 +182,7 @@ bool find_grid_path(
             first_cell
             + static_cast<std::int64_t>(node.index / side));
 
-        for (int direction = 0; direction < 8; ++direction)
+        for (int direction = 0; direction < 4; ++direction)
         {
             const int next_x = current_x + dx[direction];
             const int next_z = current_z + dz[direction];
@@ -201,35 +200,16 @@ bool find_grid_path(
                 continue;
             }
 
-            if (direction >= 4) {
-                if (game_state == nullptr ||
-                    !game_state->hasStreetDiagonalConnection(
-                        current_x,
-                        current_z,
-                        next_x,
-                        next_z))
-                {
-                    continue;
-                }
-            }
-
             const std::size_t next_index =
                 static_cast<std::size_t>(
                     static_cast<std::int64_t>(next_z) - first_cell) * side
                 + static_cast<std::size_t>(
                     static_cast<std::int64_t>(next_x) - first_cell);
 
-            int step_cost = 4;
-
-            if (direction >= 4) {
-                step_cost = 2;
-            } else if (streets.count({
-                           static_cast<std::int64_t>(next_x),
-                           static_cast<std::int64_t>(next_z)
-                       }) != 0)
-            {
-                step_cost = 1;
-            }
+            const int step_cost = streets.count({
+                static_cast<std::int64_t>(next_x),
+                static_cast<std::int64_t>(next_z)
+            }) != 0 ? 1 : 4;
 
             const int next_g = node.g + step_cost;
 

@@ -43,22 +43,7 @@ static std::vector<HoverCell> build_route(
         return cells;
     }
 
-    if (abs_dx == abs_dz) {
-        const std::int64_t step_x = endpoint.x >= anchor.x ? 1 : -1;
-        const std::int64_t step_z = endpoint.z >= anchor.z ? 1 : -1;
-        HoverCell current = anchor;
-        cells.push_back(current);
-
-        for (std::int64_t i = 0; i < abs_dx; ++i) {
-            current.x += step_x;
-            current.z += step_z;
-            cells.push_back(current);
-        }
-
-        return cells;
-    }
-
-    if (abs_dx > abs_dz) {
+    if (abs_dx >= abs_dz) {
         const std::int64_t step_x = endpoint.x >= anchor.x ? 1 : -1;
         std::int64_t x = anchor.x;
 
@@ -186,24 +171,12 @@ void StreetPlacingState::on_update(float, const ScreenInput& input)
 
     if (input.confirm_released) {
         if (hover_cell && preview && preview->valid) {
-            const std::vector<HoverCell>& cells = preview->cells;
-
-            if (!cells.empty()) {
+            for (const HoverCell& cell : preview->cells) {
                 ctx.game_state.placeStreet(
-                    cells[0].x,
-                    cells[0].z,
+                    cell.x,
+                    cell.z,
                     terrain_cells
                 );
-
-                for (std::size_t i = 1; i < cells.size(); ++i) {
-                    ctx.game_state.placeStreetSegment(
-                        cells[i - 1].x,
-                        cells[i - 1].z,
-                        cells[i].x,
-                        cells[i].z,
-                        terrain_cells
-                    );
-                }
             }
         }
 
