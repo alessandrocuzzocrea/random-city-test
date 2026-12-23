@@ -1,14 +1,20 @@
 #include "ui/states/street_placing_state.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 #include <vector>
 
 #include "engine_state.h"
 #include "game/grid.h"
+#include "gfx/camera.h"
+#include "gfx/camera_controller.h"
 #include "ui/ui_context.h"
 #include "ui/ui_fsm.h"
+
+static constexpr float kTraceDeviationCells = 0.30f;
 
 static bool street_cell_in_bounds(
     const HoverCell& cell,
@@ -25,6 +31,64 @@ static bool street_cell_in_bounds(
 static std::int64_t abs_difference(std::int64_t a, std::int64_t b)
 {
     return a >= b ? a - b : b - a;
+}
+
+static std::optional<glm::vec2> pointer_ground(
+    const UiContext& ctx,
+    const ScreenInput& input
+)
+{
+    if (input.mouse_over_ui || ctx.cameras.looking()) {
+        return std::nullopt;
+    }
+
+    glm::vec3 ground;
+    if (!ctx.cameras.active().intersectGroundPlane(
+            input.mouse_x,
+            input.mouse_y,
+            input.display_w,
+            input.display_h,
+            ground))
+    {
+        return std::nullopt;
+    }
+
+    return glm::vec2(ground.x, ground.z);
+}
+
+static float distance_to_line(
+    const glm::vec2& point,
+    const glm::vec2& start,
+    const glm::vec2& end
+)
+{
+    const float dx = end.x - start.x;
+    const float dz = end.y - start.y;
+    const float length = std::sqrt(dx * dx + dz * dz);
+
+    if (length < 0.0001f) {
+        const float px = point.x - start.x;
+        const float pz = point.y - start.y;
+        return std::sqrt(px * px + pz * pz);
+    }
+
+    const float cross =
+        dx * (point.y - start.y) - dz * (point.x - start.x);
+    return std::fabs(cross) / length;
+}
+
+static bool route_contains(
+    const std::vector<HoverCell>& cells,
+    const HoverCell& cell
+)
+{
+    for (const HoverCell& existing : cells) {
+        if (existing.x == cell.x && existing.z == cell.z) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 static std::vector<HoverCell> build_route(
@@ -121,9 +185,21 @@ void StreetPlacingState::on_update(float, const ScreenInput& input)
                 terrain_cells))
         {
             drag_anchor = hover_cell;
+            drag_last_hover = hover_cell;
+            drag_route.clear();
+            drag_route.push_back(*hover_cell);
+            drag_pointer_samples.clear();
+            drag_traced = false;
+
+            if (const std::optional<glm::vec2> ground =
+                    pointer_ground(ctx, input))
+            {
+                drag_start_ground = *ground;
+                drag_pointer_samples.push_back(*ground);
+            }
 
             StreetPreview one_cell;
-            one_cell.cells.push_back(*hover_cell);
+            one_cell.cells = drag_route;
             one_cell.valid = true;
             preview = std::move(one_cell);
         }
@@ -149,8 +225,49 @@ void StreetPlacingState::on_update(float, const ScreenInput& input)
             endpoint.z = last_cell - 1;
         }
 
+        if (const std::optional<glm::vec2> ground =
+                pointer_ground(ctx, input))
+        {
+            drag_pointer_samples.push_back(*ground);
+
+            if (!drag_traced) {
+                for (const glm::vec2& sample : drag_pointer_samples) {
+                    if (distance_to_line(
+                            sample,
+                            drag_start_ground,
+                            *ground) > kTraceDeviationCells)
+                    {
+                        drag_traced = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (drag_last_hover &&
+            (drag_last_hover->x != endpoint.x ||
+             drag_last_hover->z != endpoint.z))
+        {
+            const std::vector<HoverCell> connector =
+                build_route(*drag_last_hover, endpoint);
+
+            for (std::size_t i = 1; i < connector.size(); ++i) {
+                if (!route_contains(drag_route, connector[i])) {
+                    drag_route.push_back(connector[i]);
+                }
+            }
+
+            drag_last_hover = endpoint;
+        }
+
         StreetPreview next;
-        next.cells = build_route(*drag_anchor, endpoint);
+
+        if (drag_traced) {
+            next.cells = drag_route;
+        } else {
+            next.cells = build_route(*drag_anchor, endpoint);
+        }
+
         next.valid = true;
 
         for (const HoverCell& cell : next.cells) {
@@ -180,27 +297,35 @@ void StreetPlacingState::on_update(float, const ScreenInput& input)
             }
         }
 
-        drag_anchor.reset();
-        preview.reset();
+        reset_drag();
         return;
     }
 
     if (!input.confirm_held) {
-        drag_anchor.reset();
-        preview.reset();
+        reset_drag();
     }
 }
 
 void StreetPlacingState::on_cancel()
 {
     if (drag_anchor) {
-        drag_anchor.reset();
-        preview.reset();
+        reset_drag();
         return;
     }
 
     preview.reset();
     ctx.fsm->pop();
+}
+
+void StreetPlacingState::reset_drag()
+{
+    drag_anchor.reset();
+    drag_last_hover.reset();
+    drag_route.clear();
+    drag_pointer_samples.clear();
+    drag_start_ground = glm::vec2(0.0f, 0.0f);
+    drag_traced = false;
+    preview.reset();
 }
 
 std::optional<HoverCell> StreetPlacingState::hover() const
